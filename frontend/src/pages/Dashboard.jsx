@@ -315,6 +315,7 @@ export default function Dashboard() {
                 value={{ brand: form.brand, model: form.model, color: form.color }}
                 onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
                 idPrefix="vehicle"
+                type={form.vehicle_type}
               />
               <div className="field">
                 <label>{t("dash.speed")}</label>
@@ -338,7 +339,7 @@ export default function Dashboard() {
                 key={vt}
                 type="button"
                 data-testid={`vtype-${vt}`}
-                onClick={() => { setForm((f) => ({ ...f, vehicle_type: vt })); setTypePicker(false); }}
+                onClick={() => { setForm((f) => ({ ...f, vehicle_type: vt, brand: "", model: "" })); setTypePicker(false); }}
                 style={{
                   display: "flex", alignItems: "center", gap: 14, padding: "13px 14px", borderRadius: 14, cursor: "pointer",
                   background: active ? "rgba(233,37,70,.16)" : "rgba(255,255,255,.04)",

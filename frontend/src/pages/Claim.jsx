@@ -95,12 +95,13 @@ export default function Claim() {
                   <>
                     <div className="field"><label>Vehicle number plate</label><input className="input" value={form.number_plate} onChange={set("number_plate")} required={!!user} data-testid="claim-plate" placeholder="DL01 XX 1234" /></div>
                     <div className="field"><label>Vehicle type</label>
-                      <select className="input" value={form.vehicle_type} onChange={set("vehicle_type")} data-testid="claim-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+                      <select className="input" value={form.vehicle_type} onChange={(e) => setForm((f) => ({ ...f, vehicle_type: e.target.value, brand: "", model: "" }))} data-testid="claim-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
                     </div>
                     <VehicleFields
                       value={{ brand: form.brand, model: form.model, color: form.color }}
                       onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
                       idPrefix="claim"
+                      type={form.vehicle_type}
                     />
                   </>
                 )}

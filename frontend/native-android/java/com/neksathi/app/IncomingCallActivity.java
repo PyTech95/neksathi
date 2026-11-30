@@ -18,6 +18,8 @@ import android.widget.TextView;
 public class IncomingCallActivity extends Activity {
     public static final String EXTRA_CALL_ID = "call_id";
     public static final String EXTRA_PLATE = "number_plate";
+    public static final String EXTRA_KIND = "kind";          // "vehicle" | "tag"
+    public static final String EXTRA_TAG_TYPE = "tag_type";  // e.g. bag / kid / pet
 
     // The instance currently on screen, so a "call answered by another family
     // member" push can close it (see CallMessagingService.cancelCall).
@@ -55,11 +57,22 @@ public class IncomingCallActivity extends Activity {
 
         final String callId = getIntent().getStringExtra(EXTRA_CALL_ID);
         String plate = getIntent().getStringExtra(EXTRA_PLATE);
+        String kind = getIntent().getStringExtra(EXTRA_KIND);
+        String tagType = getIntent().getStringExtra(EXTRA_TAG_TYPE);
 
         TextView sub = (TextView) findViewById(R.id.call_sub);
         if (sub != null) {
-            sub.setText((plate == null || plate.isEmpty())
-                    ? "Someone scanned your vehicle" : "About " + plate);
+            boolean isTag = "tag".equals(kind);
+            String text;
+            if (isTag) {
+                String what = (tagType != null && !tagType.isEmpty()) ? tagType : "tag";
+                text = "Someone is contacting you about your " + what
+                        + ((plate != null && !plate.isEmpty()) ? " · " + plate : "");
+            } else {
+                text = (plate == null || plate.isEmpty())
+                        ? "Someone scanned your vehicle" : "About " + plate;
+            }
+            sub.setText(text);
         }
 
         Button accept = (Button) findViewById(R.id.btn_accept);

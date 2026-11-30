@@ -32,7 +32,7 @@ public class CallMessagingService extends MessagingService {
         if ("incoming_call".equals(type)) {
             // When the app is already on screen, the in-app call UI handles it.
             if (!MainActivity.isForeground) {
-                showIncomingCall(data.get("call_id"), data.get("number_plate"));
+                showIncomingCall(data.get("call_id"), data.get("number_plate"), data.get("kind"), data.get("tag_type"));
             }
         } else if ("call_cancel".equals(type)) {
             // Simul-ring: someone else in the family picked up → stop ringing
@@ -249,7 +249,7 @@ public class CallMessagingService extends MessagingService {
         }
     }
 
-    private void showIncomingCall(String callId, String plate) {
+    private void showIncomingCall(String callId, String plate, String kind, String tagType) {
         createChannel();
         RingPlayer.start(this);
 
@@ -260,6 +260,8 @@ public class CallMessagingService extends MessagingService {
         callUi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         callUi.putExtra(IncomingCallActivity.EXTRA_CALL_ID, callId == null ? "" : callId);
         callUi.putExtra(IncomingCallActivity.EXTRA_PLATE, plate == null ? "" : plate);
+        callUi.putExtra(IncomingCallActivity.EXTRA_KIND, kind == null ? "" : kind);
+        callUi.putExtra(IncomingCallActivity.EXTRA_TAG_TYPE, tagType == null ? "" : tagType);
         PendingIntent callUiPI = PendingIntent.getActivity(this, 0, callUi, piFlags);
 
         Intent declineIntent = new Intent(this, CallActionReceiver.class);

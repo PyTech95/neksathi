@@ -44,6 +44,23 @@ export const VEHICLE_BRANDS = {
   "Eicher Commercial": ["Pro 2049", "Pro 2059", "Pro 3015"],
 };
 
+// Which brands belong to which vehicle type, so the brand picker only offers
+// brands that match the selected type (a "Car" never lists Hero/Swaraj, a "Bike"
+// never lists Maruti/Mahindra Tractor, etc.). "Other" / unknown falls back to the
+// full list. Keep these keys in sync with VEHICLE_BRANDS above.
+export const BRANDS_BY_TYPE = {
+  car: ["Maruti Suzuki", "Hyundai", "Tata", "Mahindra", "Toyota", "Honda", "Kia", "Renault", "Volkswagen", "Skoda", "MG", "Nissan", "Citroen", "Jeep", "Ford"],
+  bike: ["Hero", "Honda 2W", "Bajaj", "TVS", "Royal Enfield", "Yamaha", "Suzuki 2W", "Ola Electric", "Ather", "TVS Electric"],
+  tractor: ["Mahindra Tractor", "Swaraj", "Sonalika", "John Deere", "New Holland", "Eicher Tractor"],
+  commercial: ["Tata Commercial", "Ashok Leyland", "Mahindra Commercial", "Eicher Commercial"],
+};
+
+// Brand names to show for a given vehicle type. Unknown / "other" → all brands.
+export function brandsForType(type) {
+  const list = BRANDS_BY_TYPE[type];
+  return list && list.length ? list : Object.keys(VEHICLE_BRANDS);
+}
+
 // 12 common vehicle colours.
 export const VEHICLE_COLORS = [
   "White", "Silver", "Grey", "Black", "Red", "Blue",

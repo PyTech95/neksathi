@@ -65,7 +65,7 @@ export default function CrashDetector() {
     let coords = {};
     try { const p = await getPosition({ timeout: 6000 }); coords = { latitude: p.latitude, longitude: p.longitude }; } catch (_) {}
     try {
-      const r = await api.post("/me/sos", coords);
+      const r = await api.post("/me/sos", { ...coords, source: "crash" });
       const ev = r.data;
       // Attach a front-camera photo to the crash SOS (best-effort). Native
       // captures + uploads it; on web we grab a selfie. Never blocks the alert.

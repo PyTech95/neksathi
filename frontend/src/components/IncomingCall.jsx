@@ -3,7 +3,7 @@ import api, { API } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { RTC_CONFIG, getIceConfig, makeRingtone, vibrate, stopVibrate, getMic, getCamera, releaseAllStreams } from "@/lib/rtc";
 import { notifyCallEnded, notifyCallConnected, setCallAuth, isNativeApp } from "@/lib/callsetup";
-import { Phone, PhoneOff, Mic, MicOff, ShieldCheck, Car, Volume2, VolumeX, Video, VideoOff } from "lucide-react";
+import { Phone, PhoneOff, Mic, MicOff, ShieldCheck, Car, Tag, Volume2, VolumeX, Video, VideoOff } from "lucide-react";
 
 // WhatsApp-style round call-control button (Mute / Speaker / End).
 function CallBtn({ onClick, on, danger, icon: Icon, label, testid }) {
@@ -105,7 +105,7 @@ export default function IncomingCall() {
           busyId.current = c.call_id;
           videoCallRef.current = !!c.video;
           setIsVideo(!!c.video);
-          setIncoming({ call_id: c.call_id, number_plate: c.number_plate, video: !!c.video });
+          setIncoming({ call_id: c.call_id, number_plate: c.number_plate, video: !!c.video, kind: c.kind, tag_type: c.tag_type });
           // If the user already tapped "Answer" on the native lock-screen call,
           // pick up immediately and do NOT start the in-app ringtone (the native
           // screen already handled ringing). Otherwise ring and wait for a tap.
@@ -219,7 +219,7 @@ export default function IncomingCall() {
     stopRing();
     setAnswering(true);
     setIncoming(null);
-    setActive({ call_id: id, number_plate: incoming?.number_plate });
+    setActive({ call_id: id, number_plate: incoming?.number_plate, kind: incoming?.kind, tag_type: incoming?.tag_type });
     setStatus("connecting");
     let acceptedOk = false; // did OUR accept win the race?
     try {
@@ -340,7 +340,7 @@ export default function IncomingCall() {
         <div style={{ position: "relative", zIndex: 3, padding: "22px 20px", textAlign: "center", color: "#fff", textShadow: "0 1px 10px rgba(0,0,0,.6)" }}>
           <p style={{ fontSize: 12.5, letterSpacing: 1, textTransform: "uppercase", margin: 0, opacity: .85 }}>Video call</p>
           <h2 style={{ fontSize: 20, margin: "4px 0 0" }} data-testid="incoming-videocall-status">{status === "connected" ? "Connected" : status === "ended" ? "Call ended" : "Connecting…"}</h2>
-          <p style={{ fontSize: 13, opacity: .8, margin: "2px 0 0" }}>{status === "connected" ? fmt(seconds) : `Caller about ${active?.number_plate || "your vehicle"}`}</p>
+          <p style={{ fontSize: 13, opacity: .8, margin: "2px 0 0" }}>{status === "connected" ? fmt(seconds) : `Caller about ${active?.number_plate || (active?.kind === "tag" ? "your tag" : "your vehicle")}`}</p>
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ position: "relative", zIndex: 3, display: "flex", gap: 22, justifyContent: "center", padding: "24px 20px 34px", flexWrap: "wrap" }}>
@@ -369,8 +369,13 @@ export default function IncomingCall() {
             {isVideo ? <Video size={34} color="#fff" /> : <Phone size={34} color="#fff" />}
           </div>
           <p className="muted" style={{ fontSize: 12.5, letterSpacing: 1, textTransform: "uppercase", margin: 0 }}>{isVideo ? "Incoming video call" : "Incoming call"}</p>
-          <h2 style={{ fontSize: 22, margin: "6px 0 4px" }}>Someone scanned your vehicle</h2>
-          <p className="muted" style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}><Car size={14} /> {incoming.number_plate}</p>
+          <h2 style={{ fontSize: 22, margin: "6px 0 4px" }}>{incoming.kind === "tag" ? "Someone is contacting you" : "Someone scanned your vehicle"}</h2>
+          <p className="muted" style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }} data-testid="incoming-call-subject">
+            {incoming.kind === "tag" ? <Tag size={14} /> : <Car size={14} />}
+            {incoming.kind === "tag"
+              ? `${incoming.tag_type ? incoming.tag_type.charAt(0).toUpperCase() + incoming.tag_type.slice(1) : "Tag"}${incoming.number_plate ? ` · ${incoming.number_plate}` : ""}`
+              : incoming.number_plate}
+          </p>
           <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 22 }}>
             <button className="btn btn-danger" onClick={reject} data-testid="incoming-call-reject"><PhoneOff size={18} /> Decline</button>
             <button className="btn btn-primary" onClick={accept} data-testid="incoming-call-accept"><Phone size={18} /> Answer</button>
@@ -382,7 +387,7 @@ export default function IncomingCall() {
             {status === "connected" ? <ShieldCheck size={36} color="#fff" /> : <Phone size={34} color="#fff" />}
           </div>
           <h2 style={{ fontSize: 21, margin: "0 0 4px" }} data-testid="incoming-call-active-status">{status === "connected" ? "Connected" : status === "ended" ? "Call ended" : "Connecting…"}</h2>
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{status === "connected" ? fmt(seconds) : `Caller about ${active?.number_plate || "your vehicle"}`}</p>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{status === "connected" ? fmt(seconds) : `Caller about ${active?.number_plate || (active?.kind === "tag" ? "your tag" : "your vehicle")}`}</p>
           {status !== "ended" && (
             <div style={{ display: "flex", gap: 22, justifyContent: "center", marginTop: 26, flexWrap: "wrap" }}>
               {status === "connected" && (

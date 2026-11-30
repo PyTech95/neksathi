@@ -149,8 +149,19 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
     # "app" = SOS button inside the app; anything else is a one-tap SOS from
     # outside the app (Quick Settings tile / lock screen) sent by native code.
     source = (payload.source or "app").lower().strip()
-    if source not in ("app", "quick_tile", "volume_button", "notification"):
+    if source not in ("app", "quick_tile", "volume_button", "notification", "crash", "button"):
         source = "app"
+    # Human label by HOW the SOS was triggered, so the family can tell a crash from
+    # a manual SOS from a quick/volume SOS instead of a generic "raised an SOS".
+    if source == "crash":
+        _sos_title = f"🆘 Crash detected — {who} may need help"
+        _sos_note = f"{who} — crash detected, auto SOS sent."
+    elif source in ("volume_button", "quick_tile", "button", "notification"):
+        _sos_title = f"🆘 {who} raised a quick SOS"
+        _sos_note = f"{who} raised a quick SOS."
+    else:
+        _sos_title = f"🆘 {who} raised an SOS"
+        _sos_note = f"{who} raised an SOS."
     doc = {
         "id": new_id(), "user_id": user["id"],
         "latitude": payload.latitude, "longitude": payload.longitude,
@@ -167,7 +178,7 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
         loc_q = (f"{payload.latitude},{payload.longitude}"
                  if payload.latitude is not None and payload.longitude is not None else "")
         await send_push(recipients=chosen, data={
-            "title": f"🆘 {who} raised an SOS" + (" (quick SOS)" if source != "app" else ""),
+            "title": _sos_title,
             "message": (f"{payload.message} — " if payload.message else "") + "tap to see their location, call police or ambulance",
             "type": "sos", "sos_id": doc["id"], "action_url": "/family",
             "sender_name": who, "location": loc_q, "source": source,
@@ -178,7 +189,7 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
     # Mirror the SOS into the alert feed (bell + Alerts page) for the sender + the
     # chosen recipients, so a crash/volume/button SOS also shows in notifications. (pt 8/9)
     try:
-        note = f"{who} raised an SOS." + (f" {payload.message}" if payload.message else "")
+        note = _sos_note + (f" {payload.message}" if payload.message else "")
         now2 = now_utc()
         feed = [{"id": new_id(), "user_id": uid, "type": "sos", "number_plate": "",
                  "scanner_note": note, "scanner_lat": payload.latitude, "scanner_lng": payload.longitude,

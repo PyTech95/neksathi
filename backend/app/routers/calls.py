@@ -41,6 +41,7 @@ async def rtc_call_start(request: Request, qr_id: str, video: bool = False):
     callee_ids = await _call_callee_ids(v)
     call = {
         "id": new_id(), "qr_id": qr_id, "vehicle_id": v["id"], "number_plate": v["number_plate"],
+        "kind": "vehicle",
         "owner_id": v["owner_id"], "callee_ids": callee_ids, "answered_by": None, "rejected_by": [],
         "status": "ringing",
         "video": bool(video),  # video doorbell call when true; audio otherwise
@@ -55,6 +56,7 @@ async def rtc_call_start(request: Request, qr_id: str, video: bool = False):
             "type": "incoming_call",
             "call_id": call["id"],
             "number_plate": v["number_plate"],
+            "kind": "vehicle",
             "video": "1" if video else "0",
             "title": ("📹 Incoming video call" if video else "📞 Incoming call"),
             "message": f"Someone is {'video-' if video else ''}calling about {v['number_plate']}",
@@ -87,8 +89,10 @@ async def rtc_tag_call_start(request: Request, qr_id: str, video: bool = False):
             seen.add(i)
             callee_ids.append(i)
     label = tag.get("name") or "a tag"
+    tag_type = tag.get("tag_type") or "tag"
     call = {
         "id": new_id(), "qr_id": qr_id, "tag_id": tag["id"], "number_plate": label,
+        "kind": "tag", "tag_type": tag_type,
         "owner_id": tag["owner_id"], "callee_ids": callee_ids, "answered_by": None, "rejected_by": [],
         "status": "ringing",
         "video": bool(video),
@@ -102,6 +106,7 @@ async def rtc_tag_call_start(request: Request, qr_id: str, video: bool = False):
             "type": "incoming_call",
             "call_id": call["id"],
             "number_plate": label,
+            "kind": "tag", "tag_type": tag_type,
             "video": "1" if video else "0",
             "title": ("📹 Incoming video call" if video else "📞 Incoming call"),
             "message": f"Someone is {'video-' if video else ''}calling about {label}",
@@ -163,6 +168,8 @@ async def rtc_incoming_calls(user: dict = Depends(current_user)):
     q = {**_callee_filter(user["id"]), "status": "ringing", "rejected_by": {"$nin": [user["id"]]}}
     async for c in db.webrtc_calls.find(q).sort("created_at", -1):
         out.append({"call_id": c["id"], "number_plate": c["number_plate"],
+                    "kind": c.get("kind") or ("tag" if c.get("tag_id") else "vehicle"),
+                    "tag_type": c.get("tag_type"),
                     "created_at": c["created_at"], "has_offer": bool(c.get("caller_offer")),
                     "video": bool(c.get("video"))})
     return {"items": out}

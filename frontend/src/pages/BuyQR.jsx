@@ -111,11 +111,12 @@ export default function BuyQR() {
               <h3 style={{ fontSize: 16, marginBottom: 10 }}>…or add a new vehicle</h3>
               <form onSubmit={addVehicle}>
                 <div className="field"><label>Number plate</label><input className="input" value={newV.number_plate} onChange={(e) => setNewV({ ...newV, number_plate: e.target.value })} required data-testid="newv-plate" placeholder="MH12 AB 1234" /></div>
-                <div className="field"><label>Type</label><select className="input" value={newV.vehicle_type} onChange={(e) => setNewV({ ...newV, vehicle_type: e.target.value })} data-testid="newv-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+                <div className="field"><label>Type</label><select className="input" value={newV.vehicle_type} onChange={(e) => setNewV({ ...newV, vehicle_type: e.target.value, brand: "", model: "" })} data-testid="newv-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
                 <VehicleFields
                   value={{ brand: newV.brand, model: newV.model, color: newV.color }}
                   onChange={(patch) => setNewV((v) => ({ ...v, ...patch }))}
                   idPrefix="newv"
+                  type={newV.vehicle_type}
                 />
                 {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 8 }}>{err}</p>}
                 <button className="btn btn-ghost btn-block" disabled={addingV} data-testid="newv-submit"><Plus size={16} /> {addingV ? "Adding…" : "Add & continue"}</button>

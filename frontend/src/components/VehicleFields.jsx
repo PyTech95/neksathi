@@ -1,4 +1,4 @@
-import { VEHICLE_BRANDS, VEHICLE_COLORS } from "@/lib/vehicleData";
+import { VEHICLE_BRANDS, VEHICLE_COLORS, brandsForType } from "@/lib/vehicleData";
 
 // Reusable Brand → Model (dependent) + Colour pickers with an "Other / not
 // listed" escape so any value can still be typed. Used by the add/edit vehicle
@@ -39,11 +39,13 @@ function SelectOrOther({ list, value, onChange, placeholder, otherPlaceholder, t
   );
 }
 
-export default function VehicleFields({ value, onChange, idPrefix = "veh", labels = true }) {
+export default function VehicleFields({ value, onChange, idPrefix = "veh", labels = true, type }) {
   const brand = value?.brand || "";
   const model = value?.model || "";
   const color = value?.color || "";
-  const brandKeys = Object.keys(VEHICLE_BRANDS);
+  // Only show brands for the selected vehicle type (car/bike/tractor/commercial);
+  // "Other / not listed" still lets any brand be typed.
+  const brandKeys = brandsForType(type);
   const knownBrand = brandKeys.includes(brand);
   const models = knownBrand ? VEHICLE_BRANDS[brand] : [];
   const Lbl = ({ children }) => (labels ? <div className="muted" style={{ fontSize: 13, marginBottom: 4 }}>{children}</div> : null);
