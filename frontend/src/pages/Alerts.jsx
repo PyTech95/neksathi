@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, Bell, MapPin, Phone, RefreshCw, Ban, Check, ChevronDown, Loader2, Lightbulb, PhoneMissed, MessageSquare } from "lucide-react";
 import IncidentCard from "@/components/IncidentCard";
+import SosPhoto from "@/components/SosPhoto";
 import { useT } from "@/lib/i18n";
 import { cacheGet, cacheSet } from "@/lib/cache";
 
@@ -47,6 +48,8 @@ export default function Alerts() {
   const [incMap, setIncMap] = useState({});
   const [openInc, setOpenInc] = useState(() => new Set());
   const toggleInc = (id) => setOpenInc((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const [openSos, setOpenSos] = useState(() => new Set());
+  const toggleSos = (id) => setOpenSos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const loadIncidents = async () => {
     try {
@@ -166,6 +169,14 @@ export default function Alerts() {
                             <MapPin size={13} /> {t("common.viewOnMap")}
                           </a>
                         )}
+                      </div>
+                    )}
+                    {a.type === "sos" && a.sos_id && a.has_photo && (
+                      <div style={{ marginTop: 8 }}>
+                        <button onClick={() => toggleSos(a.id)} data-testid={`sos-expand-${a.id}`} style={{ background: "none", border: "none", cursor: "pointer", color: "#ff5a74", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
+                          <ChevronDown size={13} style={{ transform: openSos.has(a.id) ? "rotate(180deg)" : "none", transition: "transform .2s" }} /> {openSos.has(a.id) ? "Hide photo" : "View photo"}
+                        </button>
+                        {openSos.has(a.id) && <div style={{ marginTop: 8 }}><SosPhoto sosId={a.sos_id} testPrefix={`feed-sos-${a.id}`} /></div>}
                       </div>
                     )}
                   </div>

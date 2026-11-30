@@ -118,6 +118,10 @@ class AlertOut(BaseModel):
     # Set when this alert mirrors an actionable incident — lets the feed show the
     # respond UI (I'm coming / Mark resolved) inline for that item.
     incident_id: Optional[str] = None
+    # Set on an SOS feed row so the Alerts feed can show the captured photo
+    # (fetched from /family/sos/{sos_id}/photo) + location + time, like an incident.
+    sos_id: Optional[str] = None
+    has_photo: Optional[bool] = None
 
 
 class AccidentIn(BaseModel):

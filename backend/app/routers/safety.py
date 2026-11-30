@@ -182,7 +182,8 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
         now2 = now_utc()
         feed = [{"id": new_id(), "user_id": uid, "type": "sos", "number_plate": "",
                  "scanner_note": note, "scanner_lat": payload.latitude, "scanner_lng": payload.longitude,
-                 "sos_id": doc["id"], "actor_id": user["id"], "created_at": now2}
+                 "sos_id": doc["id"], "has_photo": bool(payload.photo_base64),
+                 "actor_id": user["id"], "created_at": now2}
                 for uid in ([user["id"]] + chosen)]
         if feed:
             await db.alerts.insert_many(feed)
