@@ -50,12 +50,18 @@ export default function FamilyAlarm() {
   const alarm = useAlarm();
   const seen = useRef(null);
   const nudgeRef = useRef(false);
+  const sosCountRef = useRef(0);
   const nav = useNavigate();
   const _path = useLocation().pathname;
   const onFamily = _path === "/family" || _path === "/safety";
 
   useEffect(() => {
     let cancelled = false;
+    let timer = null;
+    // Only ring for an SOS raised within the last hour. One that is older than
+    // this (e.g. surfacing when the phone comes back online) still shows in the
+    // popup/feed but must NOT set off the siren.
+    const RING_WINDOW_MS = 60 * 60 * 1000;
     const tick = async () => {
       try {
         // The sender's own SOS never rings or pops up on their phone (is_me);
@@ -63,12 +69,16 @@ export default function FamilyAlarm() {
         const items = ((await api.get("/family/active-sos")).data.items || []).filter((s) => !s.is_me && !dismissed.has(s.id));
         if (cancelled) return;
         setSos(items);
+        sosCountRef.current = items.length;
         const ids = new Set(items.map((s) => s.id));
         if (seen.current === null) seen.current = ids;
         else {
-          const isNew = [...ids].some((id) => !seen.current.has(id));
+          // Ring once for any NEW SOS that is still fresh (<1h). alarm.start() is
+          // idempotent, so several SOS arriving together (reconnect) ring once.
+          const hasFreshNew = items.some((s) => !seen.current.has(s.id)
+            && (Date.now() - new Date(s.created_at).getTime()) < RING_WINDOW_MS);
           seen.current = ids;
-          if (isNew && items.length && !muted) alarm.start();
+          if (hasFreshNew && !muted) alarm.start();
           if (!items.length && !nudgeRef.current) alarm.stop();
         }
       } catch (_) {}
@@ -81,9 +91,19 @@ export default function FamilyAlarm() {
         nudgeRef.current = n.active;
       } catch (_) {}
     };
-    tick();
-    const t = setInterval(tick, 8000);
-    return () => { cancelled = true; clearInterval(t); };
+    // Poll fast (2.5s) while an SOS/nudge is active so a "Mark resolved" on ANY
+    // phone silences this phone's siren within ~2-3s instead of up to 8s; idle 8s.
+    const schedule = () => {
+      if (cancelled) return;
+      const active = sosCountRef.current > 0 || nudgeRef.current;
+      timer = setTimeout(async () => { await tick(); schedule(); }, active ? 2500 : 8000);
+    };
+    tick().then(schedule);
+    // Belt-and-suspenders: a sos_cancel/resolve push that reaches the web layer
+    // (PWA / foreground) stops the siren immediately, without waiting for a poll.
+    const onCancel = () => { try { alarm.stop(); } catch (_) {} };
+    window.addEventListener("nk-sos-cancel", onCancel);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); window.removeEventListener("nk-sos-cancel", onCancel); };
   }, [muted, dismissed]);
 
   // Mute = no sound for any SOS until unmuted. Unmuting while an SOS is active

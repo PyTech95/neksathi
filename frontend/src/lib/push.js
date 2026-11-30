@@ -51,9 +51,15 @@ export async function initPush(userId) {
     });
     PushNotifications.addListener("registrationError", () => { started = false; });
 
-    // Foreground: the global IncomingCall poller already handles the ringing
-    // call, so nothing extra is needed here.
-    PushNotifications.addListener("pushNotificationReceived", () => {});
+    // Foreground: the global IncomingCall poller handles a ringing call. A
+    // sos_cancel ("Mark resolved") is forwarded to FamilyAlarm so the in-app
+    // siren stops instantly instead of waiting for the next poll.
+    PushNotifications.addListener("pushNotificationReceived", (notif) => {
+      try {
+        const type = notif && notif.data && notif.data.type;
+        if (type === "sos_cancel") window.dispatchEvent(new CustomEvent("nk-sos-cancel"));
+      } catch (_) {}
+    });
 
     // Tapped the notification → open the screen it points to (e.g. /incidents
     // for a wrong-parking alert, so "I AM COMING" is right there). Falls back

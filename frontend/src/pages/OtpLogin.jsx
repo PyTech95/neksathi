@@ -45,14 +45,14 @@ export default function OtpLogin() {
     try {
       await send();
       setStep(2);
-    } catch (e) { setErr(e?.response?.data?.detail || t("auth.otp.sendErr")); }
+    } catch { setErr(t("auth.otp.sendErr")); }  // never surface the raw gateway/balance error to the user
     finally { setBusy(false); }
   };
 
   const resend = async () => {
     if (resendIn > 0 || busy) return;
     setErr(""); setBusy(true);
-    try { await send(); } catch (e) { setErr(e?.response?.data?.detail || t("auth.otp.resendErr")); }
+    try { await send(); } catch { setErr(t("auth.otp.sendErr")); }
     finally { setBusy(false); }
   };
 

@@ -408,7 +408,7 @@ export default function Family() {
             </div>
           )}
 
-          {checkIns.incoming.length > 0 && (
+          {checkIns.incoming?.length > 0 && (
             <div className="glass" style={{ padding: 16, borderRadius: 14, marginBottom: 16, borderColor: "rgba(245,165,36,.5)", background: "rgba(245,165,36,.06)" }} data-testid="checkin-incoming">
               {checkIns.incoming.map((ci) => (
                 <div key={ci.id} data-testid={`checkin-incoming-${ci.id}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -516,7 +516,6 @@ export default function Family() {
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
                   {data.is_guardian && !m.is_me && <button className="btn btn-ghost btn-sm" onClick={() => requestCheckIn(m.member_id)} data-testid={`member-checkin-${m.member_id}`}><HeartHandshake size={14} /> {t("fam.checkIn")}</button>}
                   {data.is_guardian && !m.is_me && <button className="btn btn-ghost btn-sm" onClick={() => nudgeMember(m.member_id)} data-testid={`member-nudge-${m.member_id}`} title={t("fam.nudgeTitle")}><BellRing size={14} /> {t("fam.nudge")}</button>}
-                  {(data.is_guardian || m.is_me) && <button className="btn btn-ghost btn-sm" onClick={() => setOpenMember(openMember === m.member_id ? null : m.member_id)} data-testid={`member-activity-btn-${m.member_id}`}><Activity size={14} /> {t("fam.activity")}</button>}
                   {/* Show Timeline for anyone who shares location (or me) — not only
                       when a current location exists — so a member who simply hasn't
                       pinged yet still has the button; the panel then explains if empty. */}
@@ -608,12 +607,6 @@ export default function Family() {
                 <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}><BatteryLow size={14} /> {t("fam.batteryBelow")}</label>
                 <select className="input" value={rules.low_battery_threshold ?? 15} onChange={(e) => saveRules({ low_battery_threshold: Number(e.target.value) })} data-testid="rules-battery-threshold">
                   {[5, 10, 15, 20, 25, 30, 40, 50].map((p) => <option key={p} value={p}>{p}%</option>)}
-                </select>
-              </div>
-              <div className="field" style={{ marginTop: 12 }}>
-                <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}><Timer size={14} /> {t("fam.sosUnanswered")}</label>
-                <select className="input" value={rules.sos_escalation_min ?? 3} onChange={(e) => saveRules({ sos_escalation_min: Number(e.target.value) })} data-testid="rules-sos-escalation">
-                  {[1, 2, 3, 5, 10, 15].map((m) => <option key={m} value={m}>{t("fam.minutes", { n: m })}</option>)}
                 </select>
               </div>
               <div style={{ display: "flex", gap: 12, marginTop: 12, flexWrap: "wrap" }}>

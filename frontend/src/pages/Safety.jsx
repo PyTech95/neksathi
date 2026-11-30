@@ -10,6 +10,7 @@ import { setCallAuth } from "@/lib/callsetup";
 import { isNativeApp, volumeSosStatus, setVolumeSos, testVolumeSos, requestSosPermissions } from "@/lib/volumesos";
 import SosDisplayCard from "@/components/SosDisplayCard";
 import CrashDetectionCard from "@/components/CrashDetectionCard";
+import { cacheGet, cacheSet } from "@/lib/cache";
 import { useT } from "@/lib/i18n";
 
 // App-only card: opt-in "SOS by volume button". Volume-up x3 within 5s on the
@@ -574,26 +575,31 @@ function SosRecipients({ data, onChange }) {
 
 export default function Safety() {
   const { t } = useT();
-  const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Stale-while-revalidate: show the last Safety data instantly on revisit
+  // instead of a spinner + full refetch every time the tab is opened.
+  const _cached = cacheGet("safety:v1");
+  const [contacts, setContacts] = useState(_cached?.contacts ?? []);
+  const [loading, setLoading] = useState(!_cached);
   const [show, setShow] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: "", phone: "", relation: "", is_primary: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState([]);
-  const [sosRec, setSosRec] = useState({ in_family: false, items: [] });
+  const [history, setHistory] = useState(_cached?.history ?? []);
+  const [sosRec, setSosRec] = useState(_cached?.sosRec ?? { in_family: false, items: [] });
   const siren = useSiren();
 
   const load = async () => {
-    setLoading(true);
+    if (!cacheGet("safety:v1")) setLoading(true);
     try {
       const [c, h, sr] = await Promise.all([
         api.get("/me/emergency-contacts"),
         api.get("/me/sos-events"),
         api.get("/me/sos-recipients").catch(() => ({ data: { in_family: false, items: [] } })),
       ]);
-      setContacts(c.data); setHistory(h.data); setSosRec(sr.data || { in_family: false, items: [] });
+      const srd = sr.data || { in_family: false, items: [] };
+      setContacts(c.data); setHistory(h.data); setSosRec(srd);
+      cacheSet("safety:v1", { contacts: c.data, history: h.data, sosRec: srd });
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
@@ -666,47 +672,6 @@ export default function Safety() {
       {/* SOS recipients — who in the family circle receives this user's SOS */}
       <SosRecipients data={sosRec} onChange={load} />
 
-      {/* Emergency contacts */}
-      <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="contacts-panel">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Users size={20} className="neon" />
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>{t("sf.contactsTitle")}</h2>
-              <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>{t("sf.contactsSub")}</p>
-            </div>
-          </div>
-          <button className="btn btn-primary btn-sm" onClick={openAdd} data-testid="add-contact-btn"><Plus size={16} /> {t("sf.addContact")}</button>
-        </div>
-
-        {loading ? (
-          <div className="spinner" data-testid="contacts-loading" />
-        ) : contacts.length === 0 ? (
-          <p className="muted" data-testid="contacts-empty" style={{ textAlign: "center", padding: "18px 0" }}>{t("sf.contactsEmpty")}</p>
-        ) : (
-          <div style={{ display: "grid", gap: 10 }}>
-            {contacts.map((c) => (
-              <div key={c.id} data-testid={`contact-row-${c.id}`} className="glass" style={{ padding: "12px 14px", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                  <span style={{ width: 40, height: 40, borderRadius: "50%", flexShrink: 0, background: "linear-gradient(135deg,#b3122f,#e92546)", display: "grid", placeItems: "center", fontWeight: 800, color: "#fff" }}>{c.name?.[0]?.toUpperCase() || "?"}</span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-                      {c.name}
-                      {c.is_primary && <span title="Primary" style={{ color: "#f5a524", display: "inline-flex" }}><Star size={14} fill="#f5a524" /></span>}
-                    </div>
-                    <div className="muted" style={{ fontSize: 13 }}>{c.phone}{c.relation ? ` · ${c.relation}` : ""}</div>
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  <a className="btn btn-ghost btn-sm" href={`tel:${c.phone}`} data-testid={`contact-call-${c.id}`}><Phone size={14} /></a>
-                  <button className="btn btn-ghost btn-sm" onClick={() => openEdit(c)} data-testid={`contact-edit-${c.id}`}><Pencil size={14} /></button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => remove(c.id)} data-testid={`contact-delete-${c.id}`}><Trash2 size={14} /></button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
 
       {/* Live location sharing */}
       <LiveShare />
