@@ -10,7 +10,9 @@ from app.db import db
 from app.schemas import AccidentIn, AlertOut, CHUNK_MAX_BYTES, ContactIn, ContactOut, InviteCreateOut, LocationIn, LocationOut, LostModeIn, QrPauseIn, PublicInvitePreview, SOSChunkIn, SOSCompleteIn, SOSInitIn, SOSVideoIn, SOSVideoMeta, SharedVehicleOut, UserSOSVideoIn, VehicleIn, VehicleOut
 from app.security import _prefs, current_user
 from app.services.fcm import send_push
-from app.utils import _veh_plan_state, clean, new_id, now_utc
+from app.services.calls import family_circle_ids
+from app.services.geo import _haversine_km
+from app.utils import _aware, _veh_plan_state, clean, new_id, now_utc
 
 router = APIRouter()
 
@@ -272,14 +274,7 @@ async def record_accident(vehicle_id: str, payload: AccidentIn, user: dict = Dep
     # Push notify owner + family Nek Sathi accounts on unresolved accident.
     if not payload.resolved:
         try:
-            recipients: set[str] = {user["id"]}
-            contact_phones: set[str] = set()
-            async for c in db.contacts.find({"vehicle_id": vehicle_id}, {"phone": 1}):
-                if c.get("phone"):
-                    contact_phones.add(c["phone"])
-            if contact_phones:
-                async for u in db.users.find({"phone": {"$in": list(contact_phones)}}, {"id": 1}):
-                    recipients.add(u["id"])
+            recipients: set[str] = set(await family_circle_ids(user["id"]))
             impact_txt = f" ({payload.impact_g:.1f}g)" if payload.impact_g else ""
             await send_push(
                 recipients=list(recipients),
@@ -422,16 +417,7 @@ async def upload_user_sos_video(payload: UserSOSVideoIn, user: dict = Depends(cu
     # and to family contacts of any of their vehicles that have a linked
     # Nek Sathi account (by phone match). Best-effort — never blocks.
     try:
-        recipients: set[str] = {user["id"]}
-        my_vehicle_ids = [v["id"] async for v in db.vehicles.find({"owner_id": user["id"]}, {"id": 1})]
-        if my_vehicle_ids:
-            contact_phones: set[str] = set()
-            async for c in db.contacts.find({"vehicle_id": {"$in": my_vehicle_ids}}, {"phone": 1}):
-                if c.get("phone"):
-                    contact_phones.add(c["phone"])
-            if contact_phones:
-                async for u in db.users.find({"phone": {"$in": list(contact_phones)}}, {"id": 1}):
-                    recipients.add(u["id"])
+        recipients: set[str] = set(await family_circle_ids(user["id"]))
         title = "🚨 SOS from " + (user.get("name") or "family member")
         msg_bits: list[str] = []
         if payload.latitude is not None and payload.longitude is not None:
@@ -562,13 +548,7 @@ async def sos_video_complete(payload: SOSCompleteIn, user: dict = Depends(curren
     await db.sos_chunks.delete_many({"upload_id": payload.upload_id})  # free storage
 
     try:
-        recipients: set[str] = {user["id"]}
-        my_vehicle_ids = [v["id"] async for v in db.vehicles.find({"owner_id": user["id"]}, {"id": 1})]
-        if my_vehicle_ids:
-            phones = {c["phone"] async for c in db.contacts.find({"vehicle_id": {"$in": my_vehicle_ids}}, {"phone": 1}) if c.get("phone")}
-            if phones:
-                async for u in db.users.find({"phone": {"$in": list(phones)}}, {"id": 1}):
-                    recipients.add(u["id"])
+        recipients: set[str] = set(await family_circle_ids(user["id"]))
         await send_push(recipients=list(recipients), data={
             "title": "🚨 SOS from " + (user.get("name") or "family member"),
             "message": f"{sess.get('duration_ms', 0) / 1000:.0f}s video captured", "action_url": "/alerts",

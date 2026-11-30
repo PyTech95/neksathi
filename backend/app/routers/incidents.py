@@ -206,13 +206,14 @@ async def public_incident_call(request: Request, incident_id: str, payload: Inci
         raise HTTPException(status_code=404, detail="Incident not found")
     owner = await db.users.find_one({"id": inc["owner_id"]})
     owner_phone = owner and owner.get("phone")
-    # Ring the owner AND family contacts together — whoever answers first connects.
+    # Ring the owner AND their family circle together — whoever answers first
+    # connects. (The per-vehicle manual "Family contacts" have been retired.)
     targets = [owner_phone]
     vehicle = await db.vehicles.find_one({"id": inc["vehicle_id"]})
     if vehicle:
-        async for c in db.contacts.find({"vehicle_id": vehicle["id"]}):
-            if c.get("phone"):
-                targets.append(c["phone"])
+        for r in await _incident_recipients(vehicle):
+            if r.get("phone") and r["phone"] != owner_phone:
+                targets.append(r["phone"])
     reporter_phone = (payload.scanner_phone or inc.get("scanner_phone") or "").strip()
     res = await _bridge_masked_call(reporter_phone, targets, kind="incident", ref_id=incident_id)
     status = res.get("status", "mock_connected")

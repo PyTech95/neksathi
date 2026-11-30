@@ -12,15 +12,41 @@ from app.services.notify import notify_whatsapp
 from app.utils import _aware, new_id, now_utc
 
 
+async def family_circle_ids(user_id: str) -> list[str]:
+    """The owner's family-circle member user-ids (app accounts), owner first.
+    This is the single source of "who to alert about this person / their vehicle"
+    now that the per-vehicle manual 'Family contacts' list has been retired."""
+    ids = [user_id]
+    fm = await db.family_members.find_one({"user_id": user_id})
+    if fm:
+        async for m in db.family_members.find({"family_id": fm["family_id"]}):
+            if m.get("user_id"):
+                ids.append(m["user_id"])
+    seen, out = set(), []
+    for i in ids:
+        if i and i not in seen:
+            seen.add(i)
+            out.append(i)
+    return out
+
+
 async def _incident_recipients(vehicle: dict) -> list[dict]:
-    """Owner + opted-in family contacts (name/phone) for an incident."""
+    """Owner + their family circle (name/phone) for an incident alert. The old
+    per-vehicle manual 'Family contacts' have been removed — the owner's family
+    circle (app members) now receives every vehicle alert instead."""
     out: list[dict] = []
+    seen: set[str] = set()
     owner = await db.users.find_one({"id": vehicle["owner_id"]})
     if owner and owner.get("phone"):
         out.append({"name": owner.get("name", "Owner"), "phone": owner["phone"], "role": "owner"})
-    async for c in db.contacts.find({"vehicle_id": vehicle["id"]}):
-        if c.get("phone"):
-            out.append({"name": c.get("name", "Family"), "phone": c["phone"], "role": c.get("relation", "family")})
+        seen.add(owner["phone"])
+    for uid in await family_circle_ids(vehicle["owner_id"]):
+        if uid == vehicle["owner_id"]:
+            continue
+        m = await db.users.find_one({"id": uid}, {"name": 1, "phone": 1})
+        if m and m.get("phone") and m["phone"] not in seen:
+            out.append({"name": m.get("name", "Family"), "phone": m["phone"], "role": "family"})
+            seen.add(m["phone"])
     return out
 
 

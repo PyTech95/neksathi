@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from app.db import db
@@ -44,7 +45,7 @@ def _fcm_init():
     return _fcm_app
 
 
-async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False):
+async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False, collapse_key=None, ttl_seconds=None):
     if _fcm_init() is None:
         return
     try:
@@ -54,6 +55,11 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False):
     tokens = list((u or {}).get("fcm_tokens") or [])
     if not tokens:
         return
+    # collapse_key: FCM keeps only the LATEST queued message per key for an offline
+    # phone, so duplicate pings of one event don't stack up. ttl: a message older
+    # than this is DROPPED by FCM instead of delivered late — this is what stops a
+    # reconnecting phone from getting an hour-old backlog of alerts all at once.
+    _ttl = timedelta(seconds=ttl_seconds) if ttl_seconds else None
     def _send():
         from firebase_admin import messaging
         payload = {k: str(v) for k, v in (data or {}).items()}
@@ -66,7 +72,7 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False):
             msg = messaging.MulticastMessage(
                 tokens=tokens,
                 data=payload,
-                android=messaging.AndroidConfig(priority="high"),
+                android=messaging.AndroidConfig(priority="high", collapse_key=collapse_key, ttl=_ttl),
             )
         else:
             # Heads-up, lock-screen-visible alert with sound (WhatsApp-style). The
@@ -79,7 +85,7 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False):
                 notification=messaging.Notification(title=title, body=body),
                 data=payload,
                 android=messaging.AndroidConfig(
-                    priority="high",
+                    priority="high", collapse_key=collapse_key, ttl=_ttl,
                     notification=messaging.AndroidNotification(
                         sound="default", channel_id=ALERT_CHANNEL_ID, visibility="public",
                         priority="max", default_vibrate_timings=True),
@@ -101,21 +107,33 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False):
         _fcm_log.warning("FCM send failed: %s", e)
 
 
-async def send_push(recipients, data, idempotency_key=None, data_only=False):
+async def send_push(recipients, data, idempotency_key=None, data_only=False, collapse_key=None, ttl_seconds=3600):
     # FCM-backed push (shadows Emergent relay) for incidents, SOS, family, calls.
     # Pass data_only=True for incoming calls so the native service shows the
     # full-screen call UI over the lock screen (see fcm_send_to_user).
+    #
+    # ttl_seconds default 3600 (1h): safety alerts older than this are dropped by
+    # FCM rather than delivered late — no hour-old backlog ringing on reconnect.
+    # Short-lived pushes (calls) pass a smaller ttl_seconds at the call site.
+    # collapse_key is auto-derived from the event id so an offline phone gets one
+    # message per event, not a stack of duplicates.
     if not recipients:
         return
     title = str(data.get("title") or "Nek Sathi")
     body = str(data.get("message") or "")
+    if collapse_key is None:
+        collapse_key = (data.get("sos_id") or data.get("incident_id") or data.get("call_id")
+                        or data.get("event_id") or data.get("type") or None)
+        if collapse_key is not None:
+            collapse_key = str(collapse_key)
     if data_only:
         payload = {k: str(v) for k, v in (data or {}).items() if v is not None}
     else:
         payload = {k: str(v) for k, v in (data or {}).items() if k not in ("title", "message") and v is not None}
     for rid in recipients:
         try:
-            await fcm_send_to_user(rid, title, body, payload, data_only=data_only)
+            await fcm_send_to_user(rid, title, body, payload, data_only=data_only,
+                                   collapse_key=collapse_key, ttl_seconds=ttl_seconds)
         except Exception as e:
             _fcm_log.warning("send_push->fcm failed: %s", e)
 

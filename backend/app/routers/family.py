@@ -4,6 +4,7 @@ from datetime import timedelta
 import secrets
 from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from app.config import log
 from app.db import db
 from app.ratelimit import rate_limit
 from app.schemas import ActivityIn, AlertRulesIn, CheckInIn, CheckInRespondIn, FamilyAddByPhoneIn, FamilyCreateIn, FamilyJoinIn, NudgeIn, SharingIn, StatusIn, ZoneMuteIn
@@ -189,6 +190,32 @@ async def remove_member(member_id: str, user: dict = Depends(current_user)):
     return {"removed": True}
 
 
+async def _record_vehicle_track(user_id: str, lat: float, lng: float, speed_kmh: Optional[float]) -> None:
+    """Feed the phone's live location into the owner's vehicle track, so the
+    "Live tracking & speed" page shows the REAL drive — not only the simulated
+    demo data. Attaches to the owner's primary (first) vehicle. When the GPS fix
+    carries no speed (common when stationary / on network location), speed is
+    derived from the distance to the last point so it isn't stuck at 0."""
+    v = await db.vehicles.find_one({"owner_id": user_id}, sort=[("created_at", 1)])
+    if not v:
+        return
+    sp = speed_kmh
+    if sp is None:
+        last = await db.locations.find_one({"vehicle_id": v["id"]}, sort=[("recorded_at", -1)])
+        if last and last.get("latitude") is not None and last.get("recorded_at"):
+            dt = (now_utc() - _aware(last["recorded_at"])).total_seconds()
+            if dt > 0:
+                km = _haversine_km(last["latitude"], last["longitude"], lat, lng)
+                sp = (km / dt) * 3600.0          # km/h
+                if sp < 1.5:                      # GPS jitter while parked -> treat as stopped
+                    sp = 0.0
+    await db.locations.insert_one({
+        "id": new_id(), "vehicle_id": v["id"], "recorded_at": now_utc(),
+        "latitude": lat, "longitude": lng,
+        "speed_kmh": round(sp, 1) if sp is not None else None, "heading": None,
+    })
+
+
 @router.post("/me/status")
 async def push_status(payload: StatusIn, user: dict = Depends(current_user)):
     upd = {"user_id": user["id"], "recorded_at": now_utc()}
@@ -208,6 +235,12 @@ async def push_status(payload: StatusIn, user: dict = Depends(current_user)):
         await record_location_history(user["id"], payload.latitude, payload.longitude,
                                       getattr(payload, "speed_kmh", None), getattr(payload, "battery", None))
         transitions = await _evaluate_geofences(user, payload.latitude, payload.longitude)
+        # Live tracking: mirror the phone's location into the owner's vehicle track.
+        try:
+            await _record_vehicle_track(user["id"], payload.latitude, payload.longitude,
+                                        getattr(payload, "speed_kmh", None))
+        except Exception as _e:
+            log.warning("vehicle-track feed failed: %s", _e)
     return {"ok": True, "transitions": transitions}
 
 

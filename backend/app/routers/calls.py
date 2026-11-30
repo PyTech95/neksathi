@@ -58,7 +58,7 @@ async def rtc_call_start(request: Request, qr_id: str, video: bool = False):
             "video": "1" if video else "0",
             "title": ("📹 Incoming video call" if video else "📞 Incoming call"),
             "message": f"Someone is {'video-' if video else ''}calling about {v['number_plate']}",
-            "action_url": "/dashboard"}, idempotency_key="ring-" + call["id"], data_only=True)
+            "action_url": "/dashboard"}, idempotency_key="ring-" + call["id"], data_only=True, ttl_seconds=90)
     except Exception:
         pass
     return {"call_id": call["id"], "video": bool(video)}
@@ -105,7 +105,7 @@ async def rtc_tag_call_start(request: Request, qr_id: str, video: bool = False):
             "video": "1" if video else "0",
             "title": ("📹 Incoming video call" if video else "📞 Incoming call"),
             "message": f"Someone is {'video-' if video else ''}calling about {label}",
-            "action_url": "/tags"}, idempotency_key="ring-" + call["id"], data_only=True)
+            "action_url": "/tags"}, idempotency_key="ring-" + call["id"], data_only=True, ttl_seconds=90)
     except Exception:
         pass
     return {"call_id": call["id"], "video": bool(video)}

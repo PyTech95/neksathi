@@ -13,6 +13,7 @@ from app.routers.blocked import is_number_blocked
 from app.schemas import BridgeOut, BridgeReqIn, ClaimIn, PublicVehicleOut, ScanAlertIn
 from app.security import current_user
 from app.services.fcm import send_push
+from app.services.calls import _incident_recipients, family_circle_ids
 from app.services.notify import notify_whatsapp, send_sms
 from app.utils import new_id, now_utc
 
@@ -58,19 +59,10 @@ async def public_qr_alert(request: Request, qr_id: str, payload: ScanAlertIn):
     # a benign success so the blocked scanner isn't told they're blocked.
     if payload.scanner_phone and await is_number_blocked(v["owner_id"], payload.scanner_phone):
         return {"id": None, "type": payload.type, "ok": True}
-    contacts = [c async for c in db.contacts.find({"vehicle_id": v["id"]})]
-    channels = []
-    if payload.type == "emergency":
-        channels = [c["phone"] for c in contacts if c.get("receives_emergency", True)]
-    elif payload.type == "wrong_parking":
-        channels = [c["phone"] for c in contacts if c.get("receives_parking", True)]
-    else:
-        # theft / fire / towing — treat as emergency-severity, notify everyone
-        # opted in for emergencies.
-        channels = [c["phone"] for c in contacts if c.get("receives_emergency", True)]
-    owner = await db.users.find_one({"id": v["owner_id"]})
-    if owner and owner.get("phone"):
-        channels.insert(0, owner["phone"])
+    # Alert the owner + their family circle (the per-vehicle manual "Family
+    # contacts" have been retired — the family circle receives every vehicle alert).
+    recipients = await _incident_recipients(v)        # owner first, then family circle
+    channels = [r["phone"] for r in recipients if r.get("phone")]
 
     alert = {
         "id": new_id(),
@@ -120,7 +112,7 @@ async def public_qr_alert(request: Request, qr_id: str, payload: ScanAlertIn):
             if payload.scanner_note:
                 msg_bits.append(payload.scanner_note[:100])
             await send_push(
-                recipients=[v["owner_id"]],
+                recipients=await family_circle_ids(v["owner_id"]),
                 data={
                     "title": title,
                     "message": " · ".join(msg_bits),
