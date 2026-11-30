@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, 
 from app.config import log
 from app.db import db
 from app.ratelimit import rate_limit
+from app.routers.commerce import has_active_service
 from app.schemas import ActivityIn, AlertRulesIn, CheckInIn, CheckInRespondIn, FamilyAddByPhoneIn, FamilyCreateIn, FamilyJoinIn, NudgeIn, SharingIn, StatusIn, ZoneMuteIn
 from app.security import current_user, canon_phone
 from app.services.background import _build_family_digest, _digest_text, _send_family_digest
@@ -32,6 +33,10 @@ async def _my_family(user_id: str) -> Optional[dict]:
 async def create_family(payload: FamilyCreateIn, user: dict = Depends(current_user)):
     if await db.family_members.find_one({"user_id": user["id"]}):
         raise HTTPException(status_code=400, detail="You are already in a family circle.")
+    # Only a user who has bought a Nek Sathi service can CREATE a circle; anyone
+    # can still JOIN one with an invite code.
+    if not await has_active_service(user["id"]):
+        raise HTTPException(status_code=403, detail="Buy a Nek Sathi QR or tag to create your own family circle. You can still join an existing one with an invite code.")
     fam = {"id": new_id(), "name": payload.name, "guardian_id": user["id"],
            "invite_code": secrets.token_hex(3).upper(), "max_members": FAMILY_MAX, "created_at": now_utc()}
     await db.families.insert_one(dict(fam))
@@ -123,7 +128,8 @@ async def family_intruder_alerts(user: dict = Depends(current_user), limit: int 
 async def get_family(user: dict = Depends(current_user)):
     fam = await _my_family(user["id"])
     if not fam:
-        return {"in_family": False}
+        # Only service-holders may CREATE a circle; everyone may JOIN one.
+        return {"in_family": False, "can_create": await has_active_service(user["id"])}
     is_guardian = fam["guardian_id"] == user["id"]
     members = []
     async for m in db.family_members.find({"family_id": fam["id"]}):

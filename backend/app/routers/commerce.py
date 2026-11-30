@@ -277,6 +277,21 @@ def plan_blocked(doc: dict) -> Optional[str]:
     return None
 
 
+async def has_active_service(user_id: str) -> bool:
+    """True if the user owns any vehicle, tag or card with a live (active or grace)
+    paid plan — i.e. they have bought a Nek Sathi service. Used to gate who can
+    CREATE a family circle / safe zone (anyone can still JOIN one)."""
+    for coll in (db.vehicles, db.tags, db.cards):
+        try:
+            async for d in coll.find({"owner_id": user_id, "plan_expires_at": {"$ne": None}},
+                                     {"plan_expires_at": 1, "plan_name": 1}):
+                if plan_state(d).get("status") in ("active", "grace"):
+                    return True
+        except Exception:
+            pass
+    return False
+
+
 async def _activate_plan(target_id: str, plan: dict, start=None, product: str = "vehicle"):
     start = start or now_utc()
     vdays = plan_validity(plan)
