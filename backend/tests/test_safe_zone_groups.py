@@ -10,6 +10,7 @@ from mongomock_motor import AsyncMongoMockClient
 from app.routers import safezones as sz
 from app.services import geo
 from app.schemas import SafeZoneIn, SafeZoneJoinIn
+from app.utils import now_utc
 
 
 def _setup(monkeypatch, *, can_create=True):
@@ -165,6 +166,34 @@ def test_members_and_leave(monkeypatch):
     out, members, after = asyncio.run(run())
     assert {m.user_id for m in members} == {"ADM", "FRN"}
     assert after == 1  # only the admin remains
+
+
+def test_legacy_zone_migration(monkeypatch):
+    """A pre-overhaul personal zone (user_id only, no owner_id / members) must be
+    healed into the new model so it keeps showing up and keeps evaluating."""
+    from app import startup
+    db = AsyncMongoMockClient()["test"]
+    monkeypatch.setattr(startup, "db", db)
+    monkeypatch.setattr(sz, "db", db)
+
+    async def run():
+        await db.users.insert_one({"id": "U9", "name": "Old User"})
+        await db.safe_zones.insert_one({
+            "id": "oldz", "user_id": "U9", "name": "Legacy Home",
+            "latitude": 0.0, "longitude": 0.0, "radius_m": 300,
+            "notify": True, "last_inside": True, "created_at": now_utc()})
+        n1 = await startup._migrate_legacy_safe_zones()
+        n2 = await startup._migrate_legacy_safe_zones()  # idempotent -> 0 the 2nd time
+        z = await db.safe_zones.find_one({"id": "oldz"})
+        mem = await db.zone_members.find_one({"zone_id": "oldz", "user_id": "U9"})
+        listed = await sz.list_safe_zones({"id": "U9", "name": "Old User"})
+        return n1, n2, z, mem, listed
+
+    n1, n2, z, mem, listed = asyncio.run(run())
+    assert n1 == 1 and n2 == 0
+    assert z["owner_id"] == "U9" and z["zone_type"] == "home" and len(z["join_code"]) == 6
+    assert mem is not None and mem["last_inside"] is True
+    assert len(listed) == 1 and listed[0].is_admin is True and listed[0].member_count == 1
 
 
 def test_list_shows_owned_and_joined(monkeypatch):

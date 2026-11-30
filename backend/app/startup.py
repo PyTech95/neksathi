@@ -34,6 +34,36 @@ async def _seed_blackspots() -> None:
         await db.blackspots.insert_one(dict(row))
 
 
+async def _migrate_legacy_safe_zones() -> int:
+    """Backfill legacy personal safe zones into the new membership model.
+
+    Old docs have only ``user_id`` (no owner_id / zone_type / join_code) and no
+    zone_members row, so without this they'd disappear from the owner's list and
+    never evaluate. Idempotent: keyed on a missing ``owner_id``. Returns how many
+    zones were migrated."""
+    import secrets as _secrets
+    migrated = 0
+    async for z in db.safe_zones.find({"owner_id": {"$exists": False}}):
+        oid = z.get("user_id")
+        if not oid:
+            continue
+        patch = {"owner_id": oid}
+        if not z.get("zone_type"):
+            patch["zone_type"] = "home"
+        if not z.get("join_code"):
+            patch["join_code"] = _secrets.token_hex(3).upper()
+        await db.safe_zones.update_one({"id": z["id"]}, {"$set": patch})
+        # Ensure the owner is a member (carry forward their old inside-state).
+        if not await db.zone_members.find_one({"zone_id": z["id"], "user_id": oid}):
+            owner = await db.users.find_one({"id": oid}, {"name": 1})
+            await db.zone_members.insert_one({
+                "id": new_id(), "zone_id": z["id"], "user_id": oid,
+                "name": (owner or {}).get("name", "You"),
+                "last_inside": z.get("last_inside"), "joined_at": z.get("created_at") or now_utc()})
+        migrated += 1
+    return migrated
+
+
 async def on_startup():
     # Restore admin-saved telco (MSG91) credentials into the process env so live
     # OTP/SMS/WhatsApp keep working after a restart without re-entering them.
@@ -148,6 +178,20 @@ async def on_startup():
         c = await db.cards.find_one({"id": a["card_id"]}, {"owner_id": 1})
         if c and c.get("owner_id"):
             await db.alerts.update_one({"id": a["id"]}, {"$set": {"user_id": c["owner_id"]}})
+
+    # Safe Zones overhaul: migrate legacy personal zones into the new membership
+    # model (idempotent — see _migrate_legacy_safe_zones).
+    try:
+        await db.safe_zones.create_index("owner_id")
+        await db.zone_members.create_index([("user_id", 1)])
+        await db.zone_members.create_index([("zone_id", 1)])
+        await db.zone_members.create_index([("zone_id", 1), ("user_id", 1)], unique=True)
+    except Exception as _e:
+        log.warning("safe-zone index create failed (continuing): %s", _e)
+    try:
+        await _migrate_legacy_safe_zones()
+    except Exception as _e:
+        log.warning("legacy safe-zone migration failed (continuing): %s", _e)
 
     # Seed default FAQs (idempotent)
     default_faqs = [
