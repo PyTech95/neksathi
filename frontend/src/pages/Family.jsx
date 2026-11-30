@@ -162,7 +162,6 @@ export default function Family() {
   const [data, setData] = useState(_cached?.data ?? null);
   const [placeEvents, setPlaceEvents] = useState(_cached?.placeEvents ?? []);
   const [rules, setRules] = useState(_cached?.rules ?? null);
-  const [zones, setZones] = useState(_cached?.zones ?? []);
   const [checkIns, setCheckIns] = useState(_cached?.checkIns ?? { incoming: [], outgoing: [] });
   const [activeSos, setActiveSos] = useState(_cached?.activeSos ?? []);
   const [intruders, setIntruders] = useState(_cached?.intruders ?? []);
@@ -194,7 +193,7 @@ export default function Family() {
     if (!background) setLoading(true);
     // Build a snapshot as we go so the whole view can be cached for instant
     // re-entry (see cacheGet above).
-    const snap = { data: null, placeEvents: [], rules: null, zones: [],
+    const snap = { data: null, placeEvents: [], rules: null,
       checkIns: { incoming: [], outgoing: [] }, activeSos: [], intruders: [], digest: null };
     try {
       const d = (await api.get("/family")).data;
@@ -202,10 +201,9 @@ export default function Family() {
       if (d.in_family) {
         // Fire all secondary panels in PARALLEL (was sequential — the main cause
         // of the slow Family load). Each keeps its previous value on failure.
-        const [pe, rl, zn, ci, asos, intr, dg] = await Promise.all([
+        const [pe, rl, ci, asos, intr, dg] = await Promise.all([
           api.get("/family/place-events").then((r) => r.data.items || []).catch(() => snap.placeEvents),
           api.get("/family/alert-rules").then((r) => r.data).catch(() => snap.rules),
-          api.get("/family/zones").then((r) => r.data.items || []).catch(() => snap.zones),
           api.get("/family/check-ins").then((r) => r.data).catch(() => snap.checkIns),
           api.get("/family/active-sos").then((r) => r.data.items || []).catch(() => snap.activeSos),
           api.get("/family/intruder-alerts").then((r) => r.data.items || []).catch(() => snap.intruders),
@@ -213,7 +211,6 @@ export default function Family() {
         ]);
         snap.placeEvents = pe; setPlaceEvents(pe);
         snap.rules = rl; setRules(rl);
-        snap.zones = zn; setZones(zn);
         snap.checkIns = ci; setCheckIns(ci);
         snap.activeSos = asos; setActiveSos(asos);
         snap.intruders = intr; setIntruders(intr);
@@ -258,10 +255,6 @@ export default function Family() {
     try { const r = (await api.post("/family/digest/send")).data; setSentMsg(t("fam.digestSent", { n: r.sent, email: r.emailed ? t("fam.digestSentEmail", { m: r.emailed }) : "" })); load(); }
     catch (e) { setSentMsg(e?.response?.data?.detail || t("fam.digestErr")); }
     finally { setSending(false); }
-  };
-  const muteZone = async (z) => {
-    setZones(zones.map((x) => x.id === z.id ? { ...x, muted: !z.muted } : x));
-    await api.put(`/family/zones/${z.id}/mute`, { muted: !z.muted });
   };
   const requestCheckIn = async (memberId) => { await api.post("/family/check-in", { member_id: memberId }); await load(); };
   const respondCheckIn = async (id, status) => { await api.post(`/family/check-in/${id}/respond`, { status }); await load(); };
@@ -626,20 +619,6 @@ export default function Family() {
                   </select>
                 </div>
               </div>
-              {zones.length > 0 && (
-                <div style={{ marginTop: 16, borderTop: "1px solid var(--panel-brd)", paddingTop: 14 }} data-testid="zone-rules">
-                  <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8 }}>{t("fam.muteTitle")}</div>
-                  <p className="muted" style={{ fontSize: 12.5, marginTop: 0, marginBottom: 10 }}>{t("fam.muteSub")}</p>
-                  <div style={{ display: "grid", gap: 8 }}>
-                    {zones.map((z) => (
-                      <label key={z.id} data-testid={`zone-mute-${z.id}`} onClick={() => muteZone(z)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, cursor: "pointer", padding: "8px 12px", borderRadius: 10, background: "rgba(255,255,255,.03)" }}>
-                        <span style={{ fontSize: 13.5, display: "flex", alignItems: "center", gap: 8 }}><MapPin size={14} className={z.muted ? "muted" : "neon"} /> {z.name} <span className="muted" style={{ fontSize: 12 }}>· {z.member_name}</span></span>
-                        <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: z.muted ? "var(--muted)" : "#34d399" }}>{z.muted ? <><EyeOff size={14} /> {t("fam.muted")}</> : <><Bell size={14} /> {t("common.on")}</>}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 

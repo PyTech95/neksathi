@@ -83,21 +83,37 @@ class AudioEvidenceOut(BaseModel):
 
 class SafeZoneIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    zone_type: str = Field(default="home")   # "home" | "office"
     latitude: float
     longitude: float
     radius_m: int = Field(default=300, ge=50, le=20000)
     notify: bool = True
 
 
+class SafeZoneJoinIn(BaseModel):
+    code: str = Field(min_length=3, max_length=16)
+
+
 class SafeZoneOut(BaseModel):
     id: str
     name: str
+    zone_type: str = "home"
     latitude: float
     longitude: float
     radius_m: int
     notify: bool = True
     last_inside: Optional[bool] = None
     created_at: datetime
+    join_code: Optional[str] = None   # present only for zones you administer
+    is_admin: bool = False
+    member_count: int = 0
+
+
+class ZoneMemberOut(BaseModel):
+    user_id: str
+    name: str
+    inside: Optional[bool] = None
+    joined_at: Optional[datetime] = None
 
 
 class GeofenceEventOut(BaseModel):
@@ -107,6 +123,7 @@ class GeofenceEventOut(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     created_at: datetime
+    member_name: Optional[str] = None   # who entered/left (admin view)
 
 
 class LinkCheckIn(BaseModel):
