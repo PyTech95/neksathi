@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { Car, Plus, Trash2, ShieldAlert, ShieldCheck, ChevronRight, ChevronDown, X, Phone, Bike, Tractor, Truck, CircleHelp, Check, Siren, ScanLine, Users, MapPin, Lock, Radar, AlertTriangle } from "lucide-react";
+import { Car, Plus, Trash2, ShieldAlert, ShieldCheck, ChevronRight, ChevronDown, X, Phone, Bike, Tractor, Truck, CircleHelp, Check, Siren, ScanLine, Users, MapPin, Lock, Radar, AlertTriangle, CreditCard } from "lucide-react";
 import BottomSheet from "@/components/BottomSheet";
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
+import PlateInput from "@/components/PlateInput";
+import { formatPlate, isValidPlate } from "@/lib/vehicleData";
 import { useT } from "@/lib/i18n";
 
 // Top strip — the four things people reach for first. Each points at a real page.
@@ -56,6 +58,8 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { t } = useT();
   const [vehicles, setVehicles] = useState([]);
+  const [tags, setTags] = useState([]);
+  const [cards, setCards] = useState([]);
   const [shared, setShared] = useState([]);
   const [summary, setSummary] = useState({ family: 0, zones: 0 });
   const [loading, setLoading] = useState(true);
@@ -71,6 +75,9 @@ export default function Dashboard() {
       const [rv, rs] = await Promise.all([api.get("/vehicles"), api.get("/shared-vehicles")]);
       setVehicles(rv.data);
       setShared(rs.data);
+      // Tags + cards so "My Plan" reflects everything the user owns, not just vehicles.
+      api.get("/tags").then((r) => setTags(Array.isArray(r.data) ? r.data : [])).catch(() => {});
+      api.get("/cards").then((r) => setCards(Array.isArray(r.data) ? r.data : [])).catch(() => {});
       // Light extras for the protection summary — never block the page on these.
       api.get("/family").then((r) => setSummary((s) => ({ ...s, family: (r.data?.members || []).length }))).catch(() => {});
       api.get("/me/safe-zones").then((r) => setSummary((s) => ({ ...s, zones: Array.isArray(r.data) ? r.data.length : 0 }))).catch(() => {});
@@ -83,6 +90,7 @@ export default function Dashboard() {
   const addVehicle = async (e) => {
     e.preventDefault();
     setErr("");
+    if (!isValidPlate(form.number_plate)) { setErr(t("veh.numberInvalid")); return; }
     setBusy(true);
     try {
       await api.post("/vehicles", {
@@ -123,7 +131,7 @@ export default function Dashboard() {
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="muted" style={{ fontSize: 12.5 }}>{t(greetingKey())},</div>
-            <h1 style={{ fontSize: 21, margin: "1px 0 0", lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user?.name?.split(" ")[0] || "there"}</h1>
+            <h1 style={{ fontSize: 21, margin: "1px 0 0", lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user?.name || "there"}</h1>
           </div>
           <span data-testid="protection-status" className="pill" style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5, ...(isProtected ? { background: "rgba(52,211,153,.14)", borderColor: "rgba(52,211,153,.4)", color: "#34d399" } : { background: "rgba(245,165,36,.14)", borderColor: "rgba(245,165,36,.4)", color: "#f5a524" }) }}>
             {isProtected ? <><ShieldCheck size={13} /> {t("common.protected")}</> : <><ShieldAlert size={13} /> {t("common.setup")}</>}
@@ -163,7 +171,7 @@ export default function Dashboard() {
 
         {/* My Vehicles */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "24px 2px 12px" }}>
-          <h2 style={{ fontSize: 18, margin: 0, fontWeight: 800 }}>{t("home.vehicles")}</h2>
+          <h2 style={{ fontSize: 18, margin: 0, fontWeight: 800 }}>{t("home.myPlan")}</h2>
           <button className="btn btn-ghost btn-sm" onClick={() => setShowAdd(true)} data-testid="add-vehicle-btn" style={{ color: "#ff5a74", fontWeight: 700 }}><Plus size={15} /> {t("common.add")}</button>
         </div>
 
@@ -182,11 +190,11 @@ export default function Dashboard() {
 
         {loading ? (
           <div className="spinner" />
-        ) : vehicles.length === 0 ? (
+        ) : (vehicles.length === 0 && tags.length === 0 && cards.length === 0) ? (
           <div className="glass card-pad center" style={{ padding: 40 }} data-testid="empty-vehicles">
             <Car size={40} color="#e92546" />
-            <h3 style={{ fontSize: 20, margin: "12px 0 6px" }}>{t("home.noVehicles")}</h3>
-            <p className="muted" style={{ marginBottom: 18 }}>{t("home.noVehicles.sub")}</p>
+            <h3 style={{ fontSize: 20, margin: "12px 0 6px" }}>{t("home.noPlans")}</h3>
+            <p className="muted" style={{ marginBottom: 18 }}>{t("home.noPlans.sub")}</p>
             <button className="btn btn-primary" onClick={() => setShowAdd(true)} data-testid="empty-add-btn"><Plus size={18} /> {t("home.addVehicle")}</button>
           </div>
         ) : (
@@ -204,12 +212,43 @@ export default function Dashboard() {
                     <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74" }}><VIcon size={21} /></span>
                     {v.lost_mode ? <span className="chip" style={{ background: "rgba(255,59,92,.16)", borderColor: "rgba(255,59,92,.4)", color: "#ffb3c0" }}><ShieldAlert size={12} /> {t("dash.lost")}</span> : <ChevronRight size={18} className="muted" />}
                   </div>
-                  <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: ".03em", margin: "13px 0 3px" }}>{v.number_plate}</div>
+                  <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: ".03em", margin: "13px 0 3px" }}>{formatPlate(v.number_plate)}</div>
                   <div className="muted" style={{ fontSize: 12.5, textTransform: "capitalize", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}</div>
                   <span className={`pill ${st.cls}`} data-testid={`plan-pill-${v.number_plate}`} style={{ marginTop: 12, display: "inline-flex" }}>{st.text}</span>
                 </Link>
               );
             })}
+
+            {/* Tags — part of "My Plan" */}
+            {tags.map((tg) => {
+              const st = vehicleStatus(tg, t);
+              const to = tg.qr_ordered ? `/tag/${tg.id}` : `/buy-tag/${tg.id}`;
+              return (
+                <Link key={tg.id} to={to} data-testid={`plan-tag-${tg.id}`}
+                  className="glass glass-hover" style={{ flex: "0 0 180px", padding: 15, borderRadius: 18, textDecoration: "none", color: "var(--text)", position: "relative" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74" }}><ScanLine size={21} /></span>
+                    <ChevronRight size={18} className="muted" />
+                  </div>
+                  <div style={{ fontSize: 17, fontWeight: 800, margin: "13px 0 3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{tg.name}</div>
+                  <div className="muted" style={{ fontSize: 12.5, textTransform: "capitalize" }}>{t("home.planTag")} · {tg.tag_type}</div>
+                  <span className={`pill ${st.cls}`} style={{ marginTop: 12, display: "inline-flex" }}>{st.text}</span>
+                </Link>
+              );
+            })}
+
+            {/* Digital cards — part of "My Plan" */}
+            {cards.map((cd) => (
+              <Link key={cd.id} to={`/card/${cd.id}`} data-testid={`plan-card-${cd.id}`}
+                className="glass glass-hover" style={{ flex: "0 0 180px", padding: 15, borderRadius: 18, textDecoration: "none", color: "var(--text)", position: "relative" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74" }}><CreditCard size={21} /></span>
+                  <ChevronRight size={18} className="muted" />
+                </div>
+                <div style={{ fontSize: 17, fontWeight: 800, margin: "13px 0 3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cd.display_name}</div>
+                <div className="muted" style={{ fontSize: 12.5 }}>{t("home.planCard")}{cd.title ? ` · ${cd.title}` : ""}</div>
+              </Link>
+            ))}
             {/* Add vehicle card */}
             <button onClick={() => setShowAdd(true)} data-testid="add-vehicle-card"
               style={{ flex: "0 0 128px", borderRadius: 18, border: "1.6px dashed var(--panel-brd)", background: "transparent", color: "#ff5a74", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9, cursor: "pointer" }}>
@@ -242,7 +281,7 @@ export default function Dashboard() {
               {shared.map((v) => (
                 <div key={v.id} className="glass card-pad" data-testid={`shared-card-${v.number_plate}`}>
                   <div className="brand-badge" style={{ borderRadius: 12 }}><Car size={18} /></div>
-                  <h3 style={{ fontSize: 22, margin: "14px 0 4px" }}>{v.number_plate}</h3>
+                  <h3 style={{ fontSize: 22, margin: "14px 0 4px" }}>{formatPlate(v.number_plate)}</h3>
                   <p className="muted" style={{ fontSize: 14, textTransform: "capitalize" }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}</p>
                   <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>{t("dash.owner", { name: v.owner_name || "—", role: v.role })}</p>
                 </div>
@@ -287,10 +326,7 @@ export default function Dashboard() {
               <button className="btn btn-ghost btn-sm" onClick={() => setShowAdd(false)} data-testid="close-add-modal" style={{ padding: 8 }}><X size={16} /></button>
             </div>
             <form onSubmit={addVehicle}>
-              <div className="field">
-                <label>{t("dash.plate")}</label>
-                <input className="input" value={form.number_plate} onChange={set("number_plate")} required data-testid="vehicle-plate" placeholder="MH12 AB 1234" />
-              </div>
+              <PlateInput value={form.number_plate} onChange={(v) => setForm((f) => ({ ...f, number_plate: v }))} />
               <div className="field">
                 <label>{t("dash.vtype")}</label>
                 <button

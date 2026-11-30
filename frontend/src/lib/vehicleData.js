@@ -27,9 +27,18 @@ export const VEHICLE_BRANDS = {
   "Royal Enfield": ["Hunter 350", "Classic 350", "Bullet 350", "Meteor 350", "Himalayan", "Continental GT 650", "Interceptor 650"],
   "Yamaha": ["FZ", "FZ-S", "R15", "MT-15", "Fascino 125", "RayZR 125", "Aerox 155"],
   "Suzuki 2W": ["Access 125", "Burgman Street", "Avenis", "Gixxer", "Gixxer SF"],
+  "KTM": ["125 Duke", "200 Duke", "250 Duke", "390 Duke", "RC 200", "RC 390"],
+  "Jawa": ["Jawa 42", "Jawa 42 Bobber", "Jawa 350", "Perak"],
+  "Yezdi": ["Roadster", "Scrambler", "Adventure"],
+  "Kawasaki": ["Ninja 300", "Ninja 500", "Ninja 650", "Z650", "Vulcan S"],
+  "Harley-Davidson": ["X440", "Nightster", "Fat Boy"],
+  "Triumph": ["Speed 400", "Scrambler 400 X", "Street Triple", "Bonneville"],
+  "BMW Motorrad": ["G 310 R", "G 310 GS", "G 310 RR"],
+  "Vespa": ["SXL 125", "VXL 125", "ZX 125"],
   "Ola Electric": ["S1 X", "S1 Air", "S1 Pro", "S1 Gig"],
   "Ather": ["450S", "450X", "Rizta"],
   "TVS Electric": ["iQube", "iQube ST", "X"],
+  "Hero Electric": ["Optima", "Photon", "NYX"],
   // Tractors
   "Mahindra Tractor": ["JIVO 245", "275 DI", "475 DI", "575 DI", "Yuvo 575", "Arjun Novo", "OJA"],
   "Swaraj": ["735 FE", "744 FE", "855 FE", "963 FE"],
@@ -50,7 +59,7 @@ export const VEHICLE_BRANDS = {
 // full list. Keep these keys in sync with VEHICLE_BRANDS above.
 export const BRANDS_BY_TYPE = {
   car: ["Maruti Suzuki", "Hyundai", "Tata", "Mahindra", "Toyota", "Honda", "Kia", "Renault", "Volkswagen", "Skoda", "MG", "Nissan", "Citroen", "Jeep", "Ford"],
-  bike: ["Hero", "Honda 2W", "Bajaj", "TVS", "Royal Enfield", "Yamaha", "Suzuki 2W", "Ola Electric", "Ather", "TVS Electric"],
+  bike: ["Hero", "Honda 2W", "Bajaj", "TVS", "Royal Enfield", "Yamaha", "Suzuki 2W", "KTM", "Jawa", "Yezdi", "Kawasaki", "Harley-Davidson", "Triumph", "BMW Motorrad", "Vespa", "Ola Electric", "Ather", "TVS Electric", "Hero Electric"],
   tractor: ["Mahindra Tractor", "Swaraj", "Sonalika", "John Deere", "New Holland", "Eicher Tractor"],
   commercial: ["Tata Commercial", "Ashok Leyland", "Mahindra Commercial", "Eicher Commercial"],
 };
@@ -59,6 +68,37 @@ export const BRANDS_BY_TYPE = {
 export function brandsForType(type) {
   const list = BRANDS_BY_TYPE[type];
   return list && list.length ? list : Object.keys(VEHICLE_BRANDS);
+}
+
+// Display label for a brand key. The data keys carry a "2W" suffix only to keep
+// car-Honda and bike-Honda as distinct keys; users just see "Honda". (We keep the
+// Electric/Tractor/Commercial suffixes — they're informative and don't collide.)
+export function brandLabel(key) {
+  return (key || "").replace(/\s+2W$/, "");
+}
+
+// --- Vehicle number (Indian plate) helpers ---
+// Stored WITHOUT spaces, always uppercase.
+export function cleanPlate(raw) {
+  return (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+// Two accepted shapes:
+//   Standard state series : SS D(1-2) L(1-3) N(1-4)  e.g. HR09AB1235, DL1CAA1111
+//   BH (Bharat) series    : DD BH N(4) L(1-2)        e.g. 23BH1234AB
+const STD_PLATE = /^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4}$/;
+const BH_PLATE = /^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$/;
+export function isValidPlate(raw) {
+  const p = cleanPlate(raw);
+  return BH_PLATE.test(p) || STD_PLATE.test(p);
+}
+// Pretty display with spaces between the segments (HR 09 AB 1235 / 23 BH 1234 AB).
+export function formatPlate(raw) {
+  const p = cleanPlate(raw);
+  let m = p.match(/^([0-9]{2})(BH)([0-9]{4})([A-Z]{1,2})$/);         // BH series
+  if (m) return `${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
+  m = p.match(/^([A-Z]{2})([0-9]{1,2})([A-Z]{1,3})([0-9]{1,4})$/);   // standard
+  if (m) return `${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
+  return p; // unrecognised — show exactly what's stored
 }
 
 // 12 common vehicle colours.

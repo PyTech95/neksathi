@@ -5,6 +5,7 @@ import { getThemePref, resolveTheme, applyTheme } from "@/lib/theme";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { I18nProvider } from "@/lib/i18n";
 import TopNav from "@/components/TopNav";
+import BackButtonHandler from "@/components/BackButtonHandler";
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
@@ -167,6 +168,7 @@ function Shell() {
       <BrowserRouter>
         <WebsiteEffects />
         <ThemeManager />
+        <BackButtonHandler />
         <Navigation />
         <Routes>
           <Route path="/" element={<Home />} />

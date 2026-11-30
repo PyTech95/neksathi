@@ -20,21 +20,48 @@ from app.utils import clean, new_id, now_utc
 router = APIRouter()
 
 
+async def _assert_signup_available(email: str, phone_norm: str) -> None:
+    """Refuse a signup that would duplicate an existing account on EITHER the
+    email or the mobile number, with a field-specific message."""
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=409, detail="This email is already registered. Please log in instead.")
+    if phone_norm and await db.users.find_one({"phone_norm": phone_norm}):
+        raise HTTPException(status_code=409, detail="This mobile number is already registered. Please log in instead.")
+
+
+async def _consume_signup_phone_proof(phone_norm: str) -> bool:
+    """If the user verified their number during sign-up (the Verify button), return
+    True and consume the one-time proof so the account starts phone-verified."""
+    if not phone_norm:
+        return False
+    verified = False
+    rec = await db.signup_verified_phones.find_one({"phone": phone_norm})
+    if rec:
+        exp = rec.get("expires_at")
+        if exp is not None and exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        verified = bool(exp and exp >= now_utc())
+    await db.signup_verified_phones.delete_many({"phone": phone_norm})
+    return verified
+
+
 @router.post("/auth/register", response_model=TokenOut)
 @rate_limit("10/hour")
 async def register(request: Request, payload: RegisterIn):
     email = payload.email.lower().strip()
-    existing = await db.users.find_one({"email": email})
-    if existing:
-        raise HTTPException(status_code=409, detail="Email already registered")
+    phone_norm = canon_phone(payload.phone)
+    # Block duplicates on BOTH email and phone so one person can't end up with two
+    # accounts (e.g. one made by email, another by the same mobile).
+    await _assert_signup_available(email, phone_norm)
+    phone_verified = await _consume_signup_phone_proof(phone_norm)
     user_id = new_id()
     user_doc = {
         "id": user_id,
         "email": email,
         "name": payload.name.strip(),
         "phone": payload.phone.strip(),
-        "phone_norm": canon_phone(payload.phone),
-        "phone_verified": False,
+        "phone_norm": phone_norm,
+        "phone_verified": phone_verified,
         "email_verified": False,
         "password_hash": hash_password(payload.password),
         "is_admin": False,
@@ -329,6 +356,41 @@ def _valid_in_phone(raw: str) -> bool:
     if len(d) == 12 and d.startswith("91"):
         return d[2] in "6789"
     return False
+
+
+@router.post("/auth/signup/otp/request")
+@rate_limit("5/minute")
+async def signup_otp_request(request: Request, payload: OtpRequestIn):
+    """Send a verification OTP while CREATING an account (the Verify button next to
+    the phone field). Refuses straight away if the number already has an account,
+    so the user is told before wasting an OTP."""
+    if not _valid_in_phone(payload.phone):
+        raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    norm = canon_phone(payload.phone)
+    if await db.users.find_one({"phone_norm": norm}):
+        raise HTTPException(status_code=409, detail="This mobile number is already registered. Please log in instead.")
+    res = await _issue_phone_otp(norm)
+    return {"ok": True, "channel": res["channel"], "dev_code": res["dev_code"], "live": res["live"]}
+
+
+@router.post("/auth/signup/otp/verify")
+@rate_limit("10/minute")
+async def signup_otp_verify(request: Request, payload: OtpVerifyIn):
+    """Verify the sign-up OTP. On success we DON'T create/log in anyone — we just
+    record a short-lived proof that this number is owned, which /auth/register
+    consumes to mark the new account phone-verified."""
+    if not _valid_in_phone(payload.phone):
+        raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    norm = canon_phone(payload.phone)
+    if await db.users.find_one({"phone_norm": norm}):
+        raise HTTPException(status_code=409, detail="This mobile number is already registered. Please log in instead.")
+    if not await _consume_phone_otp(norm, payload.code.strip()):
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+    await db.signup_verified_phones.update_one(
+        {"phone": norm},
+        {"$set": {"phone": norm, "expires_at": now_utc() + timedelta(minutes=20), "created_at": now_utc()}},
+        upsert=True)
+    return {"verified": True}
 
 
 @router.post("/auth/otp/request")

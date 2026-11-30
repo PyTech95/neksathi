@@ -5,6 +5,8 @@ import { useAuth } from "@/context/AuthContext";
 import { runCheckout, rupee } from "@/lib/pay";
 import { Car, QrCode, CheckCircle2, MapPin, CreditCard, ChevronRight, Plus, ShieldCheck, ShieldAlert } from "lucide-react";
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
+import PlateInput from "@/components/PlateInput";
+import { formatPlate, isValidPlate } from "@/lib/vehicleData";
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
 const emptyAddr = { name: "", phone: "", line1: "", line2: "", city: "", pincode: "", landmark: "" };
@@ -44,7 +46,9 @@ export default function BuyQR() {
   const payRs = planRs - (useTok ? maxDiscRs : 0);
 
   const addVehicle = async (e) => {
-    e.preventDefault(); setErr(""); setAddingV(true);
+    e.preventDefault(); setErr("");
+    if (!isValidPlate(newV.number_plate)) { setErr("Enter a valid vehicle number — e.g. HR09AB1235 or 23BH1234AB."); return; }
+    setAddingV(true);
     try {
       const r = await api.post("/vehicles", { number_plate: newV.number_plate, vehicle_type: newV.vehicle_type, ...tidyVehicle(newV), speed_limit_kmh: 80 });
       setVehicles((vs) => [r.data, ...vs]);
@@ -103,14 +107,14 @@ export default function BuyQR() {
               <button key={v.id} onClick={() => { setVid(v.id); setStep("plan"); }} data-testid={`pick-vehicle-${v.number_plate}`}
                 className="glass glass-hover" style={{ width: "100%", textAlign: "left", padding: 14, marginBottom: 10, border: "1px solid var(--panel-brd)", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, background: "none", color: "inherit" }}>
                 <div className="brand-badge" style={{ borderRadius: 10, width: 40, height: 40 }}><Car size={18} /></div>
-                <div style={{ flex: 1 }}><b>{v.number_plate}</b><div className="muted" style={{ fontSize: 13, textTransform: "capitalize" }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}</div></div>
+                <div style={{ flex: 1 }}><b>{formatPlate(v.number_plate)}</b><div className="muted" style={{ fontSize: 13, textTransform: "capitalize" }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}</div></div>
                 <ChevronRight size={18} className="muted" />
               </button>
             ))}
             <div style={{ borderTop: "1px solid var(--panel-brd)", marginTop: 14, paddingTop: 16 }}>
               <h3 style={{ fontSize: 16, marginBottom: 10 }}>…or add a new vehicle</h3>
               <form onSubmit={addVehicle}>
-                <div className="field"><label>Number plate</label><input className="input" value={newV.number_plate} onChange={(e) => setNewV({ ...newV, number_plate: e.target.value })} required data-testid="newv-plate" placeholder="MH12 AB 1234" /></div>
+                <PlateInput value={newV.number_plate} onChange={(v) => setNewV({ ...newV, number_plate: v })} testid="newv-plate" />
                 <div className="field"><label>Type</label><select className="input" value={newV.vehicle_type} onChange={(e) => setNewV({ ...newV, vehicle_type: e.target.value, brand: "", model: "" })} data-testid="newv-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
                 <VehicleFields
                   value={{ brand: newV.brand, model: newV.model, color: newV.color }}
@@ -128,7 +132,7 @@ export default function BuyQR() {
         {step === "plan" && (
           <div className="glass card-pad" style={{ padding: 24 }} data-testid="buyqr-plan">
             <h2 style={{ fontSize: 20, marginBottom: 4 }}>Choose a plan</h2>
-            <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>For {chosenV?.number_plate || "your vehicle"} · your QR stays active for the plan's validity, then you can recharge.</p>
+            <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>For {chosenV ? formatPlate(chosenV.number_plate) : "your vehicle"} · your QR stays active for the plan's validity, then you can recharge.</p>
             {plans.length === 0 && <p className="muted">No plans available yet. Ask admin to create plans.</p>}
             <div className="grid grid-2">
               {plans.map((p) => (

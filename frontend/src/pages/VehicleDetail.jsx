@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
+import { formatPlate } from "@/lib/vehicleData";
 import QrStickerCard from "@/components/QrStickerCard";
 import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Car, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
 
@@ -45,14 +46,14 @@ export default function VehicleDetail() {
                 {v.photo_base64 ? <img src={v.photo_base64} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={24} />}
               </div>
               <div>
-                <h1 style={{ fontSize: 28 }}>{v.number_plate}</h1>
+                <h1 style={{ fontSize: 28 }}>{formatPlate(v.number_plate)}</h1>
                 <p className="muted" style={{ textTransform: "capitalize", fontSize: 14 }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}{v.color ? ` · ${v.color}` : ""}</p>
               </div>
             </div>
 
             {/* details rows */}
             <div className="glass" style={{ padding: 14, borderRadius: 14, marginBottom: 16, fontSize: 14 }} data-testid="vehicle-details">
-              <Row label="Number plate" value={v.number_plate} />
+              <Row label="Vehicle number" value={formatPlate(v.number_plate)} />
               <Row label="Type" value={v.vehicle_type} cap />
               {v.make_model && <Row label="Make & model" value={v.make_model} />}
               {v.color && <Row label="Color" value={v.color} cap />}

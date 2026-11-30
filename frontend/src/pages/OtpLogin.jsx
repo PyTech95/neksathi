@@ -4,6 +4,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
+import { useOtpAutofill } from "@/lib/otpAutofill";
 import { Smartphone, ArrowRight, ShieldCheck, RotateCw, MessageCircle } from "lucide-react";
 
 export default function OtpLogin() {
@@ -20,6 +21,10 @@ export default function OtpLogin() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+
+  // Auto-fill the OTP from the incoming SMS while the code step is on screen.
+  const onAutoCode = useCallback((c) => setCode(c), []);
+  useOtpAutofill(step === 2, onAutoCode);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -103,7 +108,7 @@ export default function OtpLogin() {
                   <span style={{ fontSize: 13 }}>{channel === "whatsapp" ? t("auth.otp.sentWa") : t("auth.otp.sentSms")}<b style={{ color: "#fff" }}>{full}</b>.</span>
                 </div>
               )}
-              <div className="field"><label>{t("auth.otp.enterCode")}</label><input className="input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required data-testid="otp-code" placeholder="••••••" inputMode="numeric" maxLength={6} /></div>
+              <div className="field"><label>{t("auth.otp.enterCode")}</label><input className="input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required data-testid="otp-code" placeholder="••••••" inputMode="numeric" maxLength={6} autoComplete="one-time-code" /></div>
               {err && <p style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12 }} data-testid="otp-verify-error">{err}</p>}
               <button className="btn btn-primary btn-block" disabled={busy} data-testid="otp-verify-btn"><ShieldCheck size={17} /> {busy ? t("auth.otp.verifying") : t("auth.otp.verify")}</button>
               <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={resend} disabled={resendIn > 0 || busy} data-testid="otp-resend-btn">

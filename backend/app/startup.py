@@ -154,6 +154,13 @@ async def on_startup():
     await db.phone_verify_otps.create_index("expires_at", expireAfterSeconds=0)
     await db.email_verify_otps.create_index("email", unique=True)
     await db.email_verify_otps.create_index("expires_at", expireAfterSeconds=0)
+    # Short-lived proof that a phone was verified during sign-up (consumed by
+    # /auth/register). Auto-expires so stale proofs never linger.
+    try:
+        await db.signup_verified_phones.create_index("phone", unique=True)
+        await db.signup_verified_phones.create_index("expires_at", expireAfterSeconds=0)
+    except Exception as _e:
+        log.warning("signup_verified_phones index create failed (continuing): %s", _e)
 
     # Backfill: give every legacy user a canonical phone_norm so mobile-OTP login
     # reconnects them to this same account regardless of how the number was typed.

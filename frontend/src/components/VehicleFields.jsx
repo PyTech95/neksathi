@@ -1,4 +1,4 @@
-import { VEHICLE_BRANDS, VEHICLE_COLORS, brandsForType } from "@/lib/vehicleData";
+import { VEHICLE_BRANDS, VEHICLE_COLORS, brandsForType, brandLabel } from "@/lib/vehicleData";
 
 // Reusable Brand → Model (dependent) + Colour pickers with an "Other / not
 // listed" escape so any value can still be typed. Used by the add/edit vehicle
@@ -10,9 +10,10 @@ import { VEHICLE_BRANDS, VEHICLE_COLORS, brandsForType } from "@/lib/vehicleData
 
 const OTHER = "__other__";
 
-function SelectOrOther({ list, value, onChange, placeholder, otherPlaceholder, testid }) {
+function SelectOrOther({ list, value, onChange, placeholder, otherPlaceholder, testid, labelFor }) {
   const known = list.includes(value);
   const isOther = value !== "" && !known;
+  const lf = labelFor || ((x) => x);
   return (
     <>
       <select
@@ -22,7 +23,7 @@ function SelectOrOther({ list, value, onChange, placeholder, otherPlaceholder, t
         onChange={(e) => onChange(e.target.value === OTHER ? " " : e.target.value)}
       >
         <option value="">{placeholder}</option>
-        {list.map((x) => <option key={x} value={x}>{x}</option>)}
+        {list.map((x) => <option key={x} value={x}>{lf(x)}</option>)}
         <option value={OTHER}>Other / not listed</option>
       </select>
       {isOther && (
@@ -56,7 +57,7 @@ export default function VehicleFields({ value, onChange, idPrefix = "veh", label
         <Lbl>Brand</Lbl>
         <SelectOrOther
           list={brandKeys} value={brand} placeholder="Select brand…" otherPlaceholder="Type brand name"
-          testid={`${idPrefix}-brand`} onChange={(b) => onChange({ brand: b, model: "" })}
+          testid={`${idPrefix}-brand`} onChange={(b) => onChange({ brand: b, model: "" })} labelFor={brandLabel}
         />
       </div>
       <div style={{ marginBottom: 10 }}>

@@ -4,6 +4,8 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { QrCode, CheckCircle2, LogIn, Car, Ban, Tag as TagIcon } from "lucide-react";
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
+import PlateInput from "@/components/PlateInput";
+import { isValidPlate } from "@/lib/vehicleData";
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
 const TAG_TYPES = [
@@ -41,6 +43,7 @@ export default function Claim() {
     if (!user) { nav(`/otp-login?next=${encodeURIComponent(`/claim/${serial}`)}`); return; }
     setErr(""); setBusy(true);
     try {
+      if (!isTag && !isValidPlate(form.number_plate)) { setErr("Enter a valid vehicle number — e.g. HR09AB1235 or 23BH1234AB."); setBusy(false); return; }
       const product_type = isTag ? "tag" : "vehicle";
       const payload = isTag ? { ...tagForm } : { number_plate: form.number_plate, vehicle_type: form.vehicle_type, ...tidyVehicle(form), speed_limit_kmh: Number(form.speed_limit_kmh) };
       const r = await api.post(`/qr/claim`, { serial_no: serial, product_type, payload });
@@ -93,7 +96,7 @@ export default function Claim() {
                   </>
                 ) : (
                   <>
-                    <div className="field"><label>Vehicle number plate</label><input className="input" value={form.number_plate} onChange={set("number_plate")} required={!!user} data-testid="claim-plate" placeholder="DL01 XX 1234" /></div>
+                    <PlateInput value={form.number_plate} onChange={(v) => setForm((f) => ({ ...f, number_plate: v }))} testid="claim-plate" required={!!user} />
                     <div className="field"><label>Vehicle type</label>
                       <select className="input" value={form.vehicle_type} onChange={(e) => setForm((f) => ({ ...f, vehicle_type: e.target.value, brand: "", model: "" }))} data-testid="claim-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
                     </div>

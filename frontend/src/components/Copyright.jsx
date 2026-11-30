@@ -19,7 +19,7 @@ export default function Copyright({ style }) {
     >
       © {year} Nek Sathi. All rights reserved.
       <br />
-      Powered by NSTU India Pvt. Ltd.
+      Powered by Nek Sathi Pvt. Ltd.
     </div>
   );
 }
