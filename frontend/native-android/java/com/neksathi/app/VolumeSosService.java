@@ -48,8 +48,10 @@ public class VolumeSosService extends Service {
         if (on) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.getApplicationContext().startForegroundService(i);
             else ctx.getApplicationContext().startService(i);
+            VolumeSosWatchdog.schedule(ctx);   // recover automatically if an OEM kills the service
         } else {
             ctx.getApplicationContext().stopService(i);
+            VolumeSosWatchdog.cancel(ctx);
         }
     }
 
@@ -60,6 +62,7 @@ public class VolumeSosService extends Service {
         goForeground();
         if (watcher == null) watcher = new VolumeKeyWatcher(getApplicationContext());
         watcher.start();
+        VolumeSosWatchdog.schedule(getApplicationContext());   // keep the recovery heartbeat armed
         return START_STICKY;   // Android restarts it after the process is reclaimed.
     }
 

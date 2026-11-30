@@ -17,6 +17,7 @@ import android.location.LocationManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
@@ -45,6 +46,17 @@ public class LocationService extends Service implements LocationListener {
 
     private LocationManager lm;
     private long lastPostAt = 0;
+    // Heartbeat: capture a point every 30 min even when the phone hasn't moved, so
+    // the family timeline shows "here at 2:00, here at 2:30…" instead of a gap while
+    // the user is stationary (onLocationChanged only fires after MIN_MOVE_M of travel).
+    private static final long HEARTBEAT_MS = 30 * 60 * 1000;
+    private Handler heartbeat;
+    private final Runnable heartbeatTick = new Runnable() {
+        @Override public void run() {
+            postLastKnown();
+            if (heartbeat != null) heartbeat.postDelayed(this, HEARTBEAT_MS);
+        }
+    };
 
     public static boolean isEnabled(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -69,7 +81,37 @@ public class LocationService extends Service implements LocationListener {
     public int onStartCommand(Intent intent, int flags, int startId) {
         goForeground();
         startUpdates();
+        if (heartbeat == null) {
+            heartbeat = new Handler(Looper.getMainLooper());
+            heartbeat.postDelayed(heartbeatTick, HEARTBEAT_MS);
+        }
         return START_STICKY; // Android restarts it after the process is reclaimed.
+    }
+
+    // Post the most recent known location so a stationary phone still lands a
+    // timeline point every HEARTBEAT_MS. Speed is reported 0 (the backend derives
+    // vehicle-track speed from point-to-point distance anyway).
+    private void postLastKnown() {
+        if (!hasLocationPermission()) return;
+        try {
+            LocationManager m = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            if (m == null) return;
+            Location best = null;
+            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                try {
+                    Location l = m.getLastKnownLocation(p);
+                    if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                } catch (SecurityException ignored) {}
+            }
+            if (best == null) return;
+            final double lat = best.getLatitude();
+            final double lng = best.getLongitude();
+            final int batt = batteryPct();
+            lastPostAt = System.currentTimeMillis();
+            new Thread(new Runnable() {
+                @Override public void run() { post(lat, lng, 0, batt); }
+            }).start();
+        } catch (Exception ignored) {}
     }
 
     private boolean hasLocationPermission() {
@@ -173,6 +215,8 @@ public class LocationService extends Service implements LocationListener {
     public void onDestroy() {
         try { if (lm != null) lm.removeUpdates(this); } catch (Exception ignored) {}
         lm = null;
+        try { if (heartbeat != null) heartbeat.removeCallbacks(heartbeatTick); } catch (Exception ignored) {}
+        heartbeat = null;
         super.onDestroy();
     }
 

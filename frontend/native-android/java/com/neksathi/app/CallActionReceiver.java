@@ -11,6 +11,12 @@ import android.content.Intent;
 public class CallActionReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
+        // "Stop siren" action from a theft / SIM device-siren notification.
+        if (intent != null && intent.getBooleanExtra("stop_siren", false)) {
+            CallMessagingService.stopSos(ctx);
+            return;
+        }
+        // Default: "Decline" from the full-screen incoming-call notification.
         RingPlayer.stop();
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(CallMessagingService.CALL_NOTIF_ID);

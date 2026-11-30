@@ -117,6 +117,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- Volume-SOS watchdog: AlarmManager heartbeat that re-arms the service
+             if an OEM battery-killer freezes/stops it (the "off after ~24h" bug).
+             App-internal only, so not exported. -->
+        <receiver
+            android:name=".VolumeSosWatchdog"
+            android:exported="false" />
+
         <!-- Anti-theft: SIM-removal + power-off detection (pt 4). These are
              protected system broadcasts; on shutdown we post synchronously, with
              BootReceiver's boot report as the reliable backstop. -->

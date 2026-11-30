@@ -78,6 +78,11 @@ public class CallMessagingService extends MessagingService {
     // True only while an SOS siren is actually ringing — so a stray sos_cancel
     // (or MainActivity.onResume) can never stop an unrelated incoming-call ring.
     private static volatile boolean sosActive = false;
+    // True while a THEFT / SIM-removal / lost-phone "device siren" is ringing.
+    // Unlike a family SOS (whose siren the in-app FamilyAlarm takes over), a device
+    // siren has no in-app takeover, so bringing the app to the foreground must NOT
+    // silence it — otherwise it dies after ~1s (the "siren only blips" bug).
+    private static volatile boolean deviceSirenActive = false;
 
     // Loud SOS alert for the lock screen / app-closed case: play a distinct siren
     // (SirenPlayer) and raise the full-screen SosAlertActivity directly over the
@@ -157,16 +162,24 @@ public class CallMessagingService extends MessagingService {
     private void showDeviceSiren(Map<String, String> data) {
         createSosChannel();
         sosActive = true;
+        deviceSirenActive = true;   // keep ringing even when the app is opened
         SirenPlayer.start(this);   // looping alarm-stream siren + vibration
 
         String title = emptyTo(data.get("title"), "🔊 Nek Sathi siren");
-        String msg = emptyTo(data.get("message"), "Tap to open Nek Sathi and stop the siren.");
+        String msg = emptyTo(data.get("message"), "Theft / SIM alert — tap Stop to silence the siren.");
 
         Intent open = new Intent(this, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) piFlags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pi = PendingIntent.getActivity(this, 9, open, piFlags);
+
+        // Explicit "Stop siren" action — the device siren no longer stops just by
+        // opening the app, so give the user a clear way to silence it.
+        Intent stopI = new Intent(this, CallActionReceiver.class);
+        stopI.setAction("com.neksathi.app.STOP_SIREN");
+        stopI.putExtra("stop_siren", true);
+        PendingIntent stopPi = PendingIntent.getBroadcast(this, 91, stopI, piFlags);
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, SOS_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
@@ -177,6 +190,7 @@ public class CallMessagingService extends MessagingService {
                 .setOngoing(true)
                 .setAutoCancel(false)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .addAction(0, "Stop siren", stopPi)
                 .setFullScreenIntent(pi, true)
                 .setContentIntent(pi);
 
@@ -196,6 +210,7 @@ public class CallMessagingService extends MessagingService {
     public static void stopSos(Context ctx) {
         if (!sosActive) return;
         sosActive = false;
+        deviceSirenActive = false;
         SirenPlayer.stop();
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(SOS_NOTIF_ID);
@@ -205,6 +220,16 @@ public class CallMessagingService extends MessagingService {
                 @Override public void run() { try { showing.finish(); } catch (Exception ignored) {} }
             });
         }
+    }
+
+    // Called when the app comes to the foreground. A FAMILY SOS siren hands off to
+    // the in-app FamilyAlarm, so stop it here to avoid double-ringing. A theft /
+    // SIM / lost-phone DEVICE siren has no in-app takeover, so it must keep ringing
+    // (the user stops it with the notification's "Stop siren" action, a
+    // device_siren_stop push, or the safety cap) — never silence it on foreground.
+    public static void onAppForeground(Context ctx) {
+        if (deviceSirenActive) return;
+        stopSos(ctx);
     }
 
     private void createSosChannel() {
