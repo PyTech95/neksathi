@@ -1050,8 +1050,13 @@ async def admin_rzp_set(body: RzpSettingsIn, _: dict = Depends(require_admin)):
 
 
 # =========================================================================== VENDOR · scan & assign (OTP)
+DEFAULT_CUSTOMER_NAME = "Nek Sathi User"
+
+
 class AssignStartIn(BaseModel):
     serial_no: str
+    # Optional so older app builds (which don't send it) keep working.
+    customer_name: Optional[str] = Field(default=None, max_length=80)
     customer_mobile: str = Field(min_length=6, max_length=20)
     number_plate: str = Field(min_length=1, max_length=20)
     vehicle_type: str = "car"
@@ -1077,6 +1082,7 @@ async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_
     await db.assign_requests.insert_one({
         "id": aid, "vendor_id": user["vendor_id"], "serial_no": inv["serial_no"],
         "qr_id": inv["qr_id"], "inv_id": inv["id"], "mobile": phone,
+        "customer_name": " ".join((body.customer_name or "").split()) or None,
         "number_plate": body.number_plate.upper().strip(), "vehicle_type": body.vehicle_type,
         "make_model": body.make_model, "plan_id": plan["id"], "plan_name": plan["name"],
         "created_at": now_utc(), "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MIN), "used": False})
@@ -1105,12 +1111,17 @@ async def dealer_assign_verify(body: AssignVerifyIn, user: dict = Depends(requir
     if not inv or inv["status"] == "assigned":
         raise HTTPException(409, "This QR is already activated")
     cust = await db.users.find_one({"phone": ar["mobile"]})
+    given_name = ar.get("customer_name")
     if not cust:
         digits = "".join(ch for ch in ar["mobile"] if ch.isdigit()) or new_id()[:10]
         cust = {"id": new_id(), "email": f"{digits}@phone.neksaathi.app",
-                "name": "Nek Sathi User", "phone": ar["mobile"], "password_hash": "",
+                "name": given_name or DEFAULT_CUSTOMER_NAME, "phone": ar["mobile"], "password_hash": "",
                 "is_admin": False, "suspended": False, "auth": "otp", "created_at": now_utc()}
         await db.users.insert_one(dict(cust))
+    elif given_name and (cust.get("name") or DEFAULT_CUSTOMER_NAME) == DEFAULT_CUSTOMER_NAME:
+        # Existing account that never had a real name: fill it in. A name the
+        # customer set themselves is never overwritten by a dealer.
+        await db.users.update_one({"id": cust["id"]}, {"$set": {"name": given_name}})
     plan = await db.plans.find_one({"id": ar["plan_id"]}) or {
         "code": None, "name": ar.get("plan_name"), "validity_days": 30}
     vid = new_id()
@@ -1225,6 +1236,8 @@ async def dealer_assignments(skip: int = 0, limit: int = 50, user: dict = Depend
             "serial_no": (qrdoc or {}).get("serial_no"),
             "customer_name": (owner or {}).get("name"), "mobile": (owner or {}).get("phone"),
             "plan_name": v.get("plan_name"), "plan_status": st["status"],
+            "plan_validity_days": v.get("plan_validity_days"),
+            "plan_activated_at": _aware(v.get("plan_activated_at")).isoformat() if v.get("plan_activated_at") else None,
             "days_left": st["days_left"], "expires_at": st["expires_at"],
             "assigned_at": _aware(v.get("created_at")).isoformat() if v.get("created_at") else None})
     return {"customers": customers, "customers_total": total}
