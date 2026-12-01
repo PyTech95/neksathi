@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { rupee } from "@/lib/pay";
+import { rupee, runCheckout } from "@/lib/pay";
+import { inr } from "@/lib/money";
 import PlateInput from "@/components/PlateInput";
-import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star } from "lucide-react";
+import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star, Wallet, AlertTriangle } from "lucide-react";
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
 const HELP = { fontSize: 11, display: "block", lineHeight: 1.45, marginTop: 5 };
-const EMPTY = { serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "" };
+const EMPTY = { serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "", payment_mode: "cash" };
 
 export default function DealerAssign() {
   const [plans, setPlans] = useState([]);
@@ -20,6 +21,8 @@ export default function DealerAssign() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [wallet, setWallet] = useState(null);   // distributor wallet (null until loaded)
+  const [payStep, setPayStep] = useState(null);  // checkout details while the customer pays online
 
   // Pre-fill the serial with the next available QR from the dealer's own stock
   // (lowest serial first) so it doesn't have to be typed. It stays editable: the
@@ -35,6 +38,13 @@ export default function DealerAssign() {
 
   useEffect(() => { api.get("/plans").then((r) => setPlans((r.data || []).filter((p) => p.active))).catch(() => {}); }, []);
   useEffect(() => { loadNext(); }, [loadNext]);
+  const loadWallet = useCallback(() => { api.get("/dealer/wallet").then((r) => setWallet(r.data)).catch(() => {}); }, []);
+  useEffect(() => { loadWallet(); }, [loadWallet]);
+  const plan = plans.find((p) => p.id === form.plan_id);
+  const cash = form.payment_mode !== "online";
+  const walletOn = !!wallet?.enabled;
+  const after = plan && wallet ? wallet.balance_paise - plan.price_cents : null;
+  const lowBalance = walletOn && cash && plan && after < 0;
   const set = (k) => (e) => { const v = e.target.value; setForm((f) => ({ ...f, [k]: v })); };
   const fillNext = () => setForm((f) => ({ ...f, serial_no: nextSerial }));
 
@@ -52,13 +62,29 @@ export default function DealerAssign() {
   const verify = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      const r = await api.post("/dealer/assign/verify", { assign_id: assign.assign_id, code });
-      setResult(r.data); setStep("done");
-    } catch (e) { setErr(e?.response?.data?.detail || "OTP verification failed"); }
+      let r = (await api.post("/dealer/assign/verify", { assign_id: assign.assign_id, code })).data;
+      if (r.payment_required) {
+        // OTP is right. The customer now pays the company; the plan activates after that.
+        setPayStep(r);
+        const paid = await runCheckout(r);
+        r = (await api.post("/dealer/assign/pay/verify", { assign_id: assign.assign_id, ...paid })).data;
+      }
+      setResult(r); setStep("done"); setPayStep(null); loadWallet();
+    } catch (e) { setErr(e?.response?.data?.detail || e?.message || "OTP verification failed"); }
+    finally { setBusy(false); }
+  };
+  // Payment window was closed: let the customer try the payment again without a new OTP.
+  const payAgain = async () => {
+    setErr(""); setBusy(true);
+    try {
+      const paid = await runCheckout(payStep);
+      const r = (await api.post("/dealer/assign/pay/verify", { assign_id: assign.assign_id, ...paid })).data;
+      setResult(r); setStep("done"); setPayStep(null); loadWallet();
+    } catch (e) { setErr(e?.response?.data?.detail || e?.message || "Payment did not complete"); }
     finally { setBusy(false); }
   };
 
-  const reset = () => { setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setStep("form"); loadNext(); };
+  const reset = () => { setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setPayStep(null); setStep("form"); loadNext(); loadWallet(); };
 
   return (
     <div className="page" data-testid="dealer-assign-page">
@@ -110,22 +136,42 @@ export default function DealerAssign() {
               </div>
               {plans.length === 0 && <small className="muted" style={{ fontSize: 12 }}>No active plans yet. Ask the admin to add one.</small>}
             </div>
+            <div className="field"><label>How is the customer paying?</label>
+              <div className="nk-seg2" role="radiogroup" aria-label="Payment" data-testid="assign-payment">
+                <button type="button" role="radio" aria-checked={cash} className={cash ? "on" : ""} onClick={() => setForm((f) => ({ ...f, payment_mode: "cash" }))} data-testid="assign-pay-cash">
+                  <b>{walletOn ? "Cash (from my wallet)" : "Cash"}</b><small>{walletOn ? "Customer pays you. The plan price is taken from your wallet." : "Customer pays you in cash."}</small></button>
+                <button type="button" role="radio" aria-checked={!cash} className={!cash ? "on" : ""} onClick={() => setForm((f) => ({ ...f, payment_mode: "online" }))} data-testid="assign-pay-online">
+                  <b>Customer pays online</b><small>UPI or card on this phone, after the OTP. Your wallet is not used.</small></button>
+              </div>
+            </div>
+            {walletOn && plan && cash && !lowBalance && (
+              <div className="nk-banner ok" data-testid="assign-wallet-after"><Wallet size={18} />
+                <span>Plan price <b>{inr(plan.price_cents)}</b>. Wallet after this activation: <b>{inr(after)}</b>{wallet.commission_pct ? <> · you earn <b>{inr(Math.round(plan.price_cents * wallet.commission_pct / 100))}</b> commission</> : null}</span></div>
+            )}
+            {lowBalance && (
+              <div className="nk-banner danger" data-testid="assign-low-balance"><AlertTriangle size={18} />
+                <span><b>Low wallet balance.</b> Recharge your wallet to activate this plan. Balance {inr(wallet.balance_paise)}, plan {inr(plan.price_cents)}.
+                  <div><Link to="/dealer/wallet" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} data-testid="assign-recharge">Recharge</Link></div></span></div>
+            )}
             {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="assign-error">{err}</p>}
-            <button className="btn btn-primary btn-block" disabled={busy} data-testid="assign-start"><Smartphone size={16} /> {busy ? "Sending OTP…" : "Send OTP to customer"}</button>
+            <button className="btn btn-primary btn-block" disabled={busy || lowBalance} data-testid="assign-start"><Smartphone size={16} /> {busy ? "Sending OTP…" : "Send OTP to customer"}</button>
           </form>
         )}
 
         {step === "otp" && (
           <form className="glass card-pad" style={{ padding: 24 }} onSubmit={verify} data-testid="assign-otp">
             <h2 style={{ fontSize: 20, marginBottom: 6 }}>Enter the OTP</h2>
-            <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>Sent to <b style={{ color: "#fff" }}>{assign?.mobile}</b> via {assign?.channel}. Ask the customer to read it out.</p>
+            <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>Sent to <b>{assign?.mobile}</b> via {assign?.channel}. Ask the customer to read it out.</p>
             {assign?.dev_code && <div className="pill pill-warn" style={{ marginBottom: 14 }}>TEST mode OTP: {assign.dev_code}</div>}
             <div className="field"><label>OTP</label><input className="input" value={code} onChange={(e) => setCode(e.target.value)} required data-testid="assign-code" placeholder="6-digit" style={{ letterSpacing: 4, fontSize: 18 }} /></div>
             {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="assign-otp-error">{err}</p>}
             <div style={{ display: "flex", gap: 10 }}>
               <button type="button" className="btn btn-ghost" onClick={reset}>Cancel</button>
-              <button className="btn btn-primary" style={{ flex: 1, justifyContent: "center" }} disabled={busy} data-testid="assign-verify"><CheckCircle2 size={16} /> {busy ? "Verifying…" : "Verify & assign"}</button>
+              {payStep
+                ? <button type="button" className="btn btn-primary" style={{ flex: 1, justifyContent: "center" }} disabled={busy} onClick={payAgain} data-testid="assign-pay-again"><Wallet size={16} /> {busy ? "Please wait…" : `Take payment ${inr(payStep.amount_paise)}`}</button>
+                : <button className="btn btn-primary" style={{ flex: 1, justifyContent: "center" }} disabled={busy} data-testid="assign-verify"><CheckCircle2 size={16} /> {busy ? "Verifying…" : (cash ? "Verify & assign" : "Verify & take payment")}</button>}
             </div>
+            {payStep && <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>OTP verified. The plan activates as soon as the customer's payment succeeds.</p>}
           </form>
         )}
 
@@ -133,8 +179,10 @@ export default function DealerAssign() {
           <div className="glass card-pad center" style={{ padding: 34 }} data-testid="assign-done">
             <ShieldCheck size={56} color="#2fcf7a" />
             <h2 style={{ fontSize: 24, marginTop: 14 }}>QR assigned! ✅</h2>
-            <p className="muted" style={{ marginTop: 6 }}>Registered to <b style={{ color: "#fff" }}>{assign?.mobile}</b> · plan <b style={{ color: "#fff" }}>{result?.plan_name}</b> active.</p>
+            <p className="muted" style={{ marginTop: 6 }}>Registered to <b>{assign?.mobile}</b> · plan <b>{result?.plan_name}</b> active.</p>
             <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>Customer can log in with this mobile (OTP) to see their plan & QR.</p>
+            {result?.commission_paise > 0 && <p style={{ marginTop: 10, fontWeight: 700, color: "var(--ok)" }} data-testid="assign-commission">You earned {inr(result.commission_paise)} commission.</p>}
+            {result?.wallet_balance_paise != null && <p className="muted" style={{ fontSize: 13 }} data-testid="assign-balance">Wallet balance: {inr(result.wallet_balance_paise)}</p>}
             <button className="btn btn-primary" style={{ marginTop: 18 }} onClick={reset} data-testid="assign-another"><QrCode size={16} /> Assign another</button>
           </div>
         )}

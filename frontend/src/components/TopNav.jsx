@@ -95,7 +95,7 @@ export default function TopNav() {  const { user, logout } = useAuth();
           </>
         ) : user && user.is_dealer ? (
           <>
-            <Link to="/dealer" className="nav-link active" data-testid="nav-dealer">Dealer portal</Link>
+            <Link to="/dealer" className="nav-link active" data-testid="nav-dealer">Distributor portal</Link>
             <button className="btn btn-ghost btn-sm" data-testid="logout-btn-dealer" onClick={() => { logout(); nav("/"); }}>
               <LogOut size={15} /> Logout
             </button>
@@ -237,7 +237,7 @@ export default function TopNav() {  const { user, logout } = useAuth();
                 </>
               ) : user && user.is_dealer ? (
                 <>
-                  <Link to="/dealer" data-testid="m-dealer">Dealer portal</Link>
+                  <Link to="/dealer" data-testid="m-dealer">Distributor portal</Link>
                   <button data-testid="m-logout" onClick={() => { setMobileOpen(false); logout(); nav("/"); }}><LogOut size={18} /> Logout</button>
                 </>
               ) : user ? (

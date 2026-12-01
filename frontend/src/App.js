@@ -16,6 +16,13 @@ import Alerts from "@/pages/Alerts";
 import Admin from "@/pages/Admin";
 import AdminLayout from "@/components/AdminLayout";
 import AdminTeam from "@/pages/AdminTeam";
+import AdminWallets from "@/pages/AdminWallets";
+import AdminWalletDealer from "@/pages/AdminWalletDealer";
+import AdminWithdrawals from "@/pages/AdminWithdrawals";
+import AdminMoneySettings from "@/pages/AdminMoneySettings";
+import DealerLayout from "@/components/DealerLayout";
+import DealerWallet from "@/pages/DealerWallet";
+import DealerSubs from "@/pages/DealerSubs";
 import AdminUsers from "@/pages/AdminUsers";
 import PublicScan from "@/pages/PublicScan";
 import Tags from "@/pages/Tags";
@@ -199,10 +206,14 @@ function Shell() {
           <Route path="/claim/:serial" element={<Claim />} />
           <Route path="/live/:token" element={<LiveView />} />
           <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
-          <Route path="/dealer" element={<Protected dealerOnly><DealerDashboard /></Protected>} />
-          <Route path="/dealer/assign" element={<Protected dealerOnly><DealerAssign /></Protected>} />
-          <Route path="/dealer/customers" element={<Protected dealerOnly><DealerCustomers /></Protected>} />
-          <Route path="/dealer/profile" element={<Protected dealerOnly><DealerProfile /></Protected>} />
+          <Route element={<Protected dealerOnly><DealerLayout /></Protected>}>
+            <Route path="/dealer" element={<DealerDashboard />} />
+            <Route path="/dealer/assign" element={<DealerAssign />} />
+            <Route path="/dealer/customers" element={<DealerCustomers />} />
+            <Route path="/dealer/wallet" element={<DealerWallet />} />
+            <Route path="/dealer/subs" element={<DealerSubs />} />
+            <Route path="/dealer/profile" element={<DealerProfile />} />
+          </Route>
           <Route path="/org" element={<Protected orgOnly><OrgDashboard /></Protected>} />
           <Route path="/org/profile" element={<Protected orgOnly><OrgProfile /></Protected>} />
           <Route path="/vehicle/:id" element={<Protected><VehicleDetail /></Protected>} />
@@ -246,6 +257,10 @@ function Shell() {
             <Route path="/admin" element={<Admin />} />
             <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/admin/team" element={<AdminTeam />} />
+            <Route path="/admin/wallets" element={<AdminWallets />} />
+            <Route path="/admin/wallets/:id" element={<AdminWalletDealer />} />
+            <Route path="/admin/withdrawals" element={<AdminWithdrawals />} />
+            <Route path="/admin/settings" element={<AdminMoneySettings />} />
             <Route path="/admin/qr" element={<AdminQR />} />
             <Route path="/admin/dealers" element={<AdminDealers />} />
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />

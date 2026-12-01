@@ -12,6 +12,9 @@ export const STRINGS = {
     "nav.smartqr": "Smart QR",
     "nav.more": "More",
     "nav.profile": "Profile",
+    "nav.dealerActivate": "Activate",
+    "nav.dealerCustomers": "Customers",
+    "nav.dealerWallet": "Wallet",
     "nav.alerts": "Alerts",
     "nav.incidents": "Incidents",
 
@@ -814,6 +817,9 @@ export const STRINGS = {
     "nav.smartqr": "स्मार्ट QR",
     "nav.more": "और",
     "nav.profile": "प्रोफ़ाइल",
+    "nav.dealerActivate": "एक्टिवेट",
+    "nav.dealerCustomers": "ग्राहक",
+    "nav.dealerWallet": "वॉलेट",
     "nav.alerts": "अलर्ट",
     "nav.incidents": "घटनाएँ",
 

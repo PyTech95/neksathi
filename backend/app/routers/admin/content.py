@@ -478,7 +478,9 @@ async def admin_inbox_summary(_: dict = Depends(require_admin)):
     """Lightweight counts for the admin nav badge: open tickets + new enquiries."""
     open_tickets = await db.support_tickets.count_documents({"status": {"$in": ["open", "in_progress"]}})
     new_enquiries = await db.contact_enquiries.count_documents({"status": {"$in": ["new", "in_progress"]}})
-    return {"open_tickets": open_tickets, "new_enquiries": new_enquiries, "total": open_tickets + new_enquiries}
+    pending_withdrawals = await db.withdrawals.count_documents({"status": "pending"})
+    return {"open_tickets": open_tickets, "new_enquiries": new_enquiries, "total": open_tickets + new_enquiries,
+            "pending_withdrawals": pending_withdrawals}
 
 
 @router.get("/admin/notifications")

@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { Store, QrCode, PackageCheck, PackageOpen, Ban, Smartphone, LogOut, Users } from "lucide-react";
+import { Store, QrCode, PackageCheck, PackageOpen, Ban, Smartphone, LogOut, Users, Wallet, AlertTriangle, Network } from "lucide-react";
+import { inr as rupee } from "@/lib/money";
 
 const STATUS_LABEL = { sold: "Available", assigned: "Activated", blocked: "Blocked", unclaimed: "Available" };
 const STATUS_COLOR = { sold: "#e92546", assigned: "#10b981", blocked: "#ff3b5c", unclaimed: "#e92546" };
@@ -19,6 +20,8 @@ export default function DealerDashboard() {
   const [statusF, setStatusF] = useState("");
   const [q, setQ] = useState("");
   const [deactivated, setDeactivated] = useState(false);
+  const [wallet, setWallet] = useState(null);
+  useEffect(() => { api.get("/dealer/wallet").then((r) => setWallet(r.data)).catch(() => {}); }, []);
 
   const isDeact = (e) => e?.response?.status === 403 && /deactiv/i.test(e?.response?.data?.detail || "");
 
@@ -35,7 +38,7 @@ export default function DealerDashboard() {
   if (deactivated) return (
     <div className="page" data-testid="dealer-deactivated"><div className="container-nk" style={{ maxWidth: 560 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <span className="chip"><Store size={13} /> Dealer portal</span>
+        <span className="chip"><Store size={13} /> Distributor portal</span>
         <button className="btn btn-ghost btn-sm" data-testid="dealer-logout" onClick={() => { logout(); nav("/"); }}><LogOut size={15} /> Logout</button>
       </div>
       <div className="glass card-pad" style={{ padding: 34, marginTop: 24, textAlign: "center", border: "1px solid rgba(255,59,92,.5)" }}>
@@ -50,7 +53,7 @@ export default function DealerDashboard() {
     <div className="page" data-testid="dealer-page">
       <div className="container-nk">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-          <span className="chip"><Store size={13} /> Dealer portal</span>
+          <span className="chip"><Store size={13} /> Distributor portal</span>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <span className="muted" style={{ fontSize: 13 }}>{user?.name || user?.email}</span>
             <button className="btn btn-ghost btn-sm" data-testid="dealer-logout" onClick={() => { logout(); nav("/"); }}><LogOut size={15} /> Logout</button>
@@ -61,8 +64,23 @@ export default function DealerDashboard() {
         <div style={{ display: "flex", gap: 10, marginBottom: 22, flexWrap: "wrap" }}>
           <Link to="/dealer/assign" className="btn btn-primary" data-testid="dealer-assign-btn"><Smartphone size={16} /> Scan &amp; assign QR to customer</Link>
           <Link to="/dealer/customers" className="btn btn-ghost" data-testid="dealer-customers-btn"><Users size={16} /> My customers</Link>
+          {wallet && !wallet.is_sub && <Link to="/dealer/subs" className="btn btn-ghost" data-testid="dealer-subs-btn"><Network size={16} /> Sub-distributors</Link>}
         </div>
 
+        {wallet && (wallet.enabled || wallet.balance_paise > 0) && (
+          <Link to="/dealer/wallet" className="glass card-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: 18, marginBottom: 16, textDecoration: "none", color: "inherit", borderColor: wallet.low_balance ? "#e92546" : undefined }} data-testid="dealer-wallet-card">
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <div className="brand-badge" style={{ width: 42, height: 42, borderRadius: 12 }}><Wallet size={20} /></div>
+              <div><div className="muted" style={{ fontSize: 12.5, fontWeight: 600 }}>Wallet balance</div><div className="stat-num" style={{ fontSize: 26 }}>{rupee(wallet.balance_paise)}</div></div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              {wallet.low_balance
+                ? <span className="pill pill-danger"><AlertTriangle size={12} /> Low balance, recharge now</span>
+                : <span className="pill pill-info">Commission {wallet.commission_pct}%</span>}
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>Earned {rupee(wallet.commission_paise)} · open wallet</div>
+            </div>
+          </Link>
+        )}
         <div className="grid grid-4" style={{ marginBottom: 22 }}>
           <Stat icon={<QrCode size={22} />} label="Assigned" value={me?.stock?.assigned_total} color="#ff4d67" />
           <Stat icon={<PackageOpen size={22} />} label="Available" value={me?.stock?.available} color="#e92546" />

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Home, Shield, Users, QrCode, LayoutGrid, User } from "lucide-react";
+import { Home, Shield, Users, QrCode, LayoutGrid, User, Smartphone, Wallet } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { maybeAutoOpenCallSetup } from "@/lib/callsetup";
@@ -15,9 +15,12 @@ const TABS = [
   { to: "/settings", icon: User, label: "Profile", tkey: "nav.profile" },
 ];
 
-// A dealer can only use the dealer portal, so they get just Home + Profile.
+// A distributor can only use the distributor portal: its main pages, one tap away.
 const DEALER_TABS = [
   { to: "/dealer", icon: Home, label: "Home", tkey: "nav.home" },
+  { to: "/dealer/assign", icon: Smartphone, label: "Activate", tkey: "nav.dealerActivate" },
+  { to: "/dealer/customers", icon: Users, label: "Customers", tkey: "nav.dealerCustomers" },
+  { to: "/dealer/wallet", icon: Wallet, label: "Wallet", tkey: "nav.dealerWallet" },
   { to: "/dealer/profile", icon: User, label: "Profile", tkey: "nav.profile" },
 ];
 
