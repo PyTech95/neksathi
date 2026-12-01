@@ -3,11 +3,12 @@ import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import QrStickerCard from "@/components/QrStickerCard";
 import { TAG_META } from "@/pages/Tags";
-import { ArrowLeft, ShieldAlert, Pencil, Save, Camera, Trash2, X, QrCode, Truck, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Pencil, Save, Camera, Trash2, X, QrCode, Truck, ShieldCheck, Bell } from "lucide-react";
 
 import PayButton from "@/components/PayButton";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
+const RINGTONES = [["default", "Default (system)"], ["siren", "Siren"], ["chime", "Chime"], ["bell", "Bell"], ["alert", "Alert"]];
 
 const TAG_TYPES = Object.keys(TAG_META);
 const TAG_PERSON = ["kid", "person", "patient", "staff"];
@@ -32,6 +33,7 @@ export default function TagDetail() {
       name: t.name || "", tag_type: t.tag_type || "bag", description: t.description || "",
       blood_group: t.blood_group || "", medical_notes: t.medical_notes || "", reward_text: t.reward_text || "",
       guardian_name: t.guardian_name || "", guardian_phone: t.guardian_phone || "", photo_base64: t.photo_base64 || "",
+      ringtone: t.ringtone || "default",
     });
     setEditing(true);
   };
@@ -155,6 +157,12 @@ export default function TagDetail() {
                   </div>
                 </>
               )}
+              <div className="field">
+                <label style={{ display: "flex", alignItems: "center", gap: 6 }}><Bell size={13} /> Alert ringtone</label>
+                <select className="input" value={form.ringtone} onChange={setF("ringtone")} data-testid="edit-tag-ringtone">
+                  {RINGTONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
               <button className="btn btn-primary btn-block" disabled={saving} data-testid="save-tag-edit">{saving ? "Saving…" : <><Save size={15} /> Save changes</>}</button>
             </form>
           </div>

@@ -113,6 +113,7 @@ async def _notify_zone_admin(z: dict, member_name: str, member_id: str, kind: st
         await send_push(recipients=[admin_id], data={
             "type": "geofence", "title": f"\U0001F4CD {member_name} {verb} {zone_name}",
             "message": msg, "sender_name": member_name, "location": f"{lat},{lng}",
+            "ringtone": z.get("ringtone") or "default",
             "action_url": "/safe-zones"}, idempotency_key=ev["id"] + "-adm")
     except Exception as _e:
         log.warning("geofence admin push failed: %s", _e)

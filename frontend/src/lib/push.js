@@ -45,6 +45,25 @@ export async function initPush(userId) {
       });
     } catch (_) {}
 
+    // Per-zone / per-tag ringtone channels. Each plays a bundled preset sound
+    // (res/raw/<sound>.wav). The backend routes an alert to nek_ring_<preset>
+    // when the zone/tag picked a non-default ringtone; "default" keeps using
+    // nek_alerts_v2 (system sound). A channel's sound is fixed once created, so
+    // these ids are stable.
+    for (const [id, name, sound] of [
+      ["nek_ring_siren", "Alert · Siren", "siren"],
+      ["nek_ring_chime", "Alert · Chime", "chime"],
+      ["nek_ring_bell", "Alert · Bell", "bell"],
+      ["nek_ring_alert", "Alert · Alert", "alert"],
+    ]) {
+      try {
+        await PushNotifications.createChannel({
+          id, name, description: "Nek Sathi zone / tag alerts", sound,
+          importance: 5, visibility: 1, vibration: true, lights: true,
+        });
+      } catch (_) {}
+    }
+
     // Device token → backend (de-duped server-side).
     PushNotifications.addListener("registration", async (token) => {
       try { await api.post("/me/push-token", { token: token.value, platform: "android" }); } catch (_) {}

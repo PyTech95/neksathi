@@ -3,10 +3,11 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { loadLeaflet } from "@/lib/leaflet";
 import { Radar, ArrowLeft, Plus, Trash2, MapPin, Loader2, LocateFixed, LogIn, LogOut, X,
-  Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil } from "lucide-react";
+  Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil, Bell } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
 const DOW_KEYS = ["sz.sun", "sz.mon", "sz.tue", "sz.wed", "sz.thu", "sz.fri", "sz.sat"]; // 0=Sun .. 6=Sat
+const RINGTONES = [["default", "Default (system)"], ["siren", "Siren"], ["chime", "Chime"], ["bell", "Bell"], ["alert", "Alert"]];
 
 export default function SafeZones() {
   const { t } = useT();
@@ -16,7 +17,7 @@ export default function SafeZones() {
   const [loading, setLoading] = useState(true);
   const [show, setShow] = useState(false);        // create modal
   const [joinShow, setJoinShow] = useState(false); // join modal
-  const [form, setForm] = useState({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true, schedule_enabled: false, schedule_days: [], schedule_start: "09:00", schedule_end: "17:00" });
+  const [form, setForm] = useState({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true, schedule_enabled: false, schedule_days: [], schedule_start: "09:00", schedule_end: "17:00", ringtone: "default" });
   const [editing, setEditing] = useState(null);   // zone id when editing, else null
   const [joinCode, setJoinCode] = useState("");
   const [joinErr, setJoinErr] = useState("");
@@ -121,7 +122,7 @@ export default function SafeZones() {
     );
   };
 
-  const openAdd = () => { setEditing(null); setForm({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true, schedule_enabled: false, schedule_days: [], schedule_start: "09:00", schedule_end: "17:00" }); setErr(""); setShow(true); };
+  const openAdd = () => { setEditing(null); setForm({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true, schedule_enabled: false, schedule_days: [], schedule_start: "09:00", schedule_end: "17:00", ringtone: "default" }); setErr(""); setShow(true); };
   const openEdit = (z) => {
     setEditing(z.id);
     setForm({
@@ -131,6 +132,7 @@ export default function SafeZones() {
       schedule_enabled: !!z.schedule_enabled,
       schedule_days: Array.isArray(z.schedule_days) ? z.schedule_days : [],
       schedule_start: z.schedule_start || "09:00", schedule_end: z.schedule_end || "17:00",
+      ringtone: z.ringtone || "default",
     });
     setErr(""); setShow(true);
   };
@@ -378,6 +380,12 @@ export default function SafeZones() {
               <span style={{ width: 20, height: 20, borderRadius: 6, border: "1px solid var(--panel-brd)", background: form.notify ? "linear-gradient(100deg,#b3122f,#e92546)" : "transparent", display: "grid", placeItems: "center" }}>{form.notify && <Check size={12} color="#fff" />}</span>
               <span style={{ fontSize: 13.5 }}>{t("sz.notify")}</span>
             </label>
+            <div style={{ marginBottom: 18 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}><Bell size={14} /> {t("sz.ringtone")}</label>
+              <select className="input" value={form.ringtone} onChange={(e) => setForm({ ...form, ringtone: e.target.value })} data-testid="zone-ringtone">
+                {RINGTONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
             {form.zone_type === "office" && (
               <div style={{ marginBottom: 18, border: "1px solid var(--panel-brd)", borderRadius: 14, padding: 14 }} data-testid="zone-schedule">
                 <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => setForm({ ...form, schedule_enabled: !form.schedule_enabled })} data-testid="zone-schedule-toggle">

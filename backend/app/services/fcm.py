@@ -80,6 +80,13 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False, co
             # system default sound) on start; tapping opens the app at
             # data.action_url. ("nek_alerts" v1 was accidentally created silent on
             # the phones — see frontend/src/lib/push.js — hence the new id.)
+            # Per-zone / per-tag ringtone: route to a channel whose sound is that
+            # preset (channels are created natively on start). Falls back to the
+            # default alert channel + the system sound.
+            _rt = (data or {}).get("ringtone")
+            _rt = _rt if _rt in ("siren", "chime", "bell", "alert") else None
+            _chan = f"nek_ring_{_rt}" if _rt else ALERT_CHANNEL_ID
+            _sound = _rt if _rt else "default"
             msg = messaging.MulticastMessage(
                 tokens=tokens,
                 notification=messaging.Notification(title=title, body=body),
@@ -87,7 +94,7 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False, co
                 android=messaging.AndroidConfig(
                     priority="high", collapse_key=collapse_key, ttl=_ttl,
                     notification=messaging.AndroidNotification(
-                        sound="default", channel_id=ALERT_CHANNEL_ID, visibility="public",
+                        sound=_sound, channel_id=_chan, visibility="public",
                         priority="max", default_vibrate_timings=True),
                 ),
             )

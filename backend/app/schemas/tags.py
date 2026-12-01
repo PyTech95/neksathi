@@ -18,6 +18,8 @@ class TagIn(BaseModel):
     # Emergency guardian / next-of-kin contact (privacy-safe masked call).
     guardian_name: Optional[str] = Field(default=None, max_length=80)
     guardian_phone: Optional[str] = Field(default=None, max_length=20)
+    # Alert ringtone preset: default | siren | chime | bell | alert
+    ringtone: str = "default"
 
 
 class TagOut(BaseModel):
@@ -42,6 +44,7 @@ class TagOut(BaseModel):
     plan_name: Optional[str] = None
     plan_days_left: int = 0
     plan_expires_at: Optional[datetime] = None
+    ringtone: str = "default"
 
 
 class PublicTagOut(BaseModel):

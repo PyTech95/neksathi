@@ -30,6 +30,7 @@ def to_tag_out(t: dict) -> TagOut:
         "plan_name": t.get("plan_name"),
         "plan_days_left": _dl,
         "plan_expires_at": _exp,
+        "ringtone": t.get("ringtone", "default"),
     })
     return TagOut(**data)
 
@@ -54,6 +55,7 @@ async def create_tag(payload: TagIn, user: dict = Depends(current_user)):
         "reward_text": payload.reward_text,
         "guardian_name": (payload.guardian_name or "").strip() or None,
         "guardian_phone": (payload.guardian_phone or "").strip() or None,
+        "ringtone": payload.ringtone if payload.ringtone in ("default", "siren", "chime", "bell", "alert") else "default",
         "qr_id": new_id(),
         "lost_mode": False,
         "created_at": now_utc(),
@@ -85,6 +87,7 @@ async def update_tag(tag_id: str, payload: TagIn, user: dict = Depends(current_u
         "reward_text": payload.reward_text,
         "guardian_name": (payload.guardian_name or "").strip() or None,
         "guardian_phone": (payload.guardian_phone or "").strip() or None,
+        "ringtone": payload.ringtone if payload.ringtone in ("default", "siren", "chime", "bell", "alert") else "default",
     }
     await db.tags.update_one({"id": tag_id}, {"$set": updates})
     t.update(updates)
@@ -227,6 +230,7 @@ async def public_tag_alert(request: Request, qr_id: str, payload: TagAlertIn):
                 data={
                     "title": title,
                     "message": " · ".join(msg_bits),
+                    "ringtone": t.get("ringtone") or "default",
                     "action_url": "/alerts",
                 },
                 idempotency_key=alert["id"],
