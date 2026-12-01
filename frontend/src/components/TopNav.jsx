@@ -199,10 +199,6 @@ export default function TopNav() {  const { user, logout } = useAuth();
                 </div>
               )}
             </div>
-            <button type="button" className="nk-lang-toggle" onClick={() => setLang(lang === "hi" ? "en" : "hi")} data-testid="nav-lang-toggle" title="Language / भाषा">
-              <span className={lang === "en" ? "on" : ""}>EN</span>
-              <span className={lang === "hi" ? "on" : ""}>हिं</span>
-            </button>
             <Link to="/login" className="nav-link" data-testid="nav-login">Login</Link>
             <Link to="/register" className="btn btn-primary btn-sm" data-testid="nav-register">Get Started</Link>
           </>
@@ -211,6 +207,14 @@ export default function TopNav() {  const { user, logout } = useAuth();
 
       {user && !user.is_org && !user.is_dealer && <NotificationBell />}
       {user && <LiveAlarm />}
+      {/* Guest language toggle — in the always-visible row so it shows on the
+          native app and narrow screens too (the desktop nav is hidden there). */}
+      {!user && (
+        <button type="button" className="nk-lang-toggle" onClick={() => setLang(lang === "hi" ? "en" : "hi")} data-testid="nav-lang-toggle" title="Language / भाषा">
+          <span className={lang === "en" ? "on" : ""}>EN</span>
+          <span className={lang === "hi" ? "on" : ""}>हिं</span>
+        </button>
+      )}
       {!native && (
       <button className="nav-hamburger" data-testid="mobile-menu-btn" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
         <Menu size={22} />
