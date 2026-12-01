@@ -29,6 +29,7 @@ from app.utils import new_id, now_utc
 from app.services import comms
 from app.services import sticker
 from app.services import wallet as W
+from app.services import payments as PAY
 
 router = APIRouter()
 
@@ -98,11 +99,46 @@ async def rzp_cfg() -> dict:
             "webhook_secret": webhook_secret, "enabled": enabled, "dry_run": dry_run}
 
 
-async def _create_provider_order(amount_paise: int, receipt: str) -> dict:
+async def pay_cfg() -> dict:
+    """The gateway used for NEW payments and whether it can take a payment.
+    `dry_run` is True when the active gateway has no keys (nothing is charged)."""
+    if await PAY.active_provider() == "cashfree":
+        cf = await PAY.cashfree_cfg()
+        return {"provider": "cashfree", "dry_run": not cf["ready"], "key_id": None, "cf_mode": cf["env"]}
+    cfg = await rzp_cfg()
+    return {"provider": "razorpay", "dry_run": cfg["dry_run"], "key_id": cfg["key_id"] or None, "cf_mode": None}
+
+
+def _checkout_fields(prov: dict) -> dict:
+    """What the browser needs to open the right checkout."""
+    return {"provider": prov.get("provider"), "payment_session_id": prov.get("payment_session_id"),
+            "cf_mode": prov.get("cf_mode")}
+
+
+def _api_base() -> str:
+    return (os.environ.get("API_PUBLIC_URL") or os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
+
+
+async def _create_provider_order(amount_paise: int, receipt: str, customer: Optional[dict] = None) -> dict:
+    """Create the order on the active gateway. With no keys for that gateway the
+    result is a dry-run order: the journey works but no money is taken."""
+    dry = {"provider": "dry", "order_id": "order_dry_" + new_id().replace("-", "")[:16],
+           "dry_run": True, "key_id": None}
+    if await PAY.active_provider() == "cashfree":
+        if not (await PAY.cashfree_cfg())["ready"]:
+            return dry
+        web, api = _public_base(), _api_base()
+        try:
+            return await PAY.cashfree_create_order(
+                amount_paise, customer or {}, return_url=f"{web}/pay/return" if web else None,
+                notify_url=f"{api}/api/payments/cashfree/webhook" if api else None)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except Exception as e:
+            raise HTTPException(502, f"Cashfree order failed (check your App ID / Secret Key): {e}")
     cfg = await rzp_cfg()
     if cfg["dry_run"]:
-        return {"provider": "dry", "order_id": "order_dry_" + new_id().replace("-", "")[:16],
-                "dry_run": True, "key_id": None}
+        return dry
     try:
         import razorpay  # shipped in requirements.txt; needed only in live mode
     except Exception:
@@ -120,6 +156,32 @@ def _verify_sig(order_id, payment_id, signature, secret) -> bool:
     body = f"{order_id}|{payment_id}".encode()
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature or "")
+
+
+async def _confirm_payment(rec: dict, body, amount_paise: Optional[int] = None) -> str:
+    """Proof from the gateway that THIS record's order is paid; returns the
+    payment id or raises. A "success" coming from the browser is never trusted,
+    and the check always uses the gateway order the server created."""
+    provider = rec.get("provider") or "razorpay"
+    if provider == "free":                       # fully paid from the wallet
+        return "free_" + new_id()[:8]
+    if provider == "dry":                        # only while the gateway still has no keys
+        if not (await pay_cfg())["dry_run"]:
+            raise HTTPException(400, "This checkout has expired. Please start again.")
+        return "dry_" + new_id()[:8]
+    if provider == "cashfree":
+        expect = amount_paise if amount_paise is not None else rec.get("amount_paise")
+        state, pid = await PAY.cashfree_order_state(rec.get("provider_order_id"), expect_paise=expect)
+        if state == "pending":
+            raise HTTPException(409, "Payment is not completed yet. If money was taken, wait a minute and try again.")
+        if state != "paid":
+            raise HTTPException(400, "Payment was not completed.")
+        return pid
+    cfg = await rzp_cfg()
+    pid, sig = getattr(body, "razorpay_payment_id", None), getattr(body, "razorpay_signature", None)
+    if cfg["dry_run"] or not _verify_sig(rec.get("provider_order_id"), pid, sig, cfg["key_secret"]):
+        raise HTTPException(400, "Payment verification failed")
+    return pid
 
 
 async def _unique_sticker_code() -> str:
@@ -438,8 +500,7 @@ async def _otp_check(phone: str, code: str) -> bool:
 # =========================================================================== PAYMENTS
 @router.get("/payments/config")
 async def payments_config(user: dict = Depends(current_user)):
-    cfg = await rzp_cfg()
-    return {"provider": "razorpay", "dry_run": cfg["dry_run"], "key_id": cfg["key_id"] or None}
+    return await pay_cfg()
 
 
 class AddressIn(BaseModel):
@@ -461,11 +522,11 @@ class OrderCreateIn(BaseModel):
     use_wallet: bool = False
 
 
-async def _provider_for(amount_paise: int, receipt: str) -> dict:
+async def _provider_for(amount_paise: int, receipt: str, customer: Optional[dict] = None) -> dict:
     if int(amount_paise) <= 0:    # fully covered by the wallet -> no gateway needed
         return {"provider": "free", "order_id": "free_" + new_id().replace("-", "")[:16],
                 "dry_run": True, "key_id": None}
-    return await _create_provider_order(amount_paise, receipt)
+    return await _create_provider_order(amount_paise, receipt, customer)
 
 
 @router.post("/orders/create")
@@ -481,7 +542,8 @@ async def order_create(body: OrderCreateIn, user: dict = Depends(current_user)):
     amount, ref_disc, wallet_used, hold_id, ref_ok = await _price_for(
         user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=v, record_id=oid)
     tokens_used, discount = 0, ref_disc + wallet_used
-    prov = await _provider_for(amount, receipt=oid[:20])
+    prov = await _provider_for(amount, receipt=oid[:20], customer={
+        "id": user["id"], "phone": body.address.phone or user.get("phone"), "name": body.address.name})
     doc = {
         "id": oid, "user_id": user["id"], "product_type": "vehicle",
         "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
@@ -499,7 +561,7 @@ async def order_create(body: OrderCreateIn, user: dict = Depends(current_user)):
     return {"qr_order_id": oid, "provider_order_id": prov["order_id"], "amount_paise": amount,
             "base_amount_paise": base_amount, "tokens_used": tokens_used, "discount_paise": discount,
             "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used,
-            "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"],
+            "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov),
             "name": "Nek Sathi QR", "description": f'{plan["name"]} · {plan_validity(plan)} days',
             "prefill": {"name": body.address.name, "contact": body.address.phone}}
 
@@ -525,7 +587,8 @@ async def tag_order_create(body: TagOrderCreateIn, user: dict = Depends(current_
     amount, ref_disc, wallet_used, hold_id, ref_ok = await _price_for(
         user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=t, record_id=oid)
     tokens_used, discount = 0, ref_disc + wallet_used
-    prov = await _provider_for(amount, receipt=oid[:20])
+    prov = await _provider_for(amount, receipt=oid[:20], customer={
+        "id": user["id"], "phone": body.address.phone or user.get("phone"), "name": body.address.name})
     doc = {
         "id": oid, "user_id": user["id"], "product_type": "tag",
         "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
@@ -543,7 +606,7 @@ async def tag_order_create(body: TagOrderCreateIn, user: dict = Depends(current_
     return {"qr_order_id": oid, "provider_order_id": prov["order_id"], "amount_paise": amount,
             "base_amount_paise": base_amount, "tokens_used": tokens_used, "discount_paise": discount,
             "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used,
-            "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"],
+            "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov),
             "name": "Nek Sathi QR Tag", "description": f'{plan["name"]} · {plan_validity(plan)} days',
             "prefill": {"name": body.address.name, "contact": body.address.phone}}
 
@@ -582,17 +645,10 @@ async def order_verify(body: OrderVerifyIn, user: dict = Depends(current_user)):
         raise HTTPException(404, "Order not found")
     if order.get("paid"):
         return {"ok": True, "already": True, "status": order["status"]}
-    cfg = await rzp_cfg()
-    if order.get("superseded") and cfg["dry_run"]:
-        # (With a live gateway a real, verified payment is always honoured.)
+    if order.get("superseded") and order.get("provider") in ("dry", "free"):
+        # (A real payment that the gateway confirms is always honoured.)
         raise HTTPException(409, "This checkout was replaced by a newer one. Please start again.")
-    if not cfg["dry_run"]:
-        # Check against the gateway order WE created for this order, never the
-        # id the app sends, so a payment for one order cannot unlock another.
-        if not _verify_sig(order.get("provider_order_id"), body.razorpay_payment_id,
-                           body.razorpay_signature, cfg["key_secret"]):
-            raise HTTPException(400, "Payment verification failed")
-    await _mark_order_paid(order, body.razorpay_payment_id or ("dry_" + new_id()[:8]))
+    await _mark_order_paid(order, await _confirm_payment(order, body))
     return {"ok": True, "status": "generating"}
 
 
@@ -611,26 +667,95 @@ async def payments_webhook(request: Request):
         oid, pid = ent.get("order_id"), ent.get("id")
     except Exception:
         return {"ok": True}
+    await _complete_by_gateway_order(oid, pid)
+    return {"ok": True}
+
+
+async def _complete_by_gateway_order(oid: Optional[str], pid: Optional[str]) -> bool:
+    """A gateway told us (signed webhook) that this gateway order is paid: finish
+    whatever it belongs to. Safe to receive the same event twice."""
+    if not oid:
+        return False
+    done = False
     order = await db.qr_orders.find_one({"provider_order_id": oid})
     if order and not order.get("paid"):
-        await _mark_order_paid(order, pid)
+        done = bool(await _mark_order_paid(order, pid)) or done
     rec = await db.recharges.find_one({"provider_order_id": oid})
     if rec and not rec.get("paid"):
         try:
-            await _complete_recharge(rec, pid)
+            done = (await _complete_recharge(rec, pid)) is not None or done
         except HTTPException:
             pass
     wr = await db.wallet_recharges.find_one({"provider_order_id": oid})
     if wr and not wr.get("paid"):
         from app.routers.wallet import complete_wallet_recharge
-        await complete_wallet_recharge(wr, pid)
+        done = bool(await complete_wallet_recharge(wr, pid)) or done
     ar = await db.assign_requests.find_one({"provider_order_id": oid})
     if ar and ar.get("otp_ok") and not ar.get("used"):
         try:
             await _complete_assignment(ar, None, payment_id=pid)
+            done = True
         except HTTPException:
             pass
-    return {"ok": True}
+    return done
+
+
+@router.post("/payments/cashfree/webhook")
+async def cashfree_webhook(request: Request):
+    """Cashfree server-to-server notification. The signature is checked on the
+    exact bytes received; only a successful payment completes anything."""
+    cf = await PAY.cashfree_cfg()
+    raw = await request.body()
+    if not PAY.cashfree_webhook_ok(raw, request.headers.get("x-webhook-timestamp", ""),
+                                   request.headers.get("x-webhook-signature", ""), cf["secret_key"]):
+        raise HTTPException(400, "bad signature")
+    try:
+        evt = _json.loads(raw.decode())
+        data = evt.get("data") or {}
+        oid = (data.get("order") or {}).get("order_id")
+        pay = data.get("payment") or {}
+    except Exception:
+        return {"ok": True}
+    if evt.get("type") == "PAYMENT_SUCCESS_WEBHOOK" and (pay.get("payment_status") or "").upper() == "SUCCESS":
+        done = await _complete_by_gateway_order(oid, str(pay.get("cf_payment_id") or "") or None)
+        return {"ok": True, "completed": done}
+    return {"ok": True, "completed": False}
+
+
+class PayConfirmIn(BaseModel):
+    provider_order_id: str = Field(min_length=3, max_length=64)
+
+
+@router.post("/payments/confirm")
+async def payments_confirm(body: PayConfirmIn, user: dict = Depends(current_user)):
+    """After a checkout that left the page (redirect), the return page calls
+    this: the server asks the gateway and finishes the order if it is paid."""
+    oid = body.provider_order_id
+    order = await db.qr_orders.find_one({"provider_order_id": oid, "user_id": user["id"]})
+    if order:
+        if not order.get("paid"):
+            await _mark_order_paid(order, await _confirm_payment(order, body))
+        return {"ok": True, "kind": "order", "id": order["id"]}
+    rec = await db.recharges.find_one({"provider_order_id": oid, "user_id": user["id"]})
+    if rec:
+        if not rec.get("paid"):
+            await _complete_recharge(rec, await _confirm_payment(rec, body))
+        return {"ok": True, "kind": "recharge", "id": rec["id"]}
+    vid = user.get("vendor_id")
+    if vid:
+        wr = await db.wallet_recharges.find_one({"provider_order_id": oid, "vendor_id": vid})
+        if wr:
+            if not wr.get("paid"):
+                from app.routers.wallet import complete_wallet_recharge
+                await complete_wallet_recharge(wr, await _confirm_payment(wr, body))
+            return {"ok": True, "kind": "wallet_recharge", "id": wr["id"]}
+        ar = await db.assign_requests.find_one({"provider_order_id": oid, "vendor_id": vid})
+        if ar:
+            if not ar.get("used"):
+                pid = await _confirm_payment(ar, body, amount_paise=int(ar.get("plan_price_paise") or 0))
+                await _complete_assignment(ar, user, payment_id=pid)
+            return {"ok": True, "kind": "assign", "id": ar["id"]}
+    raise HTTPException(404, "Payment not found")
 
 
 async def _complete_recharge(r: dict, payment_id: Optional[str]):
@@ -924,7 +1049,8 @@ async def recharge_create(body: RechargeCreateIn, user: dict = Depends(current_u
     amount, ref_disc, wallet_used, hold_id, ref_ok = await _price_for(
         user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=doc, record_id=rid)
     tokens_used, discount = 0, ref_disc + wallet_used
-    prov = await _provider_for(amount, receipt=rid[:20])
+    prov = await _provider_for(amount, receipt=rid[:20], customer={
+        "id": user["id"], "phone": user.get("phone"), "name": user.get("name")})
     await db.recharges.insert_one({
         "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
         "referral_eligible": ref_ok,
@@ -938,7 +1064,7 @@ async def recharge_create(body: RechargeCreateIn, user: dict = Depends(current_u
     return {"recharge_id": rid, "provider_order_id": prov["order_id"], "amount_paise": amount,
             "base_amount_paise": base_amount, "tokens_used": tokens_used, "discount_paise": discount,
             "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used,
-            "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"],
+            "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov),
             "name": "Nek Sathi Recharge", "description": f'{plan["name"]} · {plan_validity(plan)} days'}
 
 
@@ -956,14 +1082,9 @@ async def recharge_verify(body: RechargeVerifyIn, user: dict = Depends(current_u
         raise HTTPException(404, "Recharge not found")
     if r.get("paid"):
         return {"ok": True, "already": True}
-    cfg = await rzp_cfg()
-    if r.get("superseded") and cfg["dry_run"]:
+    if r.get("superseded") and r.get("provider") in ("dry", "free"):
         raise HTTPException(409, "This checkout was replaced by a newer one. Please start again.")
-    if not cfg["dry_run"]:
-        if not _verify_sig(r.get("provider_order_id"), body.razorpay_payment_id,
-                           body.razorpay_signature, cfg["key_secret"]):
-            raise HTTPException(400, "Payment verification failed")
-    exp = await _complete_recharge(r, body.razorpay_payment_id or ("dry_" + new_id()[:8]))
+    exp = await _complete_recharge(r, await _confirm_payment(r, body))
     if exp is None:
         return {"ok": True, "already": True}
     return {"ok": True, "expires_at": exp.isoformat()}
@@ -1256,6 +1377,63 @@ async def admin_rzp_set(body: RzpSettingsIn, _: dict = Depends(require_admin)):
     return {"ok": True}
 
 
+class CashfreeSettingsIn(BaseModel):
+    app_id: Optional[str] = None
+    secret_key: Optional[str] = None          # leave empty to keep the saved one
+    env: Optional[str] = None                 # "sandbox" | "production"
+    enabled: bool = True
+
+
+class ActiveGatewayIn(BaseModel):
+    provider: str
+
+
+def _rzp_status(cfg: dict) -> str:
+    if not (cfg["key_id"] and cfg["key_secret"]):
+        return "Not configured"
+    if not cfg["enabled"]:
+        return "TEST / dry-run"
+    return "TEST / sandbox" if cfg["key_id"].startswith("rzp_test") else "LIVE"
+
+
+@router.get("/admin/integrations/payments")
+async def admin_payments_get(_: dict = Depends(require_admin)):
+    """Both gateways and which one is active. A secret is never sent back:
+    only a masked form such as ••••1234."""
+    rz, cf = await rzp_cfg(), await PAY.cashfree_cfg()
+    return {
+        "active": await PAY.active_provider(),
+        "razorpay": {"key_id": rz["key_id"] or None, "has_secret": bool(rz["key_secret"]),
+                     "secret_masked": PAY.mask_secret(rz["key_secret"]), "webhook_set": bool(rz["webhook_secret"]),
+                     "enabled": rz["enabled"], "status": _rzp_status(rz)},
+        "cashfree": {"app_id": cf["app_id"] or None, "has_secret": bool(cf["secret_key"]),
+                     "secret_masked": PAY.mask_secret(cf["secret_key"]), "env": cf["env"],
+                     "enabled": cf["enabled"], "status": cf["status"], "from_server": cf["from_server"]},
+    }
+
+
+@router.post("/admin/integrations/cashfree")
+async def admin_cashfree_set(body: CashfreeSettingsIn, _: dict = Depends(require_admin)):
+    upd: dict = {"enabled": bool(body.enabled)}
+    if body.app_id is not None:
+        upd["app_id"] = body.app_id.strip()
+    if body.secret_key:
+        upd["secret_key"] = body.secret_key.strip()
+    if body.env:
+        upd["env"] = "production" if body.env.strip().lower() == "production" else "sandbox"
+    await db.app_settings.update_one({"_id": "cashfree"}, {"$set": upd}, upsert=True)
+    return {"ok": True}
+
+
+@router.post("/admin/integrations/payments/active")
+async def admin_payments_set_active(body: ActiveGatewayIn, _: dict = Depends(require_admin)):
+    """Choose the gateway for NEW payments. Orders already created or paid stay
+    with the gateway they were created on."""
+    if body.provider not in ("razorpay", "cashfree"):
+        raise HTTPException(400, "Choose Razorpay or Cashfree.")
+    return {"ok": True, "active": await PAY.set_active_provider(body.provider)}
+
+
 # =========================================================================== VENDOR · scan & assign (OTP)
 DEFAULT_CUSTOMER_NAME = "Nek Sathi User"
 
@@ -1306,7 +1484,7 @@ async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_
             if bal < price:
                 raise HTTPException(402, LOW_BALANCE_MSG)
             wallet_after = bal - price
-        elif (await rzp_cfg())["dry_run"]:
+        elif (await pay_cfg())["dry_run"]:
             raise HTTPException(400, "Online payment is not available right now. Choose Cash (from my wallet).")
     phone = _norm_phone(body.customer_mobile)
     aid = new_id()
@@ -1442,14 +1620,16 @@ async def dealer_assign_verify(body: AssignVerifyIn, user: dict = Depends(requir
     price = int(ar.get("plan_price_paise") or 0)
     if (ar.get("payment_mode") or "cash") == "online" and price > 0:
         # The OTP is right. Take the customer's payment before activating.
-        prov = await _create_provider_order(price, receipt=ar["id"][:20])
+        prov = await _create_provider_order(price, receipt=ar["id"][:20], customer={
+            "id": "c" + "".join(ch for ch in ar["mobile"] if ch.isdigit()), "phone": ar["mobile"],
+            "name": ar.get("customer_name")})
         await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {
             "otp_ok": True, "provider": prov["provider"], "provider_order_id": prov["order_id"],
             "expires_at": now_utc() + timedelta(minutes=30)}})
         await db.otp_codes.delete_many({"phone": ar["mobile"]})
         return {"ok": True, "payment_required": True, "assign_id": ar["id"],
                 "provider_order_id": prov["order_id"], "amount_paise": price, "currency": "INR",
-                "key_id": prov["key_id"], "dry_run": prov["dry_run"], "name": "Nek Sathi",
+                "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov), "name": "Nek Sathi",
                 "description": f'{ar.get("plan_name")} · {ar.get("number_plate")}',
                 "prefill": {"name": ar.get("customer_name") or "", "contact": ar["mobile"]}}
     return await _complete_assignment(ar, user)
@@ -1466,12 +1646,8 @@ async def dealer_assign_pay_verify(body: AssignPayVerifyIn, user: dict = Depends
         return {"ok": True, "already": True, "vehicle_id": ar.get("vehicle_id"), "plan_name": ar.get("plan_name")}
     if not ar.get("otp_ok") or not ar.get("provider_order_id"):
         raise HTTPException(400, "Verify the customer's OTP first.")
-    cfg = await rzp_cfg()
-    if not cfg["dry_run"]:
-        if not _verify_sig(ar["provider_order_id"], body.razorpay_payment_id,
-                           body.razorpay_signature, cfg["key_secret"]):
-            raise HTTPException(400, "Payment verification failed")
-    return await _complete_assignment(ar, user, payment_id=body.razorpay_payment_id or ("dry_" + new_id()[:8]))
+    pid = await _confirm_payment(ar, body, amount_paise=int(ar.get("plan_price_paise") or 0))
+    return await _complete_assignment(ar, user, payment_id=pid)
 
 
 # =========================================================================== ADMIN · per-vendor dashboard

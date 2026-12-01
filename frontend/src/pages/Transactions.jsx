@@ -104,6 +104,7 @@ export default function Transactions() {
               {sel.validity_days && <Row label="Validity" value={`${sel.validity_days} days`} />}
               <Row label="Date" value={sel.date ? new Date(sel.date).toLocaleString() : "—"} />
               {sel.payment_id && <Row label="Txn ID" value={sel.payment_id} />}
+              {sel.provider && !["dry", "free"].includes(sel.provider) && <Row label="Paid through" value={sel.provider === "cashfree" ? "Cashfree" : "Razorpay"} />}
             </div>
             {sel.status === "successful" ? (
               <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={() => printInvoice(sel)} data-testid="print-invoice"><Printer size={16} /> View / download bill</button>

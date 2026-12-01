@@ -7,6 +7,7 @@ from mongomock_motor import AsyncMongoMockClient
 
 from app.routers import commerce as cm
 from app.routers import wallet as wr
+from app.services import payments as PAY
 from app.services import wallet as W
 from app.utils import now_utc
 
@@ -19,7 +20,7 @@ PLAN99 = {"id": "P99", "code": "car", "name": "Car", "price_cents": 9900, "valid
 
 def _db(monkeypatch, enforced=True):
     db = AsyncMongoMockClient()["test"]
-    for mod in (cm, wr, W):
+    for mod in (cm, wr, W, PAY):
         monkeypatch.setattr(mod, "db", db)
 
     async def seed():
@@ -150,7 +151,7 @@ def test_online_payment_does_not_touch_the_dealer_wallet(monkeypatch):
     async def live_cfg():
         return {"dry_run": False, "key_id": "rzp_test_x", "key_secret": "sec", "webhook_secret": "", "enabled": True}
 
-    async def fake_order(amount, receipt):
+    async def fake_order(amount, receipt, customer=None):
         return {"provider": "razorpay", "order_id": "order_ABC", "dry_run": False, "key_id": "rzp_test_x"}
 
     monkeypatch.setattr(cm, "rzp_cfg", live_cfg)
@@ -270,7 +271,7 @@ def test_recharge_minimum_dry_run_block_and_single_credit(monkeypatch):
     async def live_cfg():
         return {"dry_run": False, "key_id": "k", "key_secret": "sec", "webhook_secret": "", "enabled": True}
 
-    async def fake_order(amount, receipt):
+    async def fake_order(amount, receipt, customer=None):
         return {"provider": "razorpay", "order_id": "order_W1", "dry_run": False, "key_id": "k"}
 
     async def go():

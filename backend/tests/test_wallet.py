@@ -6,6 +6,7 @@ from mongomock_motor import AsyncMongoMockClient
 
 from app import startup
 from app.routers import commerce as cm
+from app.services import payments as PAY
 from app.services import wallet as W
 
 U = {"id": "U1", "name": "Sunil Kumar", "phone_verified": True}
@@ -14,7 +15,7 @@ ADDR = cm.AddressIn(name="Sunil Kumar", phone="9812345678", line1="12 MG Road", 
 
 def _db(monkeypatch):
     db = AsyncMongoMockClient()["test"]
-    for mod in (cm, W, startup):
+    for mod in (cm, W, startup, PAY):
         monkeypatch.setattr(mod, "db", db)
 
     async def dry_cfg():

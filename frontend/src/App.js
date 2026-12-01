@@ -21,6 +21,7 @@ import AdminWalletDealer from "@/pages/AdminWalletDealer";
 import AdminWithdrawals from "@/pages/AdminWithdrawals";
 import AdminMoneySettings from "@/pages/AdminMoneySettings";
 import AdminReferrals from "@/pages/AdminReferrals";
+import PayReturn from "@/pages/PayReturn";
 import DealerLayout from "@/components/DealerLayout";
 import DealerWallet from "@/pages/DealerWallet";
 import DealerSubs from "@/pages/DealerSubs";
@@ -176,6 +177,14 @@ function Protected({ children, adminOnly, dealerOnly, orgOnly }) {
   return children;
 }
 
+// Back from the payment gateway: customers and distributors both land here.
+function PayReturnGate() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="spinner" data-testid="auth-loading" />;
+  if (!user) return <Navigate to="/login" replace />;
+  return <PayReturn />;
+}
+
 function Shell() {
   return (
     <>
@@ -207,6 +216,7 @@ function Shell() {
           <Route path="/claim/:serial" element={<Claim />} />
           <Route path="/live/:token" element={<LiveView />} />
           <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
+          <Route path="/pay/return" element={<PayReturnGate />} />
           <Route element={<Protected dealerOnly><DealerLayout /></Protected>}>
             <Route path="/dealer" element={<DealerDashboard />} />
             <Route path="/dealer/assign" element={<DealerAssign />} />

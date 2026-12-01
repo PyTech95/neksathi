@@ -195,7 +195,7 @@ def _dry_recharge_allowed() -> bool:
 
 @router.post("/dealer/wallet/recharge/create")
 async def dealer_wallet_recharge_create(body: WalletRechargeIn, user: dict = Depends(require_dealer)):
-    from app.routers.commerce import _create_provider_order, rzp_cfg
+    from app.routers.commerce import _checkout_fields, _create_provider_order, pay_cfg
     vendor = await _vendor_of(user)
     if vendor.get("parent_vendor_id"):
         raise HTTPException(403, "Ask your distributor to add balance to your wallet.")
@@ -204,16 +204,17 @@ async def dealer_wallet_recharge_create(body: WalletRechargeIn, user: dict = Dep
     if amount < max(100_00, view["min_recharge_paise"]):
         need = max(100_00, view["min_recharge_paise"]) // 100
         raise HTTPException(400, f"The minimum recharge is ₹{need:,}.")
-    cfg = await rzp_cfg()
+    cfg = await pay_cfg()
     if cfg["dry_run"] and not _dry_recharge_allowed():
         raise HTTPException(503, "Online recharge is not available yet. Pay the company directly and ask the admin to add the amount to your wallet.")
     rid = new_id()
-    prov = await _create_provider_order(amount, receipt=rid[:20])
+    prov = await _create_provider_order(amount, receipt=rid[:20], customer={
+        "id": user["id"], "phone": vendor.get("phone") or user.get("phone"), "name": vendor.get("contact_name") or vendor.get("name")})
     await db.wallet_recharges.insert_one({
         "id": rid, "vendor_id": vendor["id"], "user_id": user["id"], "amount_paise": amount,
         "provider": prov["provider"], "provider_order_id": prov["order_id"], "paid": False, "created_at": now_utc()})
     return {"recharge_id": rid, "provider_order_id": prov["order_id"], "amount_paise": amount, "currency": "INR",
-            "key_id": prov["key_id"], "dry_run": prov["dry_run"], "name": "Nek Sathi wallet",
+            "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov), "name": "Nek Sathi wallet",
             "description": "Distributor wallet recharge",
             "prefill": {"name": vendor.get("contact_name") or vendor.get("name"), "contact": vendor.get("phone") or ""}}
 
@@ -232,18 +233,14 @@ async def complete_wallet_recharge(rec: dict, payment_id: Optional[str]) -> bool
 
 @router.post("/dealer/wallet/recharge/verify")
 async def dealer_wallet_recharge_verify(body: WalletRechargeVerifyIn, user: dict = Depends(require_dealer)):
-    from app.routers.commerce import _verify_sig, rzp_cfg
+    from app.routers.commerce import _confirm_payment
     r = await db.wallet_recharges.find_one({"id": body.recharge_id, "vendor_id": user["vendor_id"]})
     if not r:
         raise HTTPException(404, "Recharge not found")
     if not r.get("paid"):
-        cfg = await rzp_cfg()
-        if cfg["dry_run"]:
-            if not _dry_recharge_allowed():
-                raise HTTPException(503, "Online recharge is not available yet.")
-        elif not _verify_sig(r.get("provider_order_id"), body.razorpay_payment_id, body.razorpay_signature, cfg["key_secret"]):
-            raise HTTPException(400, "Payment verification failed")
-        await complete_wallet_recharge(r, body.razorpay_payment_id or ("dry_" + new_id()[:8]))
+        if r.get("provider") == "dry" and not _dry_recharge_allowed():
+            raise HTTPException(503, "Online recharge is not available yet.")
+        await complete_wallet_recharge(r, await _confirm_payment(r, body))
     return {"ok": True, "balance_paise": await W.balance("dealer", user["vendor_id"])}
 
 

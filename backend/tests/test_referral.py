@@ -10,6 +10,7 @@ from app.routers import commerce as cm
 from app.routers import wallet as wr
 from app.routers.admin import referrals as rf
 from app.routers.admin import users as au
+from app.services import payments as PAY
 from app.services import wallet as W
 
 R = {"id": "R1", "name": "Rajeev Singh", "phone_verified": True}          # referrer
@@ -21,7 +22,7 @@ ADDR = cm.AddressIn(name="Anita Sharma", phone="9811100000", line1="5 Park Stree
 
 def _db(monkeypatch):
     db = AsyncMongoMockClient()["test"]
-    for mod in (cm, wr, rf, au, W):
+    for mod in (cm, wr, rf, au, W, PAY):
         monkeypatch.setattr(mod, "db", db)
 
     async def dry_cfg():

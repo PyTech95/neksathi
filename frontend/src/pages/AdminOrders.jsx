@@ -4,7 +4,8 @@ import api from "@/lib/api";
 import { rupee } from "@/lib/pay";
 import { useAuth } from "@/context/AuthContext";
 import { isSuper } from "@/lib/adminPerms";
-import { ArrowLeft, Truck, CreditCard, Save, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
+import PaymentGatewaySettings from "@/components/PaymentGatewaySettings";
+import { ArrowLeft, Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
 
 const FLOW = ["generating", "printed", "shipped", "out_for_delivery", "delivered"];
 const LABEL = { pending_payment: "Payment pending", paid: "Paid", generating: "QR generating", printed: "Printed", shipped: "Shipped", out_for_delivery: "Out for delivery", delivered: "Delivered" };
@@ -25,9 +26,6 @@ export default function AdminOrders() {
   const [statusF, setStatusF] = useState("");
   const [q, setQ] = useState("");
   const [skip, setSkip] = useState(0);
-  const [rzp, setRzp] = useState(null);
-  const [form, setForm] = useState({ key_id: "", key_secret: "", webhook_secret: "", enabled: true });
-  const [rzpMsg, setRzpMsg] = useState("");
   const LIMIT = 50;
 
   const load = useCallback(async () => {
@@ -40,10 +38,6 @@ export default function AdminOrders() {
   }, [statusF, q, skip]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    if (!superAdmin) return;
-    api.get("/admin/integrations/razorpay").then((r) => { setRzp(r.data); setForm((f) => ({ ...f, key_id: r.data.key_id || "", enabled: r.data.enabled })); }).catch(() => {});
-  }, [superAdmin]);
 
   // Record that the money was sent back (the refund itself is done in the payment gateway).
   const markRefunded = async (o) => {
@@ -127,15 +121,6 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
     w.document.close();
   };
 
-  const saveRzp = async (e) => {
-    e.preventDefault(); setRzpMsg("");
-    try {
-      await api.post("/admin/integrations/razorpay", form);
-      setRzpMsg("Saved."); setForm((f) => ({ ...f, key_secret: "", webhook_secret: "" }));
-      const r = await api.get("/admin/integrations/razorpay"); setRzp(r.data);
-    } catch (e) { setRzpMsg(e?.response?.data?.detail || "Could not save"); }
-  };
-
   return (
     <div className="page" data-testid="admin-orders-page">
       <div className="container-nk">
@@ -143,28 +128,8 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
         <h1 style={{ fontSize: 32, marginBottom: 6 }}><Truck size={26} style={{ verticalAlign: "-4px" }} /> QR <span className="neon">orders</span></h1>
         <p className="muted" style={{ marginBottom: 20 }}>Vehicle & tag orders — move each through the delivery stages. From <b>Printed</b> onward you can download / print that order's unique QR sticker (re-downloadable any time). On <b>Delivered</b> the customer's plan activates.</p>
 
-        {/* Razorpay settings */}
-        {superAdmin && (
-        <div className="glass card-pad" style={{ padding: 22, marginBottom: 20 }} data-testid="rzp-settings">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-            <h2 style={{ fontSize: 19 }}><CreditCard size={18} style={{ verticalAlign: "-3px" }} /> Razorpay</h2>
-            {rzp && <span className={`pill ${rzp.dry_run ? "pill-warn" : "pill-ok"}`}>{rzp.dry_run ? "TEST / dry-run (no live keys)" : "LIVE"}</span>}
-          </div>
-          <form onSubmit={saveRzp}>
-            <div className="grid grid-2">
-              <div className="field"><label>Key ID</label><input className="input" value={form.key_id} onChange={(e) => setForm({ ...form, key_id: e.target.value })} placeholder="rzp_live_xxx / rzp_test_xxx" data-testid="rzp-key-id" /></div>
-              <div className="field"><label>Key Secret {rzp?.has_secret && <span className="muted">(set — leave blank to keep)</span>}</label><input className="input" type="password" value={form.key_secret} onChange={(e) => setForm({ ...form, key_secret: e.target.value })} placeholder="••••••" data-testid="rzp-key-secret" /></div>
-            </div>
-            <div className="field"><label>Webhook Secret {rzp?.webhook_set && <span className="muted">(set — leave blank to keep)</span>}</label><input className="input" type="password" value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} placeholder="optional" data-testid="rzp-webhook" /></div>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, cursor: "pointer" }}>
-              <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> <span className="muted" style={{ fontSize: 14 }}>Enabled</span>
-            </label>
-            <button className="btn btn-primary btn-sm" data-testid="rzp-save"><Save size={14} /> Save Razorpay keys</button>
-            {rzpMsg && <span style={{ marginLeft: 12, fontSize: 13, color: rzpMsg === "Saved." ? "var(--ok)" : "var(--danger)" }}>{rzpMsg}</span>}
-          </form>
-          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Tip: secret can also stay only in the server <code>.env</code> (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET). With no keys, checkout runs in safe test mode.</p>
-        </div>
-        )}
+        {/* Payment gateway keys and the active gateway (Super Admin only) */}
+        {superAdmin && <PaymentGatewaySettings />}
 
         {/* filters */}
         <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
@@ -215,7 +180,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                         )}
                       </td>
                       <td style={td} className="muted">{o.plan_name}</td>
-                      <td style={td}>{rupee(o.amount_paise)}</td>
+                      <td style={td}>{rupee(o.amount_paise)}{o.paid && o.provider && !["dry", "free"].includes(o.provider) && <div className="muted" style={{ fontSize: 11.5, textTransform: "capitalize" }} data-testid={`gateway-${o.id}`}>{o.provider}</div>}</td>
                       <td style={td}><span className={`pill ${PILL[o.status] || "pill-info"}`}>{LABEL[o.status] || o.status}</span></td>
                       <td style={td}>
                         {o.sticker_ready ? (
