@@ -118,7 +118,7 @@ export default function Tags() {
               <button className="btn btn-ghost btn-sm" style={{ padding: 8 }} onClick={() => setShow(false)} data-testid="close-tag-modal"><X size={16} /></button>
             </div>
             <form onSubmit={add}>
-              <div className="field"><label>Name</label><input className="input" value={form.name} onChange={set("name")} required data-testid="tag-name" placeholder="e.g. Aarav's school bag" /></div>
+              <div className="field"><label>Name</label><input className="input" value={form.name} onChange={set("name")} required data-testid="tag-name" placeholder="e.g. Sunil's school bag" /></div>
               <div className="field"><label>Type</label>
                 <select className="input" value={form.tag_type} onChange={set("tag_type")} data-testid="tag-type">
                   {TYPES.map((t) => <option key={t} value={t}>{TAG_META[t].label}</option>)}

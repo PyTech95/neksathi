@@ -57,6 +57,8 @@ class PublicTagOut(BaseModel):
     has_guardian: bool = False
     lost_mode: bool
     owner_first_name: str
+    plan_status: str = "active"   # none | active | grace | expired
+    qr_paused: bool = False
 
 
 class TagAlertIn(BaseModel):

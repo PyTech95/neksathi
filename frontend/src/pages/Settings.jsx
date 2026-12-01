@@ -284,7 +284,7 @@ export default function Settings() {
             </div>
           </div>
           <div className="grid grid-2">
-            <div className="field"><label>{t("sett.fullName")}</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} data-testid="settings-name" /></div>
+            <div className="field"><label>{t("sett.fullName")}</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} data-testid="settings-name" placeholder="Sunil Kumar" /></div>
             <div className="field">
               <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <span>{t("common.phone")}</span>

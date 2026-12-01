@@ -120,7 +120,7 @@ export default function BuyTagQR() {
             <div style={{ borderTop: "1px solid var(--panel-brd)", marginTop: 14, paddingTop: 16 }}>
               <h3 style={{ fontSize: 16, marginBottom: 10 }}>…or add a new tag</h3>
               <form onSubmit={addTag}>
-                <div className="field"><label>Name</label><input className="input" value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} required data-testid="newt-name" placeholder="e.g. Aarav's school bag" /></div>
+                <div className="field"><label>Name</label><input className="input" value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} required data-testid="newt-name" placeholder="e.g. Sunil's school bag" /></div>
                 <div className="grid grid-2">
                   <div className="field"><label>Type</label><select className="input" value={newT.tag_type} onChange={(e) => setNewT({ ...newT, tag_type: e.target.value })} data-testid="newt-type">{TYPES.map((t) => <option key={t} value={t}>{TAG_META[t].label}</option>)}</select></div>
                   <div className="field"><label>Description</label><input className="input" value={newT.description} onChange={(e) => setNewT({ ...newT, description: e.target.value })} data-testid="newt-desc" /></div>

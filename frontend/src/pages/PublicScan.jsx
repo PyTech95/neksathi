@@ -320,7 +320,6 @@ export default function PublicScan() {
   if (vehicle && vehicle.plan_status === "expired") return (
     <div className="page container-nk center"><div className="glass card-pad" style={{ maxWidth: 460, margin: "40px auto", padding: 40 }} data-testid="scan-expired">
       <div className="brand-badge" style={{ width: 54, height: 54, borderRadius: 14, margin: "0 auto 14px", display: "flex", alignItems: "center", justifyContent: "center" }}><Car size={26} /></div>
-      <div className="chip" style={{ display: "inline-block", marginBottom: 14 }}>{vehicle.number_plate}</div>
       <h1 style={{ fontSize: 24, marginBottom: 10 }}>{t("ps.expired")}</h1>
       <p className="muted" style={{ lineHeight: 1.6 }}>
         {t("ps.expiredSub")}

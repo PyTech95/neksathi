@@ -190,16 +190,23 @@ async def _digest_scheduler():
 
 
 def _renew_bucket(days_left: int) -> Optional[str]:
-    """Which renewal-reminder milestone a plan is in, or None (too early)."""
-    if days_left <= 0:
-        return "expired"
-    if days_left <= 1:
-        return "d1"
-    if days_left <= 7:
-        return "d7"
-    if days_left <= 15:
-        return "d15"
-    return None
+    """Which renewal-reminder milestone a plan is in, or None (too early).
+
+    Reminders start a week before expiry (7, 3, 1 days left and the expiry day
+    itself), then keep nudging every ~3 days after expiry until the owner
+    renews — renewal clears `renew_reminded`, which ends the nudges."""
+    if days_left >= 0:
+        if days_left <= 0:
+            return "d0"        # expires today
+        if days_left <= 1:
+            return "d1"
+        if days_left <= 3:
+            return "d3"
+        if days_left <= 7:
+            return "d7"
+        return None
+    overdue = -days_left        # whole days since expiry (>= 1)
+    return f"expired-{(overdue - 1) // 3}"   # a fresh nudge every ~3 days
 
 
 async def _subscription_reminder_scanner():
@@ -224,20 +231,37 @@ async def _subscription_reminder_scanner():
                     if not owner_id:
                         continue
                     label = doc.get(label_key) or "your Nek Sathi QR"
-                    if bucket == "expired":
-                        title = "⚠️ Nek Sathi plan expired"
-                        msg = f"Protection for {label} has expired. Renew now to reactivate alerts & calls."
+                    # Reminder text follows the owner's chosen app language.
+                    ow = await db.users.find_one({"id": owner_id})
+                    lang = (ow or {}).get("lang") or "en"
+                    expired = bucket.startswith("expired")
+                    if lang == "hi":
+                        if expired:
+                            title = "⚠️ Nek Sathi प्लान समाप्त"
+                            msg = f"{label} की सुरक्षा समाप्त हो गई है। अलर्ट और कॉल फिर चालू करने के लिए अभी रिचार्ज करें।"
+                        elif bucket == "d0":
+                            title = "⏳ Nek Sathi प्लान आज समाप्त"
+                            msg = f"{label} की सुरक्षा आज समाप्त हो रही है। सुरक्षित रहने के लिए अभी रिचार्ज करें।"
+                        else:
+                            title = "⏳ Nek Sathi प्लान जल्द समाप्त"
+                            msg = f"{label} की सुरक्षा {days_left} दिन में समाप्त होगी। सुरक्षित रहने के लिए रिचार्ज करें।"
                     else:
-                        plural = "s" if days_left != 1 else ""
-                        title = "⏳ Nek Sathi plan expiring soon"
-                        msg = f"Protection for {label} expires in {days_left} day{plural}. Renew to stay protected."
+                        if expired:
+                            title = "⚠️ Nek Sathi plan expired"
+                            msg = f"Protection for {label} has expired. Renew now to reactivate alerts & calls."
+                        elif bucket == "d0":
+                            title = "⏳ Nek Sathi plan expiring today"
+                            msg = f"Protection for {label} expires today. Renew now to stay protected."
+                        else:
+                            plural = "s" if days_left != 1 else ""
+                            title = "⏳ Nek Sathi plan expiring soon"
+                            msg = f"Protection for {label} expires in {days_left} day{plural}. Renew to stay protected."
                     try:
                         await send_push(recipients=[owner_id], data={
                             "title": title, "message": msg, "action_url": "/subscription"},
                             idempotency_key=f"renew-{doc['id']}-{bucket}")
                     except Exception:
                         pass
-                    ow = await db.users.find_one({"id": owner_id})
                     if ow and ow.get("phone"):
                         try:
                             await notify_whatsapp(ow["phone"], f"Nek Sathi: {msg}",

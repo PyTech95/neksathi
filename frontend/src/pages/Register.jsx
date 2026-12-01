@@ -91,7 +91,7 @@ export default function Register() {
           <form onSubmit={submit}>
             <div className="field">
               <label>{t("auth.reg.fullName")}</label>
-              <input className="input" value={form.name} onChange={set("name")} required data-testid="register-name" placeholder="Aarav Sharma" />
+              <input className="input" value={form.name} onChange={set("name")} required data-testid="register-name" placeholder="Sunil Kumar" />
             </div>
             <div className="field">
               <label>{t("auth.reg.email")}</label>

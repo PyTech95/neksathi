@@ -131,6 +131,7 @@ async def public_tag_lookup(qr_id: str):
         raise HTTPException(status_code=404, detail="Tag not found")
     owner = await db.users.find_one({"id": t["owner_id"]})
     first_name = owner["name"].split()[0] if owner and owner.get("name") else "Owner"
+    _ps, _dl, _exp = _veh_plan_state(t)
     return PublicTagOut(
         qr_id=t["qr_id"],
         name=t["name"],
@@ -144,6 +145,8 @@ async def public_tag_lookup(qr_id: str):
         has_guardian=bool(t.get("guardian_phone")) or (t.get("tag_type") in ("person", "kid", "patient", "staff") and bool(owner and owner.get("phone"))),
         lost_mode=bool(t.get("lost_mode")),
         owner_first_name=first_name,
+        plan_status=_ps,
+        qr_paused=bool(t.get("qr_paused", False)),
     )
 
 

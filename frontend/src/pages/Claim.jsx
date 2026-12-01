@@ -77,7 +77,7 @@ export default function Claim() {
               <form onSubmit={activate}>
                 {isTag ? (
                   <>
-                    <div className="field"><label>Name / label</label><input className="input" value={tagForm.name} onChange={setT("name")} required={!!user} data-testid="claim-tag-name" placeholder="e.g. Aarav (Class 4-B)" /></div>
+                    <div className="field"><label>Name / label</label><input className="input" value={tagForm.name} onChange={setT("name")} required={!!user} data-testid="claim-tag-name" placeholder="e.g. Sunil (Class 4-B)" /></div>
                     <div className="field"><label>Type</label>
                       <select className="input" value={tagForm.tag_type} onChange={setT("tag_type")} data-testid="claim-tag-type">{TAG_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
                     </div>

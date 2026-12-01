@@ -297,7 +297,7 @@ async def _activate_plan(target_id: str, plan: dict, start=None, product: str = 
     vdays = plan_validity(plan)
     expires = start + timedelta(days=vdays)
     await _coll(product).update_one({"id": target_id}, {"$set": {
-        "plan_code": plan.get("code"), "plan_name": plan.get("name"),
+        "plan_id": plan.get("id"), "plan_code": plan.get("code"), "plan_name": plan.get("name"),
         "plan_validity_days": vdays, "plan_activated_at": start,
         "plan_expires_at": expires, "plan_status": "active",
         "renew_reminded": None,  # fresh plan — let renewal reminders fire again
@@ -312,7 +312,7 @@ async def _extend_plan(doc: dict, plan: dict, product: str = "vehicle"):
     vdays = plan_validity(plan)
     expires = base + timedelta(days=vdays)
     await _coll(product).update_one({"id": doc["id"]}, {"$set": {
-        "plan_code": plan.get("code"), "plan_name": plan.get("name"),
+        "plan_id": plan.get("id"), "plan_code": plan.get("code"), "plan_name": plan.get("name"),
         "plan_validity_days": vdays, "plan_expires_at": expires, "plan_status": "active",
         "plan_activated_at": doc.get("plan_activated_at") or now,
         "renew_reminded": None,  # renewed — reminders reset for the new cycle
@@ -695,17 +695,34 @@ class RechargeCreateIn(BaseModel):
 
 
 async def _recharge_target(body: RechargeCreateIn, user: dict):
-    """Return (product, doc, plan) for a recharge request, or raise."""
+    """Return (product, doc, plan) for a recharge request, or raise.
+
+    When the caller doesn't name a plan — the one-tap green "Pay" button on an
+    expired/grace item sends only the item id — default to the item's own last
+    plan so it renews the same plan, falling back to the cheapest available."""
     if body.product_type == "tag":
         doc = await db.tags.find_one({"id": body.tag_id, "owner_id": user["id"]})
         if not doc:
             raise HTTPException(404, "Tag not found")
-        plan = await _get_tag_plan(body.plan_id)
+        plan_id = body.plan_id or doc.get("plan_id")
+        if plan_id:
+            plan = await _get_tag_plan(plan_id)
+        else:
+            plan = await db.tag_plans.find_one({}, sort=[("price_cents", 1)])
+            if not plan:
+                raise HTTPException(400, "No tag plan available to recharge")
         return "tag", doc, plan
     doc = await db.vehicles.find_one({"id": body.vehicle_id, "owner_id": user["id"]})
     if not doc:
         raise HTTPException(404, "Vehicle not found")
-    plan = await _get_plan(body.plan_id, body.plan_code)
+    plan_id = body.plan_id or doc.get("plan_id")
+    plan_code = body.plan_code or doc.get("plan_code")
+    if plan_id or plan_code:
+        plan = await _get_plan(plan_id, plan_code)
+    else:
+        plan = await db.plans.find_one({}, sort=[("price_cents", 1)])
+        if not plan:
+            raise HTTPException(400, "No plan available to recharge")
     return "vehicle", doc, plan
 
 

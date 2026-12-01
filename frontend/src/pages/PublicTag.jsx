@@ -76,6 +76,15 @@ export default function PublicTag() {
 
   if (loading) return <div className="page"><div className="spinner" /></div>;
   if (notFound) return <div className="page container-nk center"><div className="glass card-pad" style={{ maxWidth: 460, margin: "40px auto", padding: 40 }} data-testid="tag-not-found"><h1 style={{ fontSize: 28 }}>Tag not found</h1><p className="muted">This QR is not registered.</p></div></div>;
+  // Owner paused this QR, or its plan has lapsed past grace: show a neutral
+  // "service unavailable" screen with no owner details and no alert path.
+  if (tag && (tag.qr_paused || tag.plan_status === "expired")) return (
+    <div className="page container-nk center"><div className="glass card-pad" style={{ maxWidth: 460, margin: "40px auto", padding: 40 }} data-testid="tag-unavailable">
+      <Lock size={30} style={{ marginBottom: 10, opacity: .85 }} />
+      <h1 style={{ fontSize: 24, marginBottom: 8 }}>Service unavailable</h1>
+      <p className="muted">This QR isn't active right now.</p>
+    </div></div>
+  );
   if (sent) return <div className="page container-nk center"><div className="glass card-pad" style={{ maxWidth: 460, margin: "40px auto", padding: 44 }} data-testid="tag-scan-success"><CheckCircle2 size={64} color="#e92546" /><h1 style={{ fontSize: 30, margin: "16px 0 8px" }}>Owner notified!</h1><p className="muted" style={{ fontSize: 16 }}>Thank you for helping {tag.owner_first_name}. 🙏</p></div></div>;
 
   const m = TAG_META[tag.tag_type] || TAG_META.other;

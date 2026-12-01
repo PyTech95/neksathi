@@ -5,6 +5,8 @@ import QrStickerCard from "@/components/QrStickerCard";
 import { TAG_META } from "@/pages/Tags";
 import { ArrowLeft, ShieldAlert, Pencil, Save, Camera, Trash2, X, QrCode, Truck, ShieldCheck } from "lucide-react";
 
+import PayButton from "@/components/PayButton";
+
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
 const TAG_TYPES = Object.keys(TAG_META);
@@ -101,9 +103,12 @@ export default function TagDetail() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                 <div>
                   <div className="muted" style={{ fontSize: 12 }}>Plan status</div>
-                  <span className={`pill ${PLAN_PILL[t.plan_status] || "pill-muted"}`}>
-                    {t.plan_status === "active" ? `Active · ${t.plan_days_left} days left` : t.plan_status === "grace" ? "Expired (grace period)" : t.plan_status === "expired" ? "Expired" : "Awaiting activation"}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                    <span className={`pill ${PLAN_PILL[t.plan_status] || "pill-muted"}`}>
+                      {t.plan_status === "active" ? `Active · ${t.plan_days_left} days left` : t.plan_status === "grace" ? "Expired (grace period)" : t.plan_status === "expired" ? "Expired" : "Awaiting activation"}
+                    </span>
+                    {(t.plan_status === "expired" || t.plan_status === "grace") && <PayButton productType="tag" tagId={id} onDone={() => api.get(`/tags/${id}`).then((r) => setT(r.data)).catch(() => {})} />}
+                  </div>
                 </div>
                 {t.plan_expires_at && <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Valid till</div><b>{new Date(t.plan_expires_at).toLocaleDateString()}</b></div>}
               </div>

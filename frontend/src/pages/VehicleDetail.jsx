@@ -5,6 +5,8 @@ import { formatPlate } from "@/lib/vehicleData";
 import QrStickerCard from "@/components/QrStickerCard";
 import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Car, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
 
+import PayButton from "@/components/PayButton";
+
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
 export default function VehicleDetail() {
@@ -66,9 +68,12 @@ export default function VehicleDetail() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                   <div>
                     <div className="muted" style={{ fontSize: 12 }}>QR plan</div>
-                    <span className={`pill ${PLAN_PILL[ps]}`}>
-                      {ps === "active" ? `Active · ${v.plan_days_left} days left` : ps === "grace" ? "Expired (grace period)" : ps === "expired" ? "Expired" : "Order placed — activates on delivery"}
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                      <span className={`pill ${PLAN_PILL[ps]}`}>
+                        {ps === "active" ? `Active · ${v.plan_days_left} days left` : ps === "grace" ? "Expired (grace period)" : ps === "expired" ? "Expired" : "Order placed — activates on delivery"}
+                      </span>
+                      {(ps === "expired" || ps === "grace") && <PayButton productType="vehicle" vehicleId={id} onDone={load} />}
+                    </div>
                   </div>
                   {v.plan_expires_at && <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Valid till</div><b>{new Date(v.plan_expires_at).toLocaleDateString()}</b></div>}
                 </div>

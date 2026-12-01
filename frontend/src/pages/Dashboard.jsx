@@ -46,6 +46,8 @@ const VEHICLE_TYPE_META = {
   other: { labelKey: "vtype.other", icon: CircleHelp },
 };
 
+import PayButton from "@/components/PayButton";
+
 // Small status pill for a vehicle card.
 function vehicleStatus(v, t) {
   if (!v.qr_ordered) return { text: t("dash.setupQR"), cls: "pill-warn" };
@@ -204,7 +206,10 @@ export default function Dashboard() {
                   </div>
                   <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: ".03em", margin: "13px 0 3px" }}>{formatPlate(v.number_plate)}</div>
                   <div className="muted" style={{ fontSize: 12.5, textTransform: "capitalize", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}</div>
-                  <span className={`pill ${st.cls}`} data-testid={`plan-pill-${v.number_plate}`} style={{ marginTop: 12, display: "inline-flex" }}>{st.text}</span>
+                  <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                    <span className={`pill ${st.cls}`} data-testid={`plan-pill-${v.number_plate}`} style={{ display: "inline-flex" }}>{st.text}</span>
+                    {v.qr_ordered && (v.plan_status === "expired" || v.plan_status === "grace") && <PayButton productType="vehicle" vehicleId={v.id} onDone={load} />}
+                  </div>
                 </Link>
               );
             })}
@@ -222,7 +227,10 @@ export default function Dashboard() {
                   </div>
                   <div style={{ fontSize: 17, fontWeight: 800, margin: "13px 0 3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{tg.name}</div>
                   <div className="muted" style={{ fontSize: 12.5, textTransform: "capitalize" }}>{t("home.planTag")} · {tg.tag_type}</div>
-                  <span className={`pill ${st.cls}`} style={{ marginTop: 12, display: "inline-flex" }}>{st.text}</span>
+                  <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                    <span className={`pill ${st.cls}`} style={{ display: "inline-flex" }}>{st.text}</span>
+                    {tg.qr_ordered && (tg.plan_status === "expired" || tg.plan_status === "grace") && <PayButton productType="tag" tagId={tg.id} onDone={load} />}
+                  </div>
                 </Link>
               );
             })}

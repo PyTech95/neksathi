@@ -195,7 +195,7 @@ export default function OrgDashboard() {
                   {ORG_TYPE_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </div>
-              <div className="field"><label>Name {isPerson ? "" : "/ Label"}</label><input className="input" value={reg.name} onChange={(e) => setReg({ ...reg, name: e.target.value })} required data-testid="reg-name" placeholder={isPerson ? "e.g. Aarav Sharma" : "e.g. Lab laptop 12"} /></div>
+              <div className="field"><label>Name {isPerson ? "" : "/ Label"}</label><input className="input" value={reg.name} onChange={(e) => setReg({ ...reg, name: e.target.value })} required data-testid="reg-name" placeholder={isPerson ? "e.g. Sunil Kumar" : "e.g. Lab laptop 12"} /></div>
               {(EXTRA_FIELDS[reg.tag_type] || []).map(([k, lbl]) => (
                 <div className="field" key={k}><label>{lbl}</label><input className="input" value={reg.extras[k] || ""} onChange={(e) => setReg({ ...reg, extras: { ...reg.extras, [k]: e.target.value } })} data-testid={`reg-x-${k}`} /></div>
               ))}
