@@ -53,7 +53,11 @@ async def register(request: Request, payload: RegisterIn):
     # Block duplicates on BOTH email and phone so one person can't end up with two
     # accounts (e.g. one made by email, another by the same mobile).
     await _assert_signup_available(email, phone_norm)
+    # OTP is mandatory: the number must have been verified during sign-up
+    # (the OTP step records a short-lived proof). No proof → no account.
     phone_verified = await _consume_signup_phone_proof(phone_norm)
+    if not phone_verified:
+        raise HTTPException(status_code=400, detail="Please verify your mobile number with the OTP before creating your account.")
     user_id = new_id()
     user_doc = {
         "id": user_id,

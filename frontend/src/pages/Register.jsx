@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import api from "@/lib/api";
 import { useOtpAutofill } from "@/lib/otpAutofill";
-import { UserPlus, Gift, ShieldCheck, Check, Loader2 } from "lucide-react";
+import { UserPlus, Gift, Check, Loader2, ArrowLeft } from "lucide-react";
 
 export default function Register() {
   const { register } = useAuth();
@@ -17,70 +17,97 @@ export default function Register() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Phone verify-at-signup state
-  const [phoneVerified, setPhoneVerified] = useState(false);
+  // Temporary OTP step. It lives only in component state, so backing out or
+  // reopening the app returns to the normal Create Account form — nothing is
+  // created until the number is verified.
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [devCode, setDevCode] = useState(null);
-  const [vBusy, setVBusy] = useState(false);
-  const [vErr, setVErr] = useState("");
+  const [otpErr, setOtpErr] = useState("");
 
-  const phoneDigits = form.phone;                 // stored as digits only (see onChange)
+  const phoneDigits = form.phone;                 // stored as digits only (see setPhone)
   const phoneValid = phoneDigits.length === 10 && "6789".includes(phoneDigits[0]);
   const e164 = "+91" + phoneDigits;
 
-  const setPhone = (e) => {
-    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
-    // changing the number invalidates any prior verification
-    setForm((f) => ({ ...f, phone: digits }));
-    setPhoneVerified(false); setOtpStep(false); setOtpCode(""); setDevCode(null); setVErr("");
-  };
+  const setPhone = (e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }));
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
-  const sendOtp = async () => {
-    setVErr("");
-    if (!phoneValid) { setVErr(t("auth.reg.enterPhoneFirst")); return; }
-    setVBusy(true);
+  // Step 1 — "Create Account": validate, send the OTP, move to the OTP step.
+  // The account is NOT created here.
+  const startSignup = async (e) => {
+    e.preventDefault();
+    setErr("");
+    if (!phoneValid) { setErr(t("auth.reg.enterPhoneFirst")); return; }
+    setBusy(true);
     try {
       const r = await api.post("/auth/signup/otp/request", { phone: e164 });
       setDevCode(r.data?.dev_code || null);
+      setOtpCode(""); setOtpErr("");
       setOtpStep(true);
-    } catch (e) { setVErr(e?.response?.data?.detail || t("auth.otp.sendErr")); }
-    finally { setVBusy(false); }
+    } catch (ex) { setErr(ex?.response?.data?.detail || t("auth.otp.sendErr")); }
+    finally { setBusy(false); }
   };
 
-  const confirmOtp = async () => {
-    setVErr("");
+  const resend = async () => {
+    setOtpErr("");
+    try { const r = await api.post("/auth/signup/otp/request", { phone: e164 }); setDevCode(r.data?.dev_code || null); }
+    catch (ex) { setOtpErr(ex?.response?.data?.detail || t("auth.otp.sendErr")); }
+  };
+
+  // Step 2 — verify the OTP, then create the account and go to the dashboard.
+  const verifyAndCreate = async () => {
+    setOtpErr("");
     if (otpCode.length !== 6) return;
-    setVBusy(true);
+    setBusy(true);
     try {
       await api.post("/auth/signup/otp/verify", { phone: e164, code: otpCode.trim() });
-      setPhoneVerified(true); setOtpStep(false); setDevCode(null);
-    } catch (e) { setVErr(e?.response?.data?.detail || t("auth.reg.verifyFailed")); }
-    finally { setVBusy(false); }
+    } catch (ex) {
+      setOtpErr(ex?.response?.data?.detail || t("auth.reg.verifyFailed"));
+      setBusy(false);
+      return;
+    }
+    try {
+      await register({ ...form, email: form.email.trim(), phone: e164 });
+      if (ref) { try { await api.post("/me/referral/apply", { code: ref }); } catch {} }
+      nav("/dashboard");
+    } catch (ex) {
+      // Account creation failed (e.g. duplicate email/phone) — drop back to the
+      // form and show why, instead of leaving the user stuck on the OTP screen.
+      setOtpStep(false);
+      setErr(ex?.response?.data?.detail || t("auth.reg.failed"));
+    } finally { setBusy(false); }
   };
 
   // Auto-fill the OTP from the SMS while the code box is on screen.
   const onAutoCode = useCallback((code) => { setOtpCode(code); }, []);
   useOtpAutofill(otpStep, onAutoCode);
 
-  const submit = async (e) => {
-    e.preventDefault();
-    setErr("");
-    setBusy(true);
-    try {
-      // Send the number in +91XXXXXXXXXX form so it matches the verification proof
-      // and the OTP-login path's stored shape.
-      await register({ ...form, email: form.email.trim(), phone: e164 });
-      if (ref) { try { await api.post("/me/referral/apply", { code: ref }); } catch {} }
-      nav("/dashboard");
-    } catch (e) {
-      setErr(e?.response?.data?.detail || t("auth.reg.failed"));
-    } finally {
-      setBusy(false);
-    }
-  };
+  // ---- Temporary OTP step ----
+  if (otpStep) {
+    return (
+      <div className="page" data-testid="register-page">
+        <div className="container-nk" style={{ maxWidth: 460 }}>
+          <div className="glass card-pad fade-up" style={{ padding: 32 }} data-testid="signup-otp-step">
+            <button type="button" className="nav-link" style={{ display: "inline-flex", marginBottom: 14, paddingLeft: 0 }} onClick={() => { setOtpStep(false); setOtpErr(""); }} data-testid="signup-otp-back"><ArrowLeft size={16} /> {t("auth.reg.back")}</button>
+            <h1 style={{ fontSize: 26, marginBottom: 6 }}>{t("auth.reg.otpTitle")}</h1>
+            <p className="muted" style={{ marginBottom: 16 }}>{t("auth.reg.otpSub")}</p>
+            {devCode
+              ? <p className="muted" style={{ fontSize: 12.5, marginTop: 0 }}>{t("auth.otp.previewNote")} <b style={{ color: "#fff", letterSpacing: 2 }}>{devCode}</b></p>
+              : <p className="muted" style={{ fontSize: 13 }}>{t("auth.reg.codeSentTo")}<b>{e164}</b></p>}
+            <input className="input" style={{ letterSpacing: 6, fontWeight: 700, textAlign: "center", fontSize: 22 }} value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))} data-testid="signup-otp-code" placeholder="••••••" inputMode="numeric" maxLength={6} autoComplete="one-time-code" autoFocus />
+            {otpErr && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 10, marginBottom: 0 }} data-testid="signup-otp-error">{otpErr}</p>}
+            <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={verifyAndCreate} disabled={busy || otpCode.length !== 6} data-testid="signup-otp-confirm">
+              {busy ? <Loader2 className="spin" size={17} /> : <Check size={17} />} {busy ? t("auth.reg.creating") : t("auth.reg.verifyCreate")}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm btn-block" style={{ marginTop: 10 }} onClick={resend} disabled={busy} data-testid="signup-otp-resend">{t("auth.otp.resend")}</button>
+          </div>
+          <Copyright />
+        </div>
+      </div>
+    );
+  }
 
+  // ---- Create Account form ----
   return (
     <div className="page" data-testid="register-page">
       <div className="container-nk" style={{ maxWidth: 460 }}>
@@ -88,7 +115,7 @@ export default function Register() {
           <h1 style={{ fontSize: 30, marginBottom: 6 }}>{t("auth.reg.title1")} <span className="neon">{t("auth.reg.title2")}</span></h1>
           <p className="muted" style={{ marginBottom: 22 }}>{t("auth.reg.sub")}</p>
           {ref && <div className="glass" style={{ padding: 12, borderRadius: 12, marginBottom: 16, borderColor: "rgba(233,37,70,.4)", fontSize: 13 }} data-testid="ref-banner"><Gift size={14} style={{ verticalAlign: "-2px", color: "#ff5a74" }} /> {t("auth.reg.ref1")} <b>{ref}</b> {t("auth.reg.ref2")}</div>}
-          <form onSubmit={submit}>
+          <form onSubmit={startSignup}>
             <div className="field">
               <label>{t("auth.reg.fullName")}</label>
               <input className="input" value={form.name} onChange={set("name")} required data-testid="register-name" placeholder="Sunil Kumar" />
@@ -97,43 +124,10 @@ export default function Register() {
               <label>{t("auth.reg.email")}</label>
               <input className="input" type="email" value={form.email} onChange={set("email")} required data-testid="register-email" placeholder="you@example.com" autoComplete="email" />
             </div>
-
-            {/* Phone + inline Verify */}
             <div className="field">
               <label>{t("auth.reg.phone")}</label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input className="input" style={{ flex: 1 }} value={form.phone} onChange={setPhone} required data-testid="register-phone" placeholder={t("auth.reg.phonePh")} inputMode="numeric" maxLength={10} autoComplete="tel-national" />
-                {phoneVerified ? (
-                  <span data-testid="phone-verified-badge" style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "0 12px", borderRadius: 10, background: "rgba(52,211,153,.15)", color: "#34d399", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}><Check size={15} /> {t("auth.reg.verified")}</span>
-                ) : (
-                  <button type="button" className="btn btn-ghost" style={{ whiteSpace: "nowrap" }} onClick={sendOtp} disabled={vBusy || otpStep} data-testid="phone-verify-btn">
-                    {vBusy ? <Loader2 className="spin" size={15} /> : <ShieldCheck size={15} />} {t("auth.reg.verify")}
-                  </button>
-                )}
-              </div>
-              {!phoneVerified && !otpStep && <p className="muted" style={{ fontSize: 12, marginTop: 6, marginBottom: 0 }}>{t("auth.reg.verifyHint")}</p>}
-              {phoneVerified && <p style={{ fontSize: 12, marginTop: 6, marginBottom: 0, color: "#34d399" }} data-testid="phone-verified-note">{t("auth.reg.verifiedNote")}</p>}
+              <input className="input" value={form.phone} onChange={setPhone} required data-testid="register-phone" placeholder={t("auth.reg.phonePh")} inputMode="numeric" maxLength={10} autoComplete="tel-national" />
             </div>
-
-            {/* OTP step (appears after Verify) */}
-            {otpStep && !phoneVerified && (
-              <div className="glass" style={{ padding: 14, borderRadius: 12, marginBottom: 14, borderColor: "rgba(233,37,70,.3)" }} data-testid="signup-otp-box">
-                {devCode ? (
-                  <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>{t("auth.otp.previewNote")} <b style={{ color: "#fff", letterSpacing: 2 }}>{devCode}</b></p>
-                ) : (
-                  <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>{t("auth.reg.codeSentTo")}<b>{e164}</b></p>
-                )}
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input className="input" style={{ flex: 1, letterSpacing: 3, fontWeight: 700 }} value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))} data-testid="signup-otp-code" placeholder="••••••" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
-                  <button type="button" className="btn btn-primary" style={{ whiteSpace: "nowrap" }} onClick={confirmOtp} disabled={vBusy || otpCode.length !== 6} data-testid="signup-otp-confirm">
-                    {vBusy ? <Loader2 className="spin" size={15} /> : <Check size={15} />} {t("auth.reg.confirm")}
-                  </button>
-                </div>
-                <button type="button" className="btn btn-ghost btn-sm btn-block" style={{ marginTop: 8 }} onClick={sendOtp} disabled={vBusy} data-testid="signup-otp-resend">{t("auth.otp.resend")}</button>
-              </div>
-            )}
-            {vErr && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: -6, marginBottom: 12 }} data-testid="phone-verify-error">{vErr}</p>}
-
             <div className="field">
               <label>{t("auth.reg.password")}</label>
               <input className="input" type="password" value={form.password} onChange={set("password")} required minLength={6} data-testid="register-password" placeholder={t("auth.reg.passwordPh")} autoComplete="new-password" />
