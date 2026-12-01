@@ -1,4 +1,5 @@
 import React from "react";
+import { COMPANY } from "@/lib/company";
 
 export default function PrivacyPolicy() {
   return (
@@ -24,7 +25,7 @@ export default function PrivacyPolicy() {
         <h1>Privacy Policy — NekSathi</h1>
 
         <p>
-          <strong>Last updated:</strong> October 1, 2026
+          <strong>Last updated:</strong> December 2, 2026
         </p>
 
         <p>
@@ -111,13 +112,52 @@ export default function PrivacyPolicy() {
           only as necessary to provide the relevant service.
         </p>
 
-        <h2>9. Data selling</h2>
+        <p>
+          <strong>Delivery.</strong> When you order a QR sticker, we give
+          your name, delivery address and mobile number to our courier
+          partner and to the courier company that carries your parcel, so
+          that it can be delivered and tracked.
+        </p>
+
+        <p>
+          <strong>Payments.</strong> Online payments are handled by our
+          payment gateway partners. We do not see or store your card number,
+          UPI PIN or net-banking password. We keep the payment reference,
+          the amount and the status.
+        </p>
+
+        <p>
+          <strong>Messages and calls.</strong> OTPs, alerts, order updates
+          and masked calls are sent through SMS, WhatsApp, calling and push
+          notification providers, who receive your mobile number or device
+          token for that purpose.
+        </p>
+
+        <h2 id="orders">9. Orders, payments and wallet</h2>
+
+        <p>
+          We keep a record of your orders, delivery address, courier
+          tracking, plan purchases and renewals, wallet entries, referral
+          rewards and coupons used. If a distributor activated your QR, that
+          distributor can see your name, mobile number, vehicle number and
+          plan dates, so that they can support you.
+        </p>
+
+        <h2 id="support-staff">10. Our support staff</h2>
+
+        <p>
+          Authorised NekSathi staff can view account information when they
+          need it to help you, process an order or prevent misuse. Changes
+          made by staff are recorded.
+        </p>
+
+        <h2>11. Data selling</h2>
 
         <p>
           NekSathi does not sell personal information.
         </p>
 
-        <h2>10. Data security</h2>
+        <h2>12. Data security</h2>
 
         <p>
           We use reasonable administrative and technical safeguards
@@ -130,7 +170,7 @@ export default function PrivacyPolicy() {
           secure HTTPS connections where supported.
         </p>
 
-        <h2>11. Data retention</h2>
+        <h2>13. Data retention</h2>
 
         <p>
           We retain information only for as long as reasonably necessary
@@ -138,7 +178,7 @@ export default function PrivacyPolicy() {
           obligations and legitimate operational requirements.
         </p>
 
-        <h2>12. Account and data deletion</h2>
+        <h2>14. Account and data deletion</h2>
 
         <p>
           Users may request deletion of their NekSathi account and
@@ -159,11 +199,20 @@ export default function PrivacyPolicy() {
         </p>
 
         <p>
+          When an account is deleted, your vehicles, tags, contacts, photos,
+          locations and support messages are removed. We keep payment and
+          order records, because accounting and tax law require them, and a
+          small note that the deletion took place: its date and reason, the
+          last four digits of the mobile number and a masked form of the
+          email address.
+        </p>
+
+        <p>
           Certain information may be retained where required for legal,
           security, fraud-prevention or regulatory purposes.
         </p>
 
-        <h2>13. Children's privacy</h2>
+        <h2>15. Children's privacy</h2>
 
         <p>
           NekSathi is not intended for children to independently provide
@@ -171,7 +220,7 @@ export default function PrivacyPolicy() {
           involvement where required by applicable law.
         </p>
 
-        <h2>14. Changes to this policy</h2>
+        <h2>16. Changes to this policy</h2>
 
         <p>
           We may update this Privacy Policy when NekSathi features or legal
@@ -179,12 +228,25 @@ export default function PrivacyPolicy() {
           page with its updated date.
         </p>
 
-        <h2>15. Contact and operator</h2>
+        <h2>17. Contact and operator</h2>
 
         <p>
-          NekSathi
-          <br />
-          Operated by{" "}
+          NekSathi is operated by <strong>{COMPANY.legalName}</strong>{String(COMPANY.legalName).trim().endsWith(".") ? "" : "."}
+          {COMPANY.registeredAddress && <><br />Registered office: {COMPANY.registeredAddress}</>}
+          {COMPANY.supportEmail && <><br />Email: <a href={`mailto:${COMPANY.supportEmail}`} style={{ color: "#e92546", textDecoration: "none" }}>{COMPANY.supportEmail}</a></>}
+          {COMPANY.supportPhone && <><br />Phone: {COMPANY.supportPhone}</>}
+          {COMPANY.grievanceOfficer && <><br />Grievance officer: {COMPANY.grievanceOfficer}</>}
+        </p>
+
+        <p>
+          For any question or request about your information, write to us
+          from the{" "}
+          <a href="/contact" style={{ color: "#e92546", textDecoration: "none" }}>Contact page</a>{" "}
+          or from Support in the app.
+        </p>
+
+        <p>
+          Technology by{" "}
           <a
             href="https://pytechdigital.com"
             target="_blank"
@@ -197,6 +259,12 @@ export default function PrivacyPolicy() {
           >
             PyTech
           </a>
+        </p>
+
+        <p>
+          <a href="/terms" style={{ color: "#e92546", textDecoration: "none" }}>Terms of use</a> ·{" "}
+          <a href="/refund-policy" style={{ color: "#e92546", textDecoration: "none" }}>Refund and cancellation</a> ·{" "}
+          <a href="/shipping-policy" style={{ color: "#e92546", textDecoration: "none" }}>Shipping and delivery</a>
         </p>
       </article>
     </section>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import LegalLine from "@/components/LegalLine";
 import Copyright from "@/components/Copyright";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
@@ -92,6 +93,7 @@ export default function OtpLogin() {
               </div>
               {err && <p style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12 }} data-testid="otp-error">{err}</p>}
               <button className="btn btn-primary btn-block" disabled={busy} data-testid="otp-request-btn"><ArrowRight size={17} /> {busy ? t("auth.otp.sending") : t("auth.otp.send")}</button>
+              <LegalLine kind="signup" style={{ textAlign: "center" }} />
             </form>
           )}
 

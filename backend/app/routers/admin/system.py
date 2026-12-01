@@ -321,6 +321,47 @@ async def broadcast_send(body: BroadcastIn, admin: dict = Depends(require_super_
 
 
 # ---------------------------------------------------------------- health
+def _backup_status_file() -> str:
+    """Where deploy/backup-db.sh writes when the last backup ran (backend/.backup-status.json)."""
+    here = os.path.dirname(os.path.abspath(__file__))                  # .../backend/app/routers/admin
+    default = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(here))), ".backup-status.json")
+    return os.environ.get("BACKUP_STATUS_FILE", "").strip() or default
+
+
+def _ago(seconds: float) -> str:
+    h = int(seconds // 3600)
+    if h < 1:
+        return "less than an hour ago"
+    if h < 48:
+        return f"{h} hour{'s' if h != 1 else ''} ago"
+    return f"{h // 24} days ago"
+
+
+def backup_check() -> tuple:
+    """(status, text) for the Health page. Red when a backup that was set up
+    has failed or stopped; a warning when nothing is set up yet or the copy
+    stays on the same server."""
+    import json
+    try:
+        with open(_backup_status_file(), "r", encoding="utf-8") as f:
+            st = json.load(f)
+        at = datetime.strptime(str(st.get("at")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except FileNotFoundError:
+        return "warn", "No automatic database backup is set up yet. If the server disk fails, wallets, orders and customers are lost. Set it up with deploy/BACKUP.md."
+    except Exception:
+        return "warn", "The backup status could not be read. Run the backup once by hand (deploy/BACKUP.md)."
+    age = (now_utc() - at).total_seconds()
+    if not st.get("ok"):
+        return "bad", f"The last backup FAILED ({_ago(age)}): {str(st.get('message') or 'unknown reason')[:120]}. Fix it today."
+    if age > 48 * 3600:
+        return "bad", f"The last good backup was {_ago(age)}. The nightly backup has stopped; check the schedule on the server."
+    size = int(st.get("bytes") or 0)
+    size_txt = f"{size / 1_048_576:.1f} MB" if size >= 1_048_576 else f"{max(1, size // 1024)} KB"
+    if not st.get("copied"):
+        return "warn", f"Last backup {_ago(age)} ({size_txt}), kept on this server only. Add a copy to another place so a disk failure cannot take both (deploy/BACKUP.md, step 3)."
+    return "ok", f"Last backup {_ago(age)} ({size_txt}), and a copy is kept off the server."
+
+
 @router.get("/admin/health")
 async def admin_health(_: dict = Depends(require_super_admin)):
     from app.routers.commerce import pay_cfg
@@ -383,6 +424,8 @@ async def admin_health(_: dict = Depends(require_super_admin)):
             wrong += 1
     add("books", "Wallet books", "ok" if wrong == 0 else "bad",
         "Every wallet balance matches its entries." if wrong == 0 else f"{wrong} wallet(s) do not match their entries. Tell your developer.", "/admin/wallets")
+
+    add("backup", "Database backup", *backup_check())
 
     app = await app_settings()
     if app["maintenance_on"] or app["pause_purchases"]:

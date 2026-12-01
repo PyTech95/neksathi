@@ -1,3 +1,23 @@
+# December 2026 (third update): policy pages and database backup
+
+## Policy pages
+
+- New pages on the website: **Terms of use** (`/terms`), **Refund and cancellation** (`/refund-policy`) and **Shipping and delivery** (`/shipping-policy`). They are linked from the website footer, from More in the app, at sign-up ("By continuing you agree...") and at checkout ("By paying you agree...").
+- The **Privacy policy** now says that delivery details go to the courier partner, how payments are handled, what a distributor can see, and what is kept after an account is deleted.
+- The rules written in them: a QR order can be cancelled with a full refund only before the sticker is printed; a damaged, wrong or lost sticker is replaced free; a renewal is not refunded once the plan is extended (a double payment always is); disputes go to the courts at Gurugram, Haryana.
+- Company details and the few numbers (days to dispatch, days to deliver, days for a refund) are in one file: `frontend/src/lib/company.js`. **Fill in the registered address, support email, support phone and grievance officer there**; empty lines are not shown.
+- These are drafts written to match how the app works. Have a lawyer or your CA read them once before you rely on them.
+
+## Database backup
+
+- `deploy/backup-db.sh` saves the whole database every night, keeps 14 days and can copy the file off the server. Set-up is 4 steps in `deploy/BACKUP.md`.
+- **System and tools → Health** has a new "Database backup" line: when it last ran, and red if it failed or stopped.
+
+## Clean-up
+
+- The old server address that returned made-up hospitals and phone numbers now returns an empty list.
+- Sample danger zones are added only once, on a new database, and stay removed after an admin deletes them.
+
 # December 2026 (second update): courier partner and tracking, safer admin, customer page, system tools
 
 Everything here is on `main`. Deploy the same way as before (server: pull, restart backend, build frontend; then a new Android build for the app).

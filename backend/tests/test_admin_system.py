@@ -219,3 +219,30 @@ def test_system_apis_are_super_admin_only():
     for path in ("/api/admin/health", "/api/admin/coupons", "/api/admin/broadcast", "/api/admin/settings/app"):
         assert not security.admin_can_call(staff, path, "POST") and not security.admin_can_call(staff, path)
     assert security.admin_can_call({"is_admin": True, "admin_role": "staff", "admin_perms": ["dealers"]}, "/api/admin/vendors/V3/parent", "PATCH")
+
+
+def test_backup_line_on_the_health_page(tmp_path, monkeypatch):
+    import json
+    f = tmp_path / "status.json"
+    monkeypatch.setenv("BACKUP_STATUS_FILE", str(f))
+    iso = lambda hours: (now_utc() - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = [sy.backup_check()]                                               # nothing set up yet
+    for st in ({"ok": True, "at": iso(5), "bytes": 13_000_000, "copied": True},
+               {"ok": True, "at": iso(5), "bytes": 40_000, "copied": False},
+               {"ok": True, "at": iso(80), "bytes": 40_000, "copied": True},
+               {"ok": False, "at": iso(2), "message": "mongodump could not read the database"}):
+        f.write_text(json.dumps(st))
+        out.append(sy.backup_check())
+    f.write_text("not json")
+    out.append(sy.backup_check())
+    assert [o[0] for o in out] == ["warn", "ok", "warn", "bad", "bad", "warn"]
+    assert "No automatic database backup" in out[0][1] and "deploy/BACKUP.md" in out[0][1]
+    assert "5 hours ago (12.4 MB)" in out[1][1] and "off the server" in out[1][1]
+    assert "this server only" in out[2][1] and "39 KB" in out[2][1]
+    assert "3 days ago" in out[3][1] and "FAILED" in out[4][1] and "could not read" in out[4][1]
+
+
+def test_old_nearby_address_no_longer_returns_made_up_hospitals():
+    from app.routers import misc
+    r = asyncio.run(misc.nearby())
+    assert r == {"count": 0, "results": []} and not hasattr(misc, "NEARBY_MOCK")

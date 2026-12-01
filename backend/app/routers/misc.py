@@ -39,21 +39,13 @@ async def delete_blackspot(bid: str, _: dict = Depends(require_admin)):
     return {"deleted": True}
 
 
-NEARBY_MOCK = [
-    {"id": "h1", "name": "City General Hospital", "type": "hospital", "phone": "+911244400400", "distance_km": 1.2, "address": "Sector 12, Main Road", "lat": 28.6205, "lng": 77.2115},
-    {"id": "h2", "name": "Apollo Emergency", "type": "hospital", "phone": "+911244400500", "distance_km": 2.8, "address": "MG Road", "lat": 28.6270, "lng": 77.2245},
-    {"id": "a1", "name": "108 Ambulance Service", "type": "ambulance", "phone": "108", "distance_km": 0.0, "address": "Statewide", "lat": 28.6145, "lng": 77.2090},
-    {"id": "a2", "name": "Red Cross Ambulance", "type": "ambulance", "phone": "+911123456789", "distance_km": 3.4, "address": "Civil Lines", "lat": 28.6350, "lng": 77.2200},
-    {"id": "p1", "name": "Central Police Station", "type": "police", "phone": "100", "distance_km": 1.8, "address": "Kotwali Chowk", "lat": 28.6100, "lng": 77.2025},
-    {"id": "p2", "name": "Traffic Police Control", "type": "police", "phone": "1073", "distance_km": 4.1, "address": "Highway Junction", "lat": 28.5970, "lng": 77.2320},
-]
-
-
 @router.get("/nearby")
 async def nearby(lat: Optional[float] = None, lng: Optional[float] = None):
-    """Return nearby help centers. Currently returns static mock data —
-    plug Google Places API here in phase 2."""
-    return {"count": len(NEARBY_MOCK), "results": NEARBY_MOCK}
+    """Kept only so an old app build that still calls this address gets a
+    valid, empty answer. It used to return made-up hospitals and phone
+    numbers, which must never be shown in a safety app. Real nearby help
+    comes from /safety/nearby-police and the helpline numbers."""
+    return {"count": 0, "results": []}
 
 
 @router.get("/summary")

@@ -93,3 +93,6 @@ credentials.json
 backend/venv/
 venv/
 backend/secrets/
+
+# Written on the server by deploy/backup-db.sh (when the last database backup ran)
+backend/.backup-status.json

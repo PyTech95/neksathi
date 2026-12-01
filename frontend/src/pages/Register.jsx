@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import LegalLine from "@/components/LegalLine";
 import Copyright from "@/components/Copyright";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
@@ -142,6 +143,7 @@ export default function Register() {
             <button className="btn btn-primary btn-block" disabled={busy} data-testid="register-submit">
               <UserPlus size={17} /> {busy ? t("auth.reg.creating") : t("auth.reg.create")}
             </button>
+            <LegalLine kind="signup" style={{ textAlign: "center" }} />
           </form>
           <p className="muted center" style={{ marginTop: 18, fontSize: 14 }}>
             {t("auth.reg.haveAccount")} <Link to="/login" className="neon" style={{ fontWeight: 700 }}>{t("auth.reg.login")}</Link>

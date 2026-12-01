@@ -131,3 +131,11 @@ video call, device locate) test karo.
 - **Background location:** user ko Android settings me location **"Allow all the time"** dena padega,
   warna app band hone par location update nahi hoga.
 - **Crash detection:** app khula/active hone par kaam karta hai; impact pe 20s countdown, "I'm OK" se cancel.
+
+---
+
+## Database backup (ek baar set karna hai)
+
+Database me saare customer, order, wallet aur payment hain. Roz raat ka automatic backup lagane ke liye
+`deploy/BACKUP.md` ke 4 step follow karo (10 minute ka kaam). Script: `deploy/backup-db.sh`.
+Backup chal raha hai ya nahi, admin panel me **System and tools → Health → Database backup** par dikhta hai.

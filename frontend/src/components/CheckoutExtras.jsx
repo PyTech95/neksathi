@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import { inr } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { Gift, Wallet, TicketPercent } from "lucide-react";
+import LegalLine from "@/components/LegalLine";
 
 // Ask the server what this plan will cost this customer, before they pay.
 // `kind` is "new" (a QR order) or "renewal". The coupon the customer typed
@@ -37,7 +38,7 @@ export function quoteMath(quote, planRs, useWallet) {
 export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact = false }) {
   const { t } = useT();
   const [code, setCode] = useState("");
-  if (!quote || (!quote.referral_discount_paise && !quote.wallet_usable_paise && !quote.has_coupons)) return null;
+  if (!quote) return null;
   const pad = compact ? "8px 0" : 12;
   const apply = () => quote.setCoupon && quote.setCoupon(code.trim().toUpperCase());
   return (
@@ -71,6 +72,7 @@ export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact
           <b>−{inr(quote.wallet_usable_paise)}</b>
         </label>
       )}
+      <LegalLine kind="pay" style={{ margin: 0 }} />
     </div>
   );
 }

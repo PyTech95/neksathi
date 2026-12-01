@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { COMPANY } from "@/lib/company";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { QrCode, CreditCard, Lock, MapPin, Bell, Users, LifeBuoy, Settings as SettingsIcon, ShieldAlert, Car, Package, Receipt, Gift } from "lucide-react";
@@ -49,6 +50,12 @@ export default function More() {
         )}
       </div>
 
+      <p className="muted" style={{ fontSize: 12.5, marginTop: 22, lineHeight: 1.9 }} data-testid="more-policies">
+        {t("legal.title")}:{" "}
+        {[["/terms", "legal.terms"], ["/refund-policy", "legal.refund"], ["/shipping-policy", "legal.shipping"], ["/privacy", "legal.privacy"]].map(([path, key], i) => (
+          <span key={path}>{i > 0 && " · "}<a href={`${COMPANY.site}${path}`} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent, #e92546)" }} data-testid={`more-policy-${path.slice(1)}`}>{t(key)}</a></span>
+        ))}
+      </p>
     </div>
   );
 }

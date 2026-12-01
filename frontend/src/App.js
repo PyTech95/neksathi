@@ -78,6 +78,7 @@ import OrgProfile from "@/pages/OrgProfile";
 import AdminOrgs from "@/pages/AdminOrgs";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import DeleteAccount from "./pages/DeleteAccount";
+import { TermsPage, RefundPolicy, ShippingPolicy } from "./pages/Policies";
 import { SiteHeader, WebsiteEffects, isWebsitePath, SolutionsPage, SolutionPage,
   AboutPage, HowItWorksPage, HelpPage, DownloadPage, LegalPage, PartnerPage } from "./website/Website";
 import LiveAlarm from "./components/LiveAlarm";
@@ -267,6 +268,9 @@ function Shell() {
           <Route path="/blocked-numbers" element={<Protected><BlockedNumbers /></Protected>} />
           <Route path="/privacy" element={<LegalPage title="Privacy policy"><PrivacyPolicy /></LegalPage>} />
           <Route path="/delete-account" element={<LegalPage title="Account deletion"><DeleteAccount /></LegalPage>} />
+          <Route path="/terms" element={<LegalPage title="Terms of use"><TermsPage /></LegalPage>} />
+          <Route path="/refund-policy" element={<LegalPage title="Refund and cancellation"><RefundPolicy /></LegalPage>} />
+          <Route path="/shipping-policy" element={<LegalPage title="Shipping and delivery"><ShippingPolicy /></LegalPage>} />
           <Route path="/scanner" element={<Protected><Scanner /></Protected>} />
           <Route path="/community" element={<Protected><Community /></Protected>} />
           <Route path="/stolen-phone" element={<Protected><StolenPhone /></Protected>} />
