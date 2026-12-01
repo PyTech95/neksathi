@@ -429,6 +429,11 @@ async def get_intruder_photo(event_id: str, user: dict = Depends(current_user)):
 async def public_intruder(request: Request, token: str):
     e = await db.intruder_events.find_one({"view_token": token})
     if not e:
+        # A link the admin shared with the customer: valid for 72 hours, and
+        # the admin can switch it off.
+        from app.routers.admin.intruder_share import event_for_share_token
+        e = await event_for_share_token(token)
+    if not e:
         raise HTTPException(status_code=404, detail="Not found")
     return {"device_name": e.get("device_name"), "attempt_count": e.get("attempt_count"),
             "photo_base64": e.get("photo_base64"), "latitude": e.get("latitude"),

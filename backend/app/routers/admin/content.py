@@ -7,6 +7,7 @@ from app.db import db
 from app.schemas import ContactStatusIn, FAQIn, PlanIn, PlanOut, SupportReplyIn, VendorIn, VendorActiveIn, VendorOrderIn, VendorPaymentIn
 from app.security import require_admin
 from app.utils import clean, new_id, now_utc, plan_out
+from app.routers.admin.intruder_share import mask_number
 
 router = APIRouter()
 
@@ -20,6 +21,12 @@ async def admin_intruder_events(_: dict = Depends(require_admin), limit: int = 1
         e["owner_name"] = (owner or {}).get("name")
         e["owner_phone"] = (owner or {}).get("phone")
         e["has_photo"] = bool(e.get("photo_base64"))
+        e.pop("view_token", None)
+        # "Shared on 1 Dec 2026, 6:45 pm to ••••••2500" on the card.
+        e["shares_count"] = await db.intruder_shares.count_documents({"event_id": e.get("id")})
+        last = await db.intruder_shares.find_one({"event_id": e.get("id")}, sort=[("created_at", -1)])
+        e["last_share"] = ({"at": last.get("created_at"), "to_masked": mask_number(last.get("to_number")),
+                            "result": last.get("result")} if last else None)
         items.append(e)
     return {"count": len(items), "items": items}
 
