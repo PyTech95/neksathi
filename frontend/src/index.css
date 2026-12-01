@@ -511,9 +511,9 @@ html[data-theme="light"] .neon { background: linear-gradient(100deg, #e92546 0%,
   position: relative;
   overflow: hidden;
   border-radius: 20px;
-  color: #fff;
-  background: #1a0710;
-  display: flex;
-  align-items: center;
-  aspect-ratio: 16 / 9;
+  background: #140610;
+  height: 180px;
+}
+@media (min-width: 700px) {
+  .nk-hero { height: 400px; }
 }
