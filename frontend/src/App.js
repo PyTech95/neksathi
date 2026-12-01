@@ -284,7 +284,7 @@ function SplashGate({ children }) {
           <div className="nk-splash__center">
             <img src="/website/logo-icon.png" className="nk-splash__logo" alt="Nek Sathi" />
             <div className="nk-splash__tag">हर मुश्किल में</div>
-            <div className="nk-splash__brand">Nek <span>Sathi</span></div>
+            <div className="nk-splash__brand">Nek<span style={{ marginLeft: "0.14em" }}>Sathi</span></div>
             <div className="nk-splash__sub">आपकी सुरक्षा, हमारी ज़िम्मेदारी</div>
           </div>
           <div className="nk-splash__made">
