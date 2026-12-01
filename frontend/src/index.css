@@ -155,8 +155,76 @@ h1, h2, h3, .head { font-family: 'Chakra Petch', sans-serif; letter-spacing: -0.
 /* live "recording" dot pulse (drive tracking) */
 @keyframes nkpulse { 0% { box-shadow: 0 0 0 0 rgba(255,59,92,.6); } 70% { box-shadow: 0 0 0 7px rgba(255,59,92,0); } 100% { box-shadow: 0 0 0 0 rgba(255,59,92,0); } }
 
-/* admin dashboard: two columns of stat cards on a phone (E5.5) */
-@media (max-width: 640px) { .admin-cards { grid-template-columns: 1fr 1fr !important; gap: 10px !important; } }
+/* ---- admin shell: menu on the left, the page on the right ---- */
+.admin-shell { display: flex; align-items: flex-start; }
+.admin-side {
+  position: -webkit-sticky; position: sticky; top: 64px; align-self: flex-start;
+  height: calc(100vh - 64px); width: 248px; flex: 0 0 248px; overflow-y: auto; overflow-x: hidden;
+  padding: 12px 10px 28px; border-right: 1px solid var(--panel-brd);
+  background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  transition: width .2s ease, flex-basis .2s ease;
+}
+.admin-side.collapsed { width: 66px; flex-basis: 66px; }
+/* signed-in pages have a fixed top bar + bottom tab bar: sit exactly between them */
+@media (min-width: 993px) { body.has-bottomnav .admin-side { top: 72px; height: calc(100vh - 72px - 70px); } }
+.admin-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 6px 12px; }
+.admin-side-title { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); white-space: nowrap; }
+.admin-side-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--panel-brd); background: transparent; color: var(--text); cursor: pointer; flex-shrink: 0; }
+.admin-side-btn:hover { background: rgba(233,37,70,.10); }
+.admin-close { display: none; }
+.admin-side-group { font-size: 10.5px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding: 14px 12px 6px; white-space: nowrap; }
+.admin-link { display: flex; align-items: center; gap: 11px; padding: 9px 12px; margin: 1px 0; border-radius: 11px; border: 1px solid transparent; color: var(--text); text-decoration: none; font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .15s ease, border-color .15s ease; }
+.admin-link .ico { flex-shrink: 0; color: var(--muted); }
+.admin-link .lbl { overflow: hidden; text-overflow: ellipsis; }
+.admin-link .bdg { margin-left: auto; background: #ff3b5c; color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; font-weight: 700; line-height: 18px; }
+.admin-link:hover { background: rgba(233,37,70,.08); }
+.admin-link.active { background: rgba(233,37,70,.13); border-color: rgba(233,37,70,.34); box-shadow: inset 3px 0 0 var(--accent); }
+.admin-link.active .ico { color: var(--accent); }
+.admin-side.collapsed .admin-side-head { justify-content: center; padding: 4px 0 6px; }
+.admin-side.collapsed .admin-side-title,
+.admin-side.collapsed .admin-link .lbl,
+.admin-side.collapsed .admin-link .bdg { display: none; }
+.admin-side.collapsed .admin-side-group { height: 1px; padding: 0; margin: 10px 12px; overflow: hidden; background: var(--panel-brd); color: transparent; }
+.admin-side.collapsed .admin-link { justify-content: center; padding: 10px 0; }
+.admin-main { flex: 1 1 auto; min-width: 0; }
+.admin-main .page { min-height: 0; padding: 22px 0 70px; }
+.admin-main .container-nk { max-width: 1320px; padding: 0 24px; }
+.admin-mobilebar, .admin-overlay { display: none; }
+
+/* dashboard pieces */
+.admin-pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.admin-pipe-step { border: 1px solid var(--panel-brd); border-radius: 13px; padding: 12px 14px; cursor: pointer; background: rgba(127,127,127,.06); transition: border-color .15s ease, transform .15s ease; }
+.admin-pipe-step:hover { border-color: var(--accent); transform: translateY(-1px); }
+.admin-bar-track { height: 8px; border-radius: 999px; background: rgba(127,127,127,.16); overflow: hidden; }
+.admin-seg { display: inline-flex; gap: 4px; background: rgba(127,127,127,.12); border-radius: 999px; padding: 4px; }
+.admin-seg button { border: none; cursor: pointer; font-size: 12.5px; font-weight: 700; padding: 5px 13px; border-radius: 999px; background: transparent; color: var(--muted); }
+.admin-seg button.on { background: linear-gradient(100deg, #b3122f, #e92546); color: #fff; }
+
+@media (max-width: 992px) {
+  .admin-shell { display: block; }
+  .admin-side, .admin-side.collapsed {
+    position: fixed; top: 0; left: 0; bottom: 0; height: auto; width: 272px; flex-basis: auto; z-index: 3200;
+    background: var(--bg); transform: translateX(-105%); transition: transform .22s ease;
+    padding-top: max(14px, env(safe-area-inset-top, 0px)); box-shadow: 12px 0 40px -18px rgba(0,0,0,.6);
+  }
+  .admin-side.open { transform: translateX(0); }
+  /* the drawer always shows full labels, even if the desktop menu was collapsed */
+  .admin-side.collapsed .admin-side-head { justify-content: space-between; padding: 4px 8px 6px 12px; }
+  .admin-side.collapsed .admin-side-title { display: inline; }
+  .admin-side.collapsed .admin-link { justify-content: flex-start; padding: 9px 12px; }
+  .admin-side.collapsed .admin-link .lbl { display: inline; }
+  .admin-side.collapsed .admin-link .bdg { display: inline-block; }
+  .admin-side.collapsed .admin-side-group { height: auto; padding: 14px 12px 6px; margin: 0; background: none; color: var(--muted); }
+  .admin-collapse { display: none; }
+  .admin-close { display: inline-grid; }
+  .admin-overlay { display: block; position: fixed; inset: 0; background: rgba(3,3,8,.55); z-index: 3190; }
+  .admin-mobilebar { display: flex; align-items: center; gap: 10px; padding: 14px 14px 0; }
+  .admin-main .page { padding-top: 12px; }
+  .admin-main .container-nk { padding: 0 14px; }
+}
+@media (max-width: 760px) { .admin-pipe { grid-template-columns: 1fr 1fr; } }
+/* two columns of stat cards on a phone (E5.5) */
+@media (max-width: 720px) { .admin-cards { grid-template-columns: 1fr 1fr !important; gap: 10px !important; } }
 
 /* inputs */
 .field { display: block; margin-bottom: 15px; }
@@ -511,6 +579,8 @@ html[data-theme="light"] .topnav {
 /* On the light app header the brand was white-on-white — only "Sathi" (red)
    showed. Make the "Nek" word dark so the whole logo reads on every page. */
 html[data-theme="light"] .brand { color: #15151f; }
+/* The active / hovered top-menu item was white-on-white in the light theme. */
+html[data-theme="light"] .nav-link:hover, html[data-theme="light"] .nav-link.active { color: #15151f; }
 html[data-theme="light"] .mobile-drawer-head .brand { color: #15151f; }
 html[data-theme="light"] .bottom-nav { background: rgba(255,255,255,.97); border-top: 1px solid rgba(233,37,70,.22); }
 html[data-theme="light"] .pill-muted { background: rgba(20,20,50,.07); color: var(--muted); }

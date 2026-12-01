@@ -14,6 +14,7 @@ import Dashboard from "@/pages/Dashboard";
 import VehicleDetail from "@/pages/VehicleDetail";
 import Alerts from "@/pages/Alerts";
 import Admin from "@/pages/Admin";
+import AdminLayout from "@/components/AdminLayout";
 import AdminUsers from "@/pages/AdminUsers";
 import PublicScan from "@/pages/PublicScan";
 import Tags from "@/pages/Tags";
@@ -238,23 +239,27 @@ function Shell() {
           <Route path="/family" element={<Protected><Family /></Protected>} />
           <Route path="/circles" element={<Protected><TemporaryCircles /></Protected>} />
           <Route path="/intruder/:token" element={<IntruderView />} />
-          <Route path="/admin" element={<Protected adminOnly><Admin /></Protected>} />
-          <Route path="/admin/users" element={<Protected adminOnly><AdminUsers /></Protected>} />
-          <Route path="/admin/qr" element={<Protected adminOnly><AdminQR /></Protected>} />
-          <Route path="/admin/dealers" element={<Protected adminOnly><AdminDealers /></Protected>} />
-          <Route path="/admin/dealers/:id" element={<Protected adminOnly><AdminVendorView /></Protected>} />
-          <Route path="/admin/orders" element={<Protected adminOnly><AdminOrders /></Protected>} />
-          <Route path="/admin/incidents" element={<Protected adminOnly><AdminIncidents /></Protected>} />
-          <Route path="/admin/plans" element={<Protected adminOnly><AdminPlans /></Protected>} />
-          <Route path="/admin/tag-plans" element={<Protected adminOnly><AdminTagPlans /></Protected>} />
-          <Route path="/admin/support" element={<Protected adminOnly><AdminSupport /></Protected>} />
-          <Route path="/admin/contacts" element={<Protected adminOnly><AdminContacts /></Protected>} />
-          <Route path="/admin/orgs" element={<Protected adminOnly><AdminOrgs /></Protected>} />
-          <Route path="/admin/calls" element={<Protected adminOnly><AdminCalls /></Protected>} />
-          <Route path="/admin/comms" element={<Protected adminOnly><AdminComms /></Protected>} />
-          <Route path="/admin/integrations" element={<Protected adminOnly><AdminIntegrations /></Protected>} />
-          <Route path="/admin/otp-settings" element={<Protected adminOnly><AdminOtpSettings /></Protected>} />
-          <Route path="/admin/intruder" element={<Protected adminOnly><AdminIntruder /></Protected>} />
+          {/* Every /admin page renders inside the admin shell: menu on the left,
+              the page on the right (a slide-in drawer on a phone). */}
+          <Route element={<Protected adminOnly><AdminLayout /></Protected>}>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/qr" element={<AdminQR />} />
+            <Route path="/admin/dealers" element={<AdminDealers />} />
+            <Route path="/admin/dealers/:id" element={<AdminVendorView />} />
+            <Route path="/admin/orders" element={<AdminOrders />} />
+            <Route path="/admin/incidents" element={<AdminIncidents />} />
+            <Route path="/admin/plans" element={<AdminPlans />} />
+            <Route path="/admin/tag-plans" element={<AdminTagPlans />} />
+            <Route path="/admin/support" element={<AdminSupport />} />
+            <Route path="/admin/contacts" element={<AdminContacts />} />
+            <Route path="/admin/orgs" element={<AdminOrgs />} />
+            <Route path="/admin/calls" element={<AdminCalls />} />
+            <Route path="/admin/comms" element={<AdminComms />} />
+            <Route path="/admin/integrations" element={<AdminIntegrations />} />
+            <Route path="/admin/otp-settings" element={<AdminOtpSettings />} />
+            <Route path="/admin/intruder" element={<AdminIntruder />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <AppChrome />
