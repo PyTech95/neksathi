@@ -31,3 +31,12 @@ export async function backgroundLocationStatus() {
     return !!(r && r.running);
   } catch (_) { return false; }
 }
+
+// Tell the background location service which vehicle's live track to also feed
+// while a drive is active (pass "" to clear). Only has an effect when background
+// location sharing is already running. No-op on web.
+export async function setDriveVehicle(vehicleId) {
+  if (!isNative) return;
+  try { setCallAuth(API, localStorage.getItem("nk_token")); } catch (_) {}
+  try { await NekNative.setDriveVehicle({ vehicleId: vehicleId || "" }); } catch (_) {}
+}

@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { loadLeaflet } from "@/lib/leaflet";
 import { getPosition, startDriveWatch } from "@/lib/native";
+import { setDriveVehicle, backgroundLocationStatus } from "@/lib/bglocation";
 import { ArrowLeft, Navigation, Gauge, Play, Square, MapPin, Loader2 } from "lucide-react";
 
 const BASE = { lat: 19.0760, lng: 72.8777 }; // map default until the first fix
@@ -25,6 +26,7 @@ export default function Track() {
   const [speedAlerts, setSpeedAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [geoErr, setGeoErr] = useState("");
+  const [bgOn, setBgOn] = useState(false);
 
   const mapEl = useRef(null);
   const mapObj = useRef(null);
@@ -48,6 +50,7 @@ export default function Track() {
   }, [id]);
 
   useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { backgroundLocationStatus().then(setBgOn).catch(() => {}); }, []);
 
   // Stop the GPS watch if the user navigates away mid-drive.
   useEffect(() => () => {
@@ -128,11 +131,13 @@ export default function Track() {
     lastPostRef.current = 0; lastPtRef.current = null; emaRef.current = 0;
     setLiveTrack([]); setLiveSpeed(0);
     drivingRef.current = true; setDriving(true);
+    try { setDriveVehicle(id); } catch { /* native only */ }   // keep the trail going if background sharing is on
     stopRef.current = await startDriveWatch(onFix);
   };
 
   const stopDrive = async () => {
     drivingRef.current = false; setDriving(false);
+    try { setDriveVehicle(""); } catch { /* native only */ }
     if (stopRef.current) { try { const r = stopRef.current(); if (r && r.then) await r; } catch { /* ignore */ } stopRef.current = null; }
     setLiveSpeed(null);
     await loadData();     // pull the persisted trail + any overspeed alerts
@@ -196,7 +201,10 @@ export default function Track() {
 
         {driving && (
           <p className="muted" style={{ fontSize: 12.5, marginTop: -6, marginBottom: 16 }}>
-            Keep this screen open while driving. Your live speed &amp; route update here and your family sees the trip; over the speed limit sends an alert.
+            Your live speed &amp; route update here, your family sees the trip, and going over the limit sends an alert.{" "}
+            {bgOn
+              ? "Tracking continues even if the screen turns off."
+              : <>To keep tracking with the app in the background, turn on <Link to="/family" className="neon" style={{ fontWeight: 700 }}>Background location</Link> in Family.</>}
           </p>
         )}
 

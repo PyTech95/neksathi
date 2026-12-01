@@ -75,6 +75,15 @@ public class LocationService extends Service implements LocationListener {
         }
     }
 
+    // The vehicle whose live track this service ALSO feeds while a drive is
+    // active (set from the app's Start Drive; "" clears it). It only has an
+    // effect while background location sharing is already running — so it needs
+    // no new permission or disclosure beyond that opt-in.
+    public static void setDriveVehicle(Context ctx, String vehicleId) {
+        ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString("drive_vehicle", vehicleId == null ? "" : vehicleId).apply();
+    }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override
@@ -173,6 +182,22 @@ public class LocationService extends Service implements LocationListener {
             if (speedKmh >= 0) body.put("speed_kmh", speedKmh);
             if (batt >= 0) body.put("battery", batt);
             doPost(api + "/me/status", token, body.toString());
+        } catch (Exception ignored) {}
+
+        // If a drive is active, also feed that vehicle's live track so its Track
+        // page + overspeed alerts keep updating while the app is backgrounded.
+        try {
+            String driveVid = getApplicationContext()
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString("drive_vehicle", "");
+            if (driveVid != null && !driveVid.isEmpty()) {
+                JSONObject vb = new JSONObject();
+                vb.put("latitude", lat);
+                vb.put("longitude", lng);
+                if (speedKmh >= 0) vb.put("speed_kmh", speedKmh);
+                vb.put("heading", 0);
+                doPost(api + "/vehicles/" + driveVid + "/location", token, vb.toString());
+            }
         } catch (Exception ignored) {}
 
         // Also update THIS phone's device record (if one is bound) so a lost

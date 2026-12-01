@@ -292,6 +292,20 @@ public class NekNativePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    // Set / clear the vehicle whose live track the background location service
+    // also feeds while a drive is active (empty vehicleId clears it). Only has
+    // an effect while background location sharing is already running.
+    @PluginMethod
+    public void setDriveVehicle(PluginCall call) {
+        try {
+            String vid = call.getString("vehicleId", "");
+            LocationService.setDriveVehicle(getContext(), vid);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("could not set drive vehicle: " + e.getMessage());
+        }
+    }
+
     // ---------------------------------------------------------- volume SOS --
 
     // Turn the opt-in "volume-up x3 = SOS" protection on or off for this phone.
