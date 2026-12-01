@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { rupee } from "@/lib/pay";
+import { useAuth } from "@/context/AuthContext";
+import { isSuper } from "@/lib/adminPerms";
 import { ArrowLeft, Truck, CreditCard, Save, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
 
 const FLOW = ["generating", "printed", "shipped", "out_for_delivery", "delivered"];
@@ -16,6 +18,8 @@ function nextStatus(s) {
 }
 
 export default function AdminOrders() {
+  const { user } = useAuth();
+  const superAdmin = isSuper(user);   // payment keys are Super Admin only
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [statusF, setStatusF] = useState("");
@@ -37,8 +41,9 @@ export default function AdminOrders() {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
+    if (!superAdmin) return;
     api.get("/admin/integrations/razorpay").then((r) => { setRzp(r.data); setForm((f) => ({ ...f, key_id: r.data.key_id || "", enabled: r.data.enabled })); }).catch(() => {});
-  }, []);
+  }, [superAdmin]);
 
   const advance = async (o, status) => {
     await api.post(`/admin/orders/${o.id}/advance`, { status });
@@ -133,6 +138,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
         <p className="muted" style={{ marginBottom: 20 }}>Vehicle & tag orders — move each through the delivery stages. From <b>Printed</b> onward you can download / print that order's unique QR sticker (re-downloadable any time). On <b>Delivered</b> the customer's plan activates.</p>
 
         {/* Razorpay settings */}
+        {superAdmin && (
         <div className="glass card-pad" style={{ padding: 22, marginBottom: 20 }} data-testid="rzp-settings">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
             <h2 style={{ fontSize: 19 }}><CreditCard size={18} style={{ verticalAlign: "-3px" }} /> Razorpay</h2>
@@ -152,6 +158,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
           </form>
           <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Tip: secret can also stay only in the server <code>.env</code> (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET). With no keys, checkout runs in safe test mode.</p>
         </div>
+        )}
 
         {/* filters */}
         <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>

@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import timedelta
 import bcrypt
 import jwt
-from typing import Optional
-from fastapi import Depends, HTTPException
+from typing import List, Optional
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.config import ACCESS_TOKEN_EXPIRE_MINUTES, JWT_ALGORITHM, JWT_SECRET
 from app.db import db
@@ -73,10 +73,126 @@ async def current_user(
     return clean(user)
 
 
-async def require_admin(user: dict = Depends(current_user)) -> dict:
+# --------------------------------------------------------------------------- admin roles
+# A Super Admin can create more admins and give each one only some sections.
+# An admin account with no `admin_role` (every admin created before roles
+# existed) is a Super Admin, so nothing changes for them.
+ADMIN_PERMS = [
+    {"key": "dashboard", "label": "Dashboard", "hint": "Numbers, charts and the alerts table"},
+    {"key": "users", "label": "Users", "hint": "See all customers, suspend or reactivate an account"},
+    {"key": "qr", "label": "QR codes", "hint": "Generate QR codes, see stock, give stock to a distributor"},
+    {"key": "orders", "label": "QR orders", "hint": "Print, ship and track customer QR orders"},
+    {"key": "dealers", "label": "Distributors", "hint": "Add and manage distributors, their logins and customers"},
+    {"key": "plans", "label": "Plans and prices", "hint": "Vehicle plans and tag plans"},
+    {"key": "orgs", "label": "Organizations", "hint": "Schools, societies and companies"},
+    {"key": "safety", "label": "Safety", "hint": "Incidents, intruder captures, call logs and delivery reports"},
+    {"key": "support", "label": "Support", "hint": "Support tickets, enquiries and FAQs"},
+    {"key": "content", "label": "Content", "hint": "Blog posts, social media links and FAQs"},
+    {"key": "finance", "label": "Wallets and payouts", "hint": "Wallet reports, withdraw requests and the referral report"},
+]
+ADMIN_PERM_KEYS = [p["key"] for p in ADMIN_PERMS]
+
+# Which right each admin API needs. A staff admin with ANY of the listed rights
+# may call it. An admin API that is not listed here is Super Admin only, so a
+# new endpoint is locked by default.
+_PERM_RULES = [
+    ("/admin/inbox", None),                      # menu badges: every admin
+    ("/admin/dashboard", {"dashboard"}), ("/admin/stats", {"dashboard"}),
+    ("/admin/live-users", {"dashboard"}), ("/admin/sos-events", {"dashboard"}),
+    ("/admin/alerts", {"dashboard", "safety"}),
+    ("/admin/users", {"users"}),
+    ("/admin/qr/assign-dealer", {"qr", "dealers"}),   # give stock from the QR page or the distributor page
+    ("/admin/qr/batch", {"qr", "orgs"}),              # print / export one batch
+    ("/admin/qr", {"qr"}),
+    ("/admin/orders", {"orders"}),
+    ("/admin/vendors", {"dealers"}),
+    ("/admin/plans", {"plans"}), ("/admin/tag-plans", {"plans"}), ("/admin/subscriptions", {"plans"}),
+    ("/admin/orgs", {"orgs"}),
+    ("/admin/incidents", {"safety"}), ("/admin/intruder-events", {"safety"}),
+    ("/admin/vehicles", {"safety"}), ("/admin/blackspots", {"safety"}),
+    ("/admin/call-records", {"safety"}), ("/admin/emergency-numbers", {"safety"}),
+    ("/admin/notifications", {"safety", "support"}),
+    ("/admin/support", {"support"}), ("/admin/contacts", {"support"}),
+    ("/admin/faqs", {"support", "content"}),
+    ("/admin/blog", {"content"}), ("/admin/social", {"content"}),
+    ("/admin/wallets", {"finance", "dealers"}), ("/admin/withdrawals", {"finance"}),
+    ("/admin/referrals", {"finance"}),
+]
+# Read-only extras: a list another section needs to do its own job.
+_PERM_READ_EXTRA = [
+    ("/admin/vendors", {"qr", "finance"}),       # pick a distributor when giving stock / paying out
+    ("/admin/qr/batches", {"dealers"}),          # choose a batch on the distributor page
+    ("/admin/orgs", {"qr"}),                     # choose an organization when generating tags
+    ("/admin/plans", {"dealers", "orders"}),
+]
+
+
+def is_super_admin(user: Optional[dict]) -> bool:
+    return bool(user and user.get("is_admin")) and (user.get("admin_role") or "super") == "super"
+
+
+def admin_perms(user: Optional[dict]) -> List[str]:
+    """The sections this admin may open (all of them for a Super Admin)."""
+    if not user or not user.get("is_admin"):
+        return []
+    if is_super_admin(user):
+        return list(ADMIN_PERM_KEYS)
+    return [k for k in ADMIN_PERM_KEYS if k in (user.get("admin_perms") or [])]
+
+
+def _admin_path(path: str) -> str:
+    i = (path or "").find("/admin/")
+    return path[i:] if i >= 0 else (path or "")
+
+
+def _match(rules, sub: str):
+    for prefix, perms in rules:
+        if sub == prefix or sub.startswith(prefix + "/"):
+            return True, perms
+    return False, None
+
+
+def admin_can_call(user: dict, path: str, method: str = "GET") -> bool:
+    """Whether this admin may call the admin API at `path`."""
+    if not user.get("is_admin"):
+        return False
+    if is_super_admin(user):
+        return True
+    have = set(admin_perms(user))
+    sub = _admin_path(path)
+    found, need = _match(_PERM_RULES, sub)
+    if found and (need is None or have & need):
+        return True
+    if (method or "GET").upper() == "GET":
+        found, need = _match(_PERM_READ_EXTRA, sub)
+        if found and have & need:
+            return True
+    return False
+
+
+async def require_admin(request: Request = None, user: dict = Depends(current_user)) -> dict:
     if not user.get("is_admin"):
         raise HTTPException(status_code=403, detail="Admin only")
+    if request is not None and not admin_can_call(user, request.url.path, request.method):
+        raise HTTPException(status_code=403, detail="You do not have access to this section. Ask the Super Admin to give you this right.")
     return user
+
+
+async def require_super_admin(user: dict = Depends(current_user)) -> dict:
+    if not is_super_admin(user):
+        raise HTTPException(status_code=403, detail="Only the Super Admin can do this.")
+    return user
+
+
+def require_perm(*perms: str):
+    """Dependency for an endpoint outside /admin/... that needs an admin right."""
+    async def _dep(user: dict = Depends(current_user)) -> dict:
+        if not user.get("is_admin"):
+            raise HTTPException(status_code=403, detail="Admin only")
+        if not is_super_admin(user) and not (set(admin_perms(user)) & set(perms)):
+            raise HTTPException(status_code=403, detail="You do not have access to this section. Ask the Super Admin to give you this right.")
+        return user
+    return _dep
 
 
 def _prefs(u: Optional[dict]) -> dict:
@@ -106,6 +222,9 @@ def to_user_out(u: dict) -> UserOut:
         phone=(display_phone(u.get("phone")) or u.get("phone") or ""),
         phone_verified=bool(u.get("phone_verified", False)),
         is_admin=bool(u.get("is_admin", False)),
+        is_super_admin=is_super_admin(u),
+        admin_perms=admin_perms(u),
+        admin_title=(u.get("admin_title") or None) if u.get("is_admin") else None,
         is_dealer=bool(u.get("is_dealer", False)),
         vendor_id=u.get("vendor_id"),
         is_org=bool(u.get("is_org", False)),

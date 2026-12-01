@@ -38,6 +38,10 @@ class UserOut(BaseModel):
     phone: str
     phone_verified: bool = False
     is_admin: bool = False
+    # Admin roles: a Super Admin has every right; a staff admin only `admin_perms`.
+    is_super_admin: bool = False
+    admin_perms: List[str] = []
+    admin_title: Optional[str] = None
     is_dealer: bool = False
     vendor_id: Optional[str] = None
     is_org: bool = False

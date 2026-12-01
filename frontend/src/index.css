@@ -613,3 +613,20 @@ html[data-theme="light"] .neon { background: linear-gradient(100deg, #e92546 0%,
 @media (min-width: 700px) {
   .nk-hero { height: 400px; }
 }
+
+/* ---- shared pop-up box + tick list (admin / distributor screens) ---- */
+.nk-modal { position: fixed; inset: 0; z-index: 3300; background: rgba(3,3,8,.72); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.nk-modal-card { width: 100%; padding: 24px; max-height: calc(100vh - 32px); overflow-y: auto; background: var(--bg); }
+html[data-theme="light"] .nk-modal { background: rgba(20,20,40,.45); }
+.nk-checklist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nk-check { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--panel-brd); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.nk-check .box { flex: 0 0 20px; width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--panel-brd); display: grid; place-items: center; margin-top: 1px; color: #fff; }
+.nk-check b { display: block; font-size: 14px; }
+.nk-check small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; margin-top: 2px; }
+.nk-check.on { border-color: #e92546; background: rgba(233,37,70,.08); }
+.nk-check.on .box { background: #e92546; border-color: #e92546; }
+@media (max-width: 560px) { .nk-checklist { grid-template-columns: 1fr; } .nk-modal-card { padding: 18px; } }
+.nk-title { display: flex; align-items: center; gap: 10px; font-size: 30px; line-height: 1.2; }
+.nk-title svg { flex: 0 0 auto; }
+.nk-cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+@media (max-width: 560px) { .nk-title { font-size: 24px; } }

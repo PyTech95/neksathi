@@ -15,6 +15,7 @@ import VehicleDetail from "@/pages/VehicleDetail";
 import Alerts from "@/pages/Alerts";
 import Admin from "@/pages/Admin";
 import AdminLayout from "@/components/AdminLayout";
+import AdminTeam from "@/pages/AdminTeam";
 import AdminUsers from "@/pages/AdminUsers";
 import PublicScan from "@/pages/PublicScan";
 import Tags from "@/pages/Tags";
@@ -244,6 +245,7 @@ function Shell() {
           <Route element={<Protected adminOnly><AdminLayout /></Protected>}>
             <Route path="/admin" element={<Admin />} />
             <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/team" element={<AdminTeam />} />
             <Route path="/admin/qr" element={<AdminQR />} />
             <Route path="/admin/dealers" element={<AdminDealers />} />
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />
