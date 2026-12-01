@@ -45,6 +45,12 @@ export default function AdminOrders() {
     api.get("/admin/integrations/razorpay").then((r) => { setRzp(r.data); setForm((f) => ({ ...f, key_id: r.data.key_id || "", enabled: r.data.enabled })); }).catch(() => {});
   }, [superAdmin]);
 
+  // Record that the money was sent back (the refund itself is done in the payment gateway).
+  const markRefunded = async (o) => {
+    if (!window.confirm("Mark this order as refunded? Any referral reward paid for it is taken back and wallet balance used is returned. Send the refund from the payment gateway yourself.")) return;
+    try { await api.post(`/admin/orders/${o.id}/refund`); load(); }
+    catch (e) { window.alert(e?.response?.data?.detail || "Could not mark as refunded"); }
+  };
   const advance = async (o, status) => {
     await api.post(`/admin/orders/${o.id}/advance`, { status });
     load();
@@ -231,6 +237,9 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                           <button className="btn btn-primary btn-sm" onClick={() => advance(o, ns)} data-testid={`advance-${o.id}`}>→ {LABEL[ns]}</button>
                         )}
                         {o.status === "delivered" && <span className="pill pill-ok">Done</span>}
+                        {o.refunded
+                          ? <span className="pill pill-danger" data-testid={`refunded-${o.id}`}>Refunded</span>
+                          : o.paid && <button className="btn btn-ghost btn-sm" onClick={() => markRefunded(o)} data-testid={`refund-${o.id}`}>Mark refunded</button>}
                       </td>
                     </tr>
                   );

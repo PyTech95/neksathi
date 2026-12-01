@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import api from "@/lib/api";
+import CheckoutExtras, { useQuote, quoteMath } from "@/components/CheckoutExtras";
 import { useAuth } from "@/context/AuthContext";
 import { runCheckout, rupee } from "@/lib/pay";
 import { Car, QrCode, CheckCircle2, MapPin, CreditCard, ChevronRight, Plus, ShieldCheck, ShieldAlert } from "lucide-react";
@@ -27,14 +28,12 @@ export default function BuyQR() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [doneOrder, setDoneOrder] = useState(null);
-  const [tokens, setTokens] = useState(0);
   const [useTok, setUseTok] = useState(false);
 
   const load = useCallback(async () => {
     const [v, p] = await Promise.all([api.get("/vehicles"), api.get("/plans")]);
     setVehicles(v.data);
     setPlans((p.data || []).filter((x) => x.active));
-    api.get("/me/tokens").then((r) => setTokens(r.data.tokens || 0)).catch(() => {});
     if (vehicleId) { setVid(vehicleId); setStep("plan"); }
   }, [vehicleId]);
   useEffect(() => { load(); }, [load]);
@@ -42,8 +41,8 @@ export default function BuyQR() {
   const chosenV = vehicles.find((v) => v.id === vid);
   const chosenP = plans.find((p) => p.id === planId);
   const planRs = (chosenP?.price_cents || 0) / 100;
-  const maxDiscRs = Math.min(Math.floor(tokens / 10), planRs);
-  const payRs = planRs - (useTok ? maxDiscRs : 0);
+  const quote = useQuote({ product_type: "vehicle", plan_id: planId, vehicle_id: vid });
+  const { payRs } = quoteMath(quote, planRs, useTok);
 
   const addVehicle = async (e) => {
     e.preventDefault(); setErr("");
@@ -61,7 +60,7 @@ export default function BuyQR() {
   const pay = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      const create = (await api.post("/orders/create", { vehicle_id: vid, plan_id: planId, address: addr, use_tokens: useTok ? tokens : 0 })).data;
+      const create = (await api.post("/orders/create", { vehicle_id: vid, plan_id: planId, address: addr, use_wallet: useTok })).data;
       const res = await runCheckout(create);
       const verifyBody = { qr_order_id: create.qr_order_id, ...(res.dry ? {} : res) };
       await api.post("/orders/verify", verifyBody);
@@ -168,14 +167,9 @@ export default function BuyQR() {
             </div>
             <div className="field"><label>Landmark (optional)</label><input className="input" value={addr.landmark} onChange={(e) => setAddr({ ...addr, landmark: e.target.value })} data-testid="addr-landmark" /></div>
 
-            {tokens >= 10 && (
-              <label className="glass" style={{ padding: 12, borderRadius: 12, margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", borderColor: useTok ? "var(--accent)" : "var(--panel-brd)" }} data-testid="use-tokens-toggle">
-                <input type="checkbox" checked={useTok} onChange={(e) => setUseTok(e.target.checked)} />
-                <span style={{ fontSize: 13.5 }}>Use my <b>{tokens} tokens</b> — ₹{maxDiscRs} off</span>
-              </label>
-            )}
+            <CheckoutExtras quote={quote} useWallet={useTok} setUseWallet={setUseTok} />
             <div className="glass" style={{ padding: 14, borderRadius: 14, margin: "0 0 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div><div className="muted" style={{ fontSize: 12 }}>You pay</div><div style={{ fontFamily: "'Chakra Petch'", fontSize: 22, fontWeight: 700 }}>₹{payRs.toLocaleString("en-IN")}{useTok && maxDiscRs > 0 && <span className="muted" style={{ fontSize: 13, textDecoration: "line-through", marginLeft: 8 }}>₹{planRs.toLocaleString("en-IN")}</span>}</div></div>
+              <div><div className="muted" style={{ fontSize: 12 }}>You pay</div><div style={{ fontFamily: "'Chakra Petch'", fontSize: 22, fontWeight: 700 }}>₹{payRs.toLocaleString("en-IN")}{payRs < planRs && <span className="muted" style={{ fontSize: 13, textDecoration: "line-through", marginLeft: 8 }}>₹{planRs.toLocaleString("en-IN")}</span>}</div></div>
               <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>{chosenP?.name}</div><div className="pill pill-ok">{chosenP?.validity_days ?? 365} days validity</div></div>
             </div>
             {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="buyqr-error">{err}</p>}

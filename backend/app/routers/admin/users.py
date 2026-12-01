@@ -43,8 +43,13 @@ async def admin_stats(_: dict = Depends(require_admin)):
 
 @router.get("/admin/users")
 async def admin_users(_: dict = Depends(require_admin), q: Optional[str] = None,
-                      status: Optional[str] = None, skip: int = 0, limit: int = 50):
+                      status: Optional[str] = None, source: Optional[str] = None,
+                      skip: int = 0, limit: int = 50):
     filt: dict = {}
+    # How the customer came: direct online, by referral, or through a distributor.
+    if source in ("direct", "referral", "dealer"):
+        filt["source"] = source
+        filt["is_admin"] = {"$ne": True}
     if q:
         filt["$or"] = [
             {"email": {"$regex": q, "$options": "i"}},
@@ -86,8 +91,21 @@ async def admin_users(_: dict = Depends(require_admin), q: Optional[str] = None,
     limit = max(1, min(200, limit))
     total = await db.users.count_documents(filt)
     users = []
+    names: dict = {}
+
+    async def _name(coll, _id):
+        if not _id:
+            return None
+        if _id not in names:
+            d = await coll.find_one({"id": _id}, {"name": 1})
+            names[_id] = (d or {}).get("name")
+        return names[_id]
+
     async for u in db.users.find(filt).sort("created_at", -1).skip(skip).limit(limit):
         v_count = await db.vehicles.count_documents({"owner_id": u["id"]})
+        src = u.get("source") or ("referral" if u.get("referred_by") else "direct")
+        src_name = (await _name(db.users, u.get("referred_by")) if src == "referral"
+                    else await _name(db.vendors, u.get("source_vendor_id")) if src == "dealer" else None)
         # The user's best current plan = latest expiry across their vehicles + tags.
         plan_name, plan_expires = None, None
         for coll in (db.vehicles, db.tags):
@@ -112,6 +130,8 @@ async def admin_users(_: dict = Depends(require_admin), q: Optional[str] = None,
             "plan_name": plan_name,
             "plan_expires_at": plan_expires,
             "created_at": u.get("created_at"),
+            "source": None if u.get("is_admin") or u.get("is_dealer") else src,
+            "source_name": src_name,
         })
     return {"total": total, "count": len(users), "results": users}
 

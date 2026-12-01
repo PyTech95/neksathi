@@ -20,6 +20,7 @@ import AdminWallets from "@/pages/AdminWallets";
 import AdminWalletDealer from "@/pages/AdminWalletDealer";
 import AdminWithdrawals from "@/pages/AdminWithdrawals";
 import AdminMoneySettings from "@/pages/AdminMoneySettings";
+import AdminReferrals from "@/pages/AdminReferrals";
 import DealerLayout from "@/components/DealerLayout";
 import DealerWallet from "@/pages/DealerWallet";
 import DealerSubs from "@/pages/DealerSubs";
@@ -261,6 +262,7 @@ function Shell() {
             <Route path="/admin/wallets/:id" element={<AdminWalletDealer />} />
             <Route path="/admin/withdrawals" element={<AdminWithdrawals />} />
             <Route path="/admin/settings" element={<AdminMoneySettings />} />
+            <Route path="/admin/referrals" element={<AdminReferrals />} />
             <Route path="/admin/qr" element={<AdminQR />} />
             <Route path="/admin/dealers" element={<AdminDealers />} />
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />

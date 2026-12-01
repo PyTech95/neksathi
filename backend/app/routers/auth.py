@@ -71,6 +71,7 @@ async def register(request: Request, payload: RegisterIn):
         "is_admin": False,
         "suspended": False,
         "created_at": now_utc(),
+        "source": "direct",        # direct online; becomes "referral" when a code is applied
     }
     await db.users.insert_one(dict(user_doc))
     token = create_access_token(user_id)
@@ -506,7 +507,7 @@ async def otp_verify(request: Request, payload: OtpVerifyIn):
             "name": "Nek Sathi User",
             "phone": "+91" + last10, "phone_norm": phone, "phone_verified": True,
             "password_hash": "", "is_admin": False,
-            "suspended": False, "auth": "otp", "created_at": now_utc(),
+            "suspended": False, "auth": "otp", "created_at": now_utc(), "source": "direct",
         }
         await db.users.insert_one(dict(user))
     elif not user.get("phone_verified") or not user.get("phone_norm"):

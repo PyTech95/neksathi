@@ -307,6 +307,8 @@ async def on_startup():
     except Exception as e:  # never block startup on an index
         log.warning("wallet indexes: %s", e)
 
+    await _migrate_money()
+
     # Seed default per-type TAG plans (idempotent) so the Tag buy-flow and the
     # admin Tag-plan screen have sensible starting prices. Admin can edit/add.
     default_tag_plans = [
@@ -390,3 +392,34 @@ async def on_startup():
 
 async def on_shutdown():
     client.close()
+
+
+async def _migrate_money() -> None:
+    """One-time, safe to run on every start.
+
+    1. Old "Nek Coins" balances become rupees in the wallet (10 coins = Rs 1),
+       one ledger entry per user, so nobody loses value. Tokens are then zero.
+    2. Every customer gets a `source`: referral, dealer or direct.
+    """
+    from app.services import wallet as W
+    try:
+        async for u in db.users.find({"tokens": {"$gt": 0}}):
+            tokens = int(u.get("tokens") or 0)
+            paise = tokens * 10                      # 10 tokens = Rs 1 = 100 paise
+            await W.credit("customer", u["id"], paise, "token_conversion",
+                           note=f"{tokens} Nek Coins converted to rupees", ref={"tokens": tokens},
+                           idem_key=f"tok:{u['id']}")
+            await db.users.update_one({"id": u["id"]}, {"$set": {
+                "tokens": 0, "tokens_converted": tokens, "tokens_converted_at": now_utc()}})
+        async for u in db.users.find({"source": {"$exists": False}, "is_admin": {"$ne": True},
+                                      "is_dealer": {"$ne": True}}, {"id": 1, "referred_by": 1}):
+            src: dict = {"source": "direct"}
+            if u.get("referred_by"):
+                src = {"source": "referral"}
+            else:
+                v = await db.vehicles.find_one({"owner_id": u["id"], "assigned_by": "vendor"}, sort=[("created_at", 1)])
+                if v and not await db.qr_orders.find_one({"user_id": u["id"], "paid": True}):
+                    src = {"source": "dealer", "source_vendor_id": v.get("vendor_id")}
+            await db.users.update_one({"id": u["id"]}, {"$set": src})
+    except Exception as e:  # never block startup
+        log.warning("money migration: %s", e)

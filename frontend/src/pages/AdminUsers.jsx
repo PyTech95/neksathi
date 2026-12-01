@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import Pager from "@/components/Pager";
+import AdminModal from "@/components/AdminModal";
+import { inr, day } from "@/lib/money";
 import { Users, ArrowLeft, Search, Ban, CheckCircle2, Loader2 } from "lucide-react";
 
 const FILTERS = [
@@ -13,7 +15,12 @@ const FILTERS = [
   { key: "expiring", label: "Expiring" },
   { key: "suspended", label: "Suspended" },
   { key: "admin", label: "Admins" },
+  // How the customer came (sent to the server as ?source=...).
+  { key: "src:direct", label: "Direct online" },
+  { key: "src:referral", label: "By referral" },
+  { key: "src:dealer", label: "By distributor" },
 ];
+const SOURCE = { direct: "Direct online", referral: "Referral", dealer: "Distributor" };
 
 const th = { padding: "10px 12px", fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: ".05em", color: "var(--muted)", whiteSpace: "nowrap" };
 const td = { padding: "12px", whiteSpace: "nowrap" };
@@ -27,12 +34,14 @@ export default function AdminUsers() {
   const [limit, setLimit] = useState(25);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [chain, setChain] = useState(null);     // referral chain of one user (pop-up)
+  const openChain = (u) => { setChain({ loading: true, user: { name: u.name } }); api.get(`/admin/users/${u.id}/chain`).then((r) => setChain(r.data)).catch(() => setChain(null)); };
 
   const load = useCallback(async (query, st, sk, lim) => {
     setLoading(true);
     const p = new URLSearchParams();
     if (query) p.set("q", query);
-    if (st) p.set("status", st);
+    if (st && st.startsWith("src:")) p.set("source", st.slice(4)); else if (st) p.set("status", st);
     p.set("skip", sk); p.set("limit", lim);
     try {
       const r = (await api.get(`/admin/users?${p.toString()}`)).data;
@@ -90,19 +99,25 @@ export default function AdminUsers() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
               <thead>
                 <tr style={{ background: "rgba(233,37,70,.04)" }}>
-                  <th style={th}>Name</th><th style={th}>Email</th><th style={th}>Phone</th><th style={th}>Plan</th><th style={th}>Valid till</th><th style={th}>Created</th><th style={th}>Vehicles</th><th style={th}>Status</th><th style={th}></th>
+                  <th style={th}>Name</th><th style={th}>Email</th><th style={th}>Phone</th><th style={th}>Came from</th><th style={th}>Plan</th><th style={th}>Valid till</th><th style={th}>Created</th><th style={th}>Vehicles</th><th style={th}>Status</th><th style={th}></th>
                 </tr>
               </thead>
               <tbody>
                 {loading && users.length === 0 ? (
-                  <tr><td style={{ ...td, textAlign: "center", padding: 30 }} colSpan={9}><Loader2 size={20} className="spin" /></td></tr>
+                  <tr><td style={{ ...td, textAlign: "center", padding: 30 }} colSpan={10}><Loader2 size={20} className="spin" /></td></tr>
                 ) : users.length === 0 ? (
-                  <tr><td style={{ ...td, textAlign: "center", padding: 30 }} colSpan={9}><span className="muted">No users match this filter.</span></td></tr>
+                  <tr><td style={{ ...td, textAlign: "center", padding: 30 }} colSpan={10}><span className="muted">No users match this filter.</span></td></tr>
                 ) : users.map((u) => (
                   <tr key={u.id} data-testid={`user-row-${u.email || u.id}`} style={{ borderTop: "1px solid var(--panel-brd)" }}>
                     <td style={{ ...td, fontWeight: 700 }}>{u.name}{u.is_admin && <span className="pill pill-danger" style={{ marginLeft: 8, padding: "1px 7px", fontSize: 10 }}>admin</span>}</td>
                     <td style={td} className="muted">{u.email || "—"}</td>
                     <td style={td} className="muted">{u.phone || "—"}</td>
+                    <td style={td}>{u.source ? (
+                      <button type="button" onClick={() => openChain(u)} data-testid={`admin-user-source-${u.id}`} title="See who referred this customer and whom they referred"
+                        style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit", font: "inherit", textAlign: "left" }}>
+                        <span className={`pill ${u.source === "referral" ? "pill-ok" : u.source === "dealer" ? "pill-info" : "pill-muted"}`} style={{ padding: "2px 9px" }}>{SOURCE[u.source] || u.source}</span>
+                        {u.source_name && <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>{u.source_name}</span>}
+                      </button>) : <span className="muted">—</span>}</td>
                     <td style={td}>{u.plan_name ? <span className="pill pill-info" style={{ padding: "2px 9px" }}>{u.plan_name}</span> : <span className="muted">—</span>}</td>
                     <td style={td} className="muted">{u.plan_expires_at ? new Date(u.plan_expires_at).toLocaleDateString() : "—"}</td>
                     <td style={td} className="muted">{u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}</td>
@@ -128,6 +143,26 @@ export default function AdminUsers() {
           </div>
         </div>
       </div>
+          {chain && (
+        <AdminModal title={chain.user?.name || "Customer"} sub={chain.loading ? "Loading…" : `Came: ${SOURCE[chain.source] || chain.source}${chain.user?.referral_code ? ` · code ${chain.user.referral_code}` : ""}`} onClose={() => setChain(null)} testid="chain-modal" width={480}>
+          {!chain.loading && (
+            <div data-testid="chain-body">
+              <div className="nk-kv" style={{ marginBottom: 12 }}>
+                <div><b style={{ fontSize: 15 }}>{chain.referred_by ? chain.referred_by.name : chain.dealer ? chain.dealer.name : "Nobody"}</b><small>{chain.referred_by ? "Referred by" : chain.dealer ? "Activated by distributor" : "Joined on their own"}</small></div>
+                <div><b style={{ fontSize: 15 }}>{inr(chain.wallet_balance_paise)}</b><small>Wallet balance</small></div>
+                <div><b style={{ fontSize: 15 }}>{inr(chain.earned_paise)}</b><small>Earned from referrals</small></div>
+              </div>
+              <h3 style={{ fontSize: 15, marginBottom: 4 }}>People this customer referred ({chain.referred.length})</h3>
+              {chain.referred.length === 0 ? <p className="muted" style={{ fontSize: 13 }}>Nobody yet.</p> : chain.referred.map((f) => (
+                <div className="nk-ledger-row" key={f.id}>
+                  <div className="what"><b>{f.name}</b><small>{f.phone || "—"} · joined {day(f.joined_at)}</small></div>
+                  <div className="amt"><span className={`pill ${f.reward_paise > 0 ? "pill-ok" : f.bought ? "pill-info" : "pill-muted"}`}>{f.reward_paise > 0 ? `Reward ${inr(f.reward_paise)}` : f.bought ? "Plan bought" : "Joined"}</span></div>
+                </div>
+              ))}
+            </div>
+          )}
+        </AdminModal>
+      )}
     </div>
   );
 }

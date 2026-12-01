@@ -9,7 +9,7 @@ import PanelShell from "@/components/PanelShell";
 import {
   LayoutDashboard, Users, QrCode, Truck, Store, CreditCard, Tags as TagsIcon, Building2, BellRing,
   ShieldAlert, Phone, MessageSquare, Inbox, Mail, HardDrive, Smartphone, UserCog, Lock, Wallet, Banknote,
-  SlidersHorizontal, Gift, Newspaper,
+  SlidersHorizontal, Gift,
 } from "lucide-react";
 
 // `perm` is the right an admin needs to see and open the item ("super" = Super Admin only).
@@ -41,7 +41,6 @@ const GROUPS = [
   { title: "Support & content", items: [
     { to: "/admin/support", label: "Support inbox", icon: Inbox, badge: "open_tickets", perm: "support" },
     { to: "/admin/contacts", label: "Enquiries", icon: Mail, badge: "new_enquiries", perm: "support" },
-    { to: "/admin/content", label: "Blog and social", icon: Newspaper, perm: "content" },
   ] },
   { title: "System", items: [
     { to: "/admin/team", label: "Team and rights", icon: UserCog, perm: "super" },

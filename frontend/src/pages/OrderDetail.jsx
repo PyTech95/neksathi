@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
+import CheckoutExtras, { useQuote } from "@/components/CheckoutExtras";
 import { runCheckout, rupee } from "@/lib/pay";
 import { ArrowLeft, CheckCircle2, Circle, Truck, Package, Printer, Home, Clock, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
 
@@ -21,7 +22,6 @@ export default function OrderDetail() {
   const [recId, setRecId] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [tokens, setTokens] = useState(0);
   const [useTok, setUseTok] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,15 +38,18 @@ export default function OrderDetail() {
       }
     } catch (e) { setErr(e?.response?.data?.detail || "Order not found"); }
   }, [id]);
-  useEffect(() => { load(); api.get("/me/tokens").then((r) => setTokens(r.data.tokens || 0)).catch(() => {}); }, [load]);
+  useEffect(() => { load(); }, [load]);
+
+  const quote = useQuote({ product_type: o?.product_type === "tag" ? "tag" : "vehicle", plan_id: recId,
+    vehicle_id: o?.vehicle_id, tag_id: o?.tag_id });
 
   const recharge = async () => {
     if (!recId) return;
     setBusy(true); setMsg("");
     try {
       const body = o.product_type === "tag"
-        ? { product_type: "tag", tag_id: o.tag_id, plan_id: recId, use_tokens: useTok ? tokens : 0 }
-        : { product_type: "vehicle", vehicle_id: o.vehicle_id, plan_id: recId, use_tokens: useTok ? tokens : 0 };
+        ? { product_type: "tag", tag_id: o.tag_id, plan_id: recId, use_wallet: useTok }
+        : { product_type: "vehicle", vehicle_id: o.vehicle_id, plan_id: recId, use_wallet: useTok };
       const create = (await api.post("/me/recharge/create", body)).data;
       const res = await runCheckout(create);
       await api.post("/me/recharge/verify", { recharge_id: create.recharge_id, ...(res.dry ? {} : res) });
@@ -122,12 +125,7 @@ export default function OrderDetail() {
                   </select>
                   <button className="btn btn-primary" disabled={!recId || busy} onClick={recharge} data-testid="recharge-btn">{busy ? "Processing…" : "Recharge"}</button>
                 </div>
-                {tokens >= 10 && (
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, cursor: "pointer", fontSize: 13 }} data-testid="recharge-use-tokens">
-                    <input type="checkbox" checked={useTok} onChange={(e) => setUseTok(e.target.checked)} />
-                    <span>Use my <b>{tokens} tokens</b> — up to ₹{Math.floor(tokens / 10)} off</span>
-                  </label>
-                )}
+                <CheckoutExtras quote={quote} useWallet={useTok} setUseWallet={setUseTok} compact />
                 {msg && <p style={{ fontSize: 13, marginTop: 8, color: msg.includes("active") ? "var(--ok)" : "var(--danger)" }}>{msg}</p>}
               </div>
             )}
