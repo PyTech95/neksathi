@@ -155,6 +155,9 @@ h1, h2, h3, .head { font-family: 'Chakra Petch', sans-serif; letter-spacing: -0.
 /* live "recording" dot pulse (drive tracking) */
 @keyframes nkpulse { 0% { box-shadow: 0 0 0 0 rgba(255,59,92,.6); } 70% { box-shadow: 0 0 0 7px rgba(255,59,92,0); } 100% { box-shadow: 0 0 0 0 rgba(255,59,92,0); } }
 
+/* admin dashboard: two columns of stat cards on a phone (E5.5) */
+@media (max-width: 640px) { .admin-cards { grid-template-columns: 1fr 1fr !important; gap: 10px !important; } }
+
 /* inputs */
 .field { display: block; margin-bottom: 15px; }
 .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 7px; font-weight: 600; }

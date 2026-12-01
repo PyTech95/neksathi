@@ -137,6 +137,26 @@ async def on_startup():
     await db.support_tickets.create_index([("user_id", 1), ("created_at", -1)])
     await db.contact_enquiries.create_index([("created_at", -1)])
     await db.faqs.create_index("question", unique=True)
+    # Super-admin dashboard: presence heartbeat + fast counts (best-effort, so an
+    # index options conflict never aborts startup).
+    try:
+        await db.users.create_index("last_seen")
+        await db.users.create_index("created_at")
+        await db.user_activity.create_index([("user_id", 1), ("day", 1)], unique=True)
+        await db.user_activity.create_index("day")
+        await db.user_activity.create_index("first_at")
+        await db.sos_events.create_index([("created_at", -1)])
+        await db.sos_events.create_index([("user_id", 1), ("created_at", -1)])
+        await db.qr_orders.create_index("status")
+        await db.qr_orders.create_index("paid_at")
+        await db.qr_inventory.create_index("status")
+        await db.alerts.create_index([("type", 1), ("created_at", -1)])
+        await db.incidents.create_index("resolved")
+        await db.intruder_events.create_index([("created_at", -1)])
+        await db.notifications.create_index([("status", 1), ("created_at", -1)])
+        await db.webrtc_calls.create_index([("status", 1), ("created_at", -1)])
+    except Exception:
+        pass
     await db.invites.create_index("token", unique=True)
     await db.invites.create_index("expires_at", expireAfterSeconds=0)
     await db.vehicle_shares.create_index([("shared_with_user_id", 1), ("status", 1)])

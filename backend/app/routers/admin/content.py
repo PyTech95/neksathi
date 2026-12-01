@@ -305,16 +305,20 @@ async def admin_alerts(
         filt["created_at"] = {"$gte": now_utc() - timedelta(days=days)}
     items = []
     async for a in db.alerts.find(filt).sort("created_at", -1).limit(limit):
+        # Use .get() throughout — the alerts collection now also holds SOS, tag
+        # "found" and card-message alerts that carry no vehicle_id / number_plate,
+        # and one hard index on those 500s the whole list (the table then shows
+        # "No alerts for this filter" for every filter).
         items.append({
-            "id": a["id"],
-            "vehicle_id": a["vehicle_id"],
-            "number_plate": a["number_plate"],
-            "type": a["type"],
+            "id": a.get("id"),
+            "vehicle_id": a.get("vehicle_id"),
+            "number_plate": a.get("number_plate") or a.get("tag_name") or "—",
+            "type": a.get("type", "alert"),
             "scanner_note": a.get("scanner_note"),
             "scanner_lat": a.get("scanner_lat"),
             "scanner_lng": a.get("scanner_lng"),
-            "created_at": a["created_at"],
-            "contact_channels_count": len(a.get("contact_channels", [])),
+            "created_at": a.get("created_at"),
+            "contact_channels_count": len(a.get("contact_channels", []) or []),
         })
     return {"count": len(items), "results": items}
 

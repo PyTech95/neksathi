@@ -1,0 +1,289 @@
+"""Super-admin dashboard — one endpoint with every number, the 30-day chart
+series and the live/active signals, plus the lightweight presence heartbeat the
+app sends. Everything is best-effort: a metric that can't be computed returns 0
+or an empty list rather than failing the whole dashboard. Heavy counts are
+cached for 60s. All day boundaries are IST."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends
+from app.db import db
+from app.security import require_admin, current_user
+from app.utils import now_utc
+
+router = APIRouter()
+
+_IST = timedelta(hours=5, minutes=30)
+_IST_TZ = "+05:30"
+_CACHE_TTL = 60  # seconds
+_cache: dict = {"at": None, "data": None}
+
+ALERT_TYPES = ["emergency", "wrong_parking", "theft", "fire", "towing",
+               "speed_alert", "accident", "sos_video", "found", "card_message"]
+
+
+# ---- helpers ---------------------------------------------------------------
+def _ist_today_start(now: datetime) -> datetime:
+    ist = now + _IST
+    return ist.replace(hour=0, minute=0, second=0, microsecond=0) - _IST
+
+
+def _ist_month_start(now: datetime) -> datetime:
+    ist = now + _IST
+    return ist.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - _IST
+
+
+def _ist_day_str(now: datetime) -> str:
+    return (now + _IST).strftime("%Y-%m-%d")
+
+
+def _aware(dt):
+    # Prod reads tz-aware datetimes (tz_aware=True); mongomock returns naive —
+    # normalise so comparisons with now_utc() never raise in either.
+    if dt is not None and getattr(dt, "tzinfo", None) is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+async def _count(coll, filt: dict) -> int:
+    try:
+        return await coll.count_documents(filt)
+    except Exception:
+        return 0
+
+
+async def _sum(coll, filt: dict, field: str = "amount_paise") -> int:
+    try:
+        async for row in coll.aggregate([{"$match": filt}, {"$group": {"_id": None, "s": {"$sum": f"${field}"}}}]):
+            return int(row.get("s") or 0)
+    except Exception:
+        pass
+    return 0
+
+
+async def _active_owner_ids(lo: Optional[datetime], hi: Optional[datetime]) -> set:
+    """Distinct owner ids across vehicles + tags whose plan expiry is in
+    (lo, hi]. lo None = no lower bound, hi None = no upper bound."""
+    exp: dict = {"$ne": None}
+    if lo is not None:
+        exp["$gt"] = lo
+    if hi is not None:
+        exp["$lte"] = hi
+    ids: set = set()
+    for coll in (db.vehicles, db.tags):
+        try:
+            ids.update(await coll.distinct("owner_id", {"plan_expires_at": exp}))
+        except Exception:
+            pass
+    ids.discard(None)
+    return ids
+
+
+async def _daily(coll, date_field: str, since: datetime, match: Optional[dict] = None, by: Optional[str] = None):
+    m: dict = {date_field: {"$gte": since}}
+    if match:
+        m.update(match)
+    gid: dict = {"day": {"$dateToString": {"format": "%Y-%m-%d", "date": f"${date_field}", "timezone": _IST_TZ}}}
+    if by:
+        gid["k"] = f"${by}"
+    try:
+        return [r async for r in coll.aggregate([{"$match": m}, {"$group": {"_id": gid, "n": {"$sum": 1}}}])]
+    except Exception:
+        return []
+
+
+# ---- presence heartbeat ----------------------------------------------------
+@router.post("/me/heartbeat")
+async def heartbeat(user: dict = Depends(current_user)):
+    """Any signed-in user, every ~60s while the app is open. Updates last_seen
+    (powers Live/Active) and records one daily-active row per user+IST-day."""
+    now = now_utc()
+    try:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"last_seen": now}})
+    except Exception:
+        pass
+    try:
+        day = _ist_day_str(now)
+        await db.user_activity.update_one(
+            {"user_id": user["id"], "day": day},
+            {"$setOnInsert": {"user_id": user["id"], "day": day, "first_at": now}},
+            upsert=True,
+        )
+    except Exception:
+        pass
+    return {"ok": True}
+
+
+# ---- dashboard -------------------------------------------------------------
+@router.get("/admin/dashboard")
+async def admin_dashboard(_: dict = Depends(require_admin)):
+    now = now_utc()
+    if _cache["data"] is not None and _cache["at"] is not None and (now - _cache["at"]).total_seconds() < _CACHE_TTL:
+        return _cache["data"]
+
+    today = _ist_today_start(now)
+    month = _ist_month_start(now)
+    d7 = now - timedelta(days=7)
+    d30 = now - timedelta(days=30)
+    min5 = now - timedelta(minutes=5)
+    min30 = now - timedelta(minutes=30)
+    plus30 = now + timedelta(days=30)
+    not_admin = {"is_admin": {"$ne": True}}
+
+    # ---- E1: user numbers ----
+    paid_ids = await _active_owner_ids(now, None)                 # plan still valid
+    expiring_ids = await _active_owner_ids(now, plus30)           # expires within 30d
+    sos_active = await _count(db.sos_events, {"created_at": {"$gte": min30}, "acknowledged": {"$ne": True}})
+    try:
+        sos_ids_today = len(set(await db.sos_events.distinct("user_id", {"created_at": {"$gte": today}})))
+        sos_ids_30 = len(set(await db.sos_events.distinct("user_id", {"created_at": {"$gte": d30}})))
+        sos_ids_all = len(set(await db.sos_events.distinct("user_id", {})))
+    except Exception:
+        sos_ids_today = sos_ids_30 = sos_ids_all = 0
+
+    user_numbers = {
+        "total": await _count(db.users, not_admin),
+        "live": await _count(db.users, {**not_admin, "last_seen": {"$gte": min5}}),
+        "active": {
+            "m30": await _count(db.users, {**not_admin, "last_seen": {"$gte": d30}}),
+            "d7": await _count(db.users, {**not_admin, "last_seen": {"$gte": d7}}),
+            "today": await _count(db.users, {**not_admin, "last_seen": {"$gte": today}}),
+        },
+        "sos": {"active": sos_active, "today": sos_ids_today, "m30": sos_ids_30, "all": sos_ids_all},
+        "new": {
+            "today": await _count(db.users, {**not_admin, "created_at": {"$gte": today}}),
+            "d7": await _count(db.users, {**not_admin, "created_at": {"$gte": d7}}),
+        },
+        "paid": len(paid_ids),
+        "expiring": len(expiring_ids),
+        "suspended": await _count(db.users, {**not_admin, "suspended": True}),
+    }
+
+    # ---- E2: business numbers ----
+    paid_order = {"status": {"$in": ["paid", "generating", "printed", "shipped", "out_for_delivery", "delivered"]}}
+    revenue_today = (await _sum(db.qr_orders, {**paid_order, "paid_at": {"$gte": today}})
+                     + await _sum(db.recharges, {"status": "paid", "created_at": {"$gte": today}}))
+    revenue_month = (await _sum(db.qr_orders, {**paid_order, "paid_at": {"$gte": month}})
+                     + await _sum(db.recharges, {"status": "paid", "created_at": {"$gte": month}}))
+    business = {
+        "vehicles": await _count(db.vehicles, {}),
+        "tags": await _count(db.tags, {}),
+        "active_plans": (await _count(db.vehicles, {"plan_expires_at": {"$gt": now}})
+                         + await _count(db.tags, {"plan_expires_at": {"$gt": now}})),
+        "revenue": {"today_paise": revenue_today, "month_paise": revenue_month},
+        "orders": {s: await _count(db.qr_orders, {"status": s})
+                   for s in ["paid", "generating", "printed", "shipped", "out_for_delivery"]},
+        "qr_stock": {
+            "available": await _count(db.qr_inventory, {"status": "available"}),
+            "with_dealers": await _count(db.qr_inventory, {"status": "sold"}),
+            "activated": await _count(db.qr_inventory, {"status": "assigned"}),
+            "blocked": await _count(db.qr_inventory, {"status": "blocked"}),
+        },
+        "active_dealers": await _count(db.users, {"is_dealer": True, "suspended": {"$ne": True}}),
+    }
+
+    # ---- E3: safety & system numbers ----
+    alerts_by_type = {}
+    for t in ALERT_TYPES:
+        tf = {"type": {"$regex": "^accident"}} if t == "accident" else {"type": t}
+        alerts_by_type[t] = await _count(db.alerts, {**tf, "created_at": {"$gte": now - timedelta(hours=24)}})
+    safety = {
+        "alerts_24h_by_type": alerts_by_type,
+        "alerts_24h_total": await _count(db.alerts, {"created_at": {"$gte": now - timedelta(hours=24)}}),
+        "open_incidents": await _count(db.incidents, {"resolved": {"$ne": True}}),
+        "intruder_today": await _count(db.intruder_events, {"created_at": {"$gte": today}}),
+        "open_tickets": await _count(db.support_tickets, {"status": {"$in": ["new", "open"]}}),
+        "msgs_failed_today": await _count(db.notifications, {"status": "failed", "created_at": {"$gte": today}}),
+        "calls_today": await _count(db.webrtc_calls, {"status": {"$in": ["accepted", "ended"]}, "created_at": {"$gte": today}}),
+    }
+
+    # ---- E4: 30-day chart series (IST days) ----
+    charts = {
+        "new_users": await _daily(db.users, "created_at", d30, not_admin),
+        "active_users": await _daily(db.user_activity, "first_at", d30),
+        "alerts": await _daily(db.alerts, "created_at", d30, by="type"),
+        "orders": await _daily(db.qr_orders, "created_at", d30),
+    }
+    # revenue per day (paise) from paid orders
+    try:
+        charts["revenue"] = [r async for r in db.qr_orders.aggregate([
+            {"$match": {**paid_order, "paid_at": {"$gte": d30}}},
+            {"$group": {"_id": {"day": {"$dateToString": {"format": "%Y-%m-%d", "date": "$paid_at", "timezone": _IST_TZ}}},
+                        "paise": {"$sum": "$amount_paise"}}},
+        ])]
+    except Exception:
+        charts["revenue"] = []
+
+    # ---- E5/E1: active SOS list (red banner) ----
+    active_sos = []
+    try:
+        async for s in db.sos_events.find({"created_at": {"$gte": min30}, "acknowledged": {"$ne": True}}).sort("created_at", -1).limit(20):
+            u = await db.users.find_one({"id": s.get("user_id")})
+            active_sos.append({
+                "id": s.get("id"),
+                "user_id": s.get("user_id"),
+                "user_name": (u or {}).get("name") or "Nek Sathi User",
+                "user_phone": (u or {}).get("phone") or "",
+                "latitude": s.get("latitude"), "longitude": s.get("longitude"),
+                "has_photo": bool(s.get("has_photo")),
+                "source": s.get("source"),
+                "created_at": s.get("created_at"),
+            })
+    except Exception:
+        pass
+
+    data = {
+        "user_numbers": user_numbers,
+        "business": business,
+        "safety": safety,
+        "charts": charts,
+        "active_sos": active_sos,
+        "updated_at": now,
+    }
+    _cache["at"] = now
+    _cache["data"] = data
+    return data
+
+
+# ---- clickable-card lists --------------------------------------------------
+@router.get("/admin/live-users")
+async def live_users(_: dict = Depends(require_admin), limit: int = 100):
+    """Users whose app contacted the server in the last 5 minutes."""
+    cutoff = now_utc() - timedelta(minutes=5)
+    out = []
+    try:
+        async for u in db.users.find({"is_admin": {"$ne": True}, "last_seen": {"$gte": cutoff}}).sort("last_seen", -1).limit(min(300, max(1, limit))):
+            out.append({"id": u.get("id"), "name": u.get("name") or "Nek Sathi User",
+                        "phone": u.get("phone") or "", "email": u.get("email") or "",
+                        "last_seen": u.get("last_seen")})
+    except Exception:
+        pass
+    return {"count": len(out), "results": out}
+
+
+@router.get("/admin/sos-events")
+async def sos_events_list(_: dict = Depends(require_admin), days: int = 30, limit: int = 200):
+    """Each SOS with user, time, location and whether it is still active."""
+    now = now_utc()
+    filt: dict = {}
+    if days > 0:
+        filt["created_at"] = {"$gte": now - timedelta(days=days)}
+    live_cutoff = now - timedelta(minutes=30)
+    out = []
+    try:
+        async for s in db.sos_events.find(filt).sort("created_at", -1).limit(min(500, max(1, limit))):
+            u = await db.users.find_one({"id": s.get("user_id")})
+            ca = _aware(s.get("created_at"))
+            active = bool(ca and ca >= live_cutoff and not s.get("acknowledged"))
+            out.append({"id": s.get("id"), "user_id": s.get("user_id"),
+                        "user_name": (u or {}).get("name") or "Nek Sathi User",
+                        "user_phone": (u or {}).get("phone") or "",
+                        "latitude": s.get("latitude"), "longitude": s.get("longitude"),
+                        "has_photo": bool(s.get("has_photo")), "source": s.get("source"),
+                        "acknowledged": bool(s.get("acknowledged")), "active": active,
+                        "created_at": ca})
+    except Exception:
+        pass
+    return {"count": len(out), "results": out}

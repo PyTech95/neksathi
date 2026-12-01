@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import api from "@/lib/api";
 import { initPush } from "@/lib/push";
+import { startHeartbeat, stopHeartbeat } from "@/lib/heartbeat";
 import { cacheClear } from "@/lib/cache";
 
 const AuthCtx = createContext(null);
@@ -54,6 +55,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => { if (user?.id) initPush(user.id); }, [user?.id]);
+  // Presence heartbeat for the admin dashboard's Live / Active counts.
+  useEffect(() => {
+    if (user?.id) { startHeartbeat(); return () => stopHeartbeat(); }
+    stopHeartbeat();
+  }, [user?.id]);
 
   const login = async (email, password) => {
     const r = await api.post("/auth/login", { email, password });

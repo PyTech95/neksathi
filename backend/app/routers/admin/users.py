@@ -58,6 +58,30 @@ async def admin_users(_: dict = Depends(require_admin), q: Optional[str] = None,
         filt["suspended"] = {"$ne": True}
     elif status in ("admin", "admins"):
         filt["is_admin"] = True
+    # Dashboard-card filters (Active-30d / New / Live / Paid / Expiring).
+    elif status == "new":
+        filt["is_admin"] = {"$ne": True}
+        filt["created_at"] = {"$gte": now_utc() - timedelta(days=7)}
+    elif status == "active30":
+        filt["is_admin"] = {"$ne": True}
+        filt["last_seen"] = {"$gte": now_utc() - timedelta(days=30)}
+    elif status == "live":
+        filt["is_admin"] = {"$ne": True}
+        filt["last_seen"] = {"$gte": now_utc() - timedelta(minutes=5)}
+    elif status in ("paid", "expiring"):
+        now = now_utc()
+        exp = {"$ne": None, "$gt": now}
+        if status == "expiring":
+            exp = {"$ne": None, "$gt": now, "$lte": now + timedelta(days=30)}
+        ids: set = set()
+        for coll in (db.vehicles, db.tags):
+            try:
+                ids.update(await coll.distinct("owner_id", {"plan_expires_at": exp}))
+            except Exception:
+                pass
+        ids.discard(None)
+        filt["is_admin"] = {"$ne": True}
+        filt["id"] = {"$in": list(ids)}
     skip = max(0, skip)
     limit = max(1, min(200, limit))
     total = await db.users.count_documents(filt)

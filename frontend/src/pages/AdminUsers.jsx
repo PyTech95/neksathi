@@ -1,12 +1,16 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import Pager from "@/components/Pager";
 import { Users, ArrowLeft, Search, Ban, CheckCircle2, Loader2 } from "lucide-react";
 
 const FILTERS = [
   { key: "", label: "All" },
-  { key: "active", label: "Active" },
+  { key: "active30", label: "Active 30d" },
+  { key: "live", label: "Live now" },
+  { key: "new", label: "New (7d)" },
+  { key: "paid", label: "Paid" },
+  { key: "expiring", label: "Expiring" },
   { key: "suspended", label: "Suspended" },
   { key: "admin", label: "Admins" },
 ];
@@ -15,9 +19,10 @@ const th = { padding: "10px 12px", fontWeight: 700, fontSize: 11, textTransform:
 const td = { padding: "12px", whiteSpace: "nowrap" };
 
 export default function AdminUsers() {
+  const [params] = useSearchParams();
   const [users, setUsers] = useState([]);
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(params.get("status") || "");  // dashboard cards open a filtered list
   const [skip, setSkip] = useState(0);
   const [limit, setLimit] = useState(25);
   const [total, setTotal] = useState(0);
