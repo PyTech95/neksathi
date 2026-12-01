@@ -6,6 +6,7 @@ import { Car, Plus, Trash2, ShieldAlert, ShieldCheck, ChevronRight, ChevronDown,
 import BottomSheet from "@/components/BottomSheet";
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
 import PlateInput from "@/components/PlateInput";
+import HeroCarousel from "@/components/HeroCarousel";
 import { formatPlate, isValidPlate } from "@/lib/vehicleData";
 import { useT } from "@/lib/i18n";
 
@@ -155,19 +156,8 @@ export default function Dashboard() {
           ))}
         </div>
 
-        {/* Hero banner */}
-        <Link to="/safety" data-testid="home-hero" style={{ textDecoration: "none", display: "block", marginBottom: 6 }}>
-          <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, padding: "22px 20px", color: "#fff", background: "linear-gradient(120deg,#7a0f23 0%,#b3122f 45%,#e92546 100%)" }}>
-            <div style={{ position: "absolute", right: -40, top: -30, width: 170, height: 170, borderRadius: "50%", background: "rgba(255,255,255,.12)" }} />
-            <div style={{ position: "absolute", right: 14, bottom: -46, width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,.09)" }} />
-            <span style={{ position: "absolute", right: 18, top: "50%", transform: "translateY(-50%)", width: 72, height: 72, borderRadius: 18, background: "rgba(255,255,255,.16)", border: "1px solid rgba(255,255,255,.35)", display: "grid", placeItems: "center" }}>
-              <ScanLine size={34} color="#fff" />
-            </span>
-            <h2 style={{ fontSize: 21, lineHeight: 1.15, fontWeight: 800, margin: 0, maxWidth: 240 }}>{t("home.hero.title")}</h2>
-            <p style={{ margin: "7px 0 0", fontSize: 13, opacity: 0.92, maxWidth: 230, lineHeight: 1.4 }}>{t("home.hero.sub")}</p>
-            <span style={{ marginTop: 14, display: "inline-flex", alignItems: "center", gap: 7, background: "#fff", color: "#b3122f", fontWeight: 700, fontSize: 13, padding: "9px 15px", borderRadius: 11 }}>{t("home.hero.cta")} <ChevronRight size={15} /></span>
-          </div>
-        </Link>
+        {/* Hero banner — real photos cross-fading behind the red overlay */}
+        <HeroCarousel />
 
         {/* My Vehicles */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "24px 2px 12px" }}>
