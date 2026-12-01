@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api, { PUBLIC_WEB } from "@/lib/api";
 import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar } from "lucide-react";
 import { loadLeaflet } from "@/lib/leaflet";
-import { getPosition, captureSelfie, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
+import { getPosition, captureSilentFront, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
 import SosActions from "@/components/SosActions";
 import { API } from "@/lib/api";
@@ -136,9 +136,6 @@ function Sos({ recipientCount, inFamily, onSent }) {
   const [acked, setAcked] = useState(false);
   const cancelRef = useRef(false);
   const rafRef = useRef(null);
-  // Which camera the auto SOS photo uses — the person's choice, remembered.
-  const [cam, setCam] = useState(() => { try { return localStorage.getItem("nk_sos_cam") || "user"; } catch { return "user"; } });
-  const setCamPref = (v) => { setCam(v); try { localStorage.setItem("nk_sos_cam", v); } catch { /* ignore */ } };
 
   // Ring cap: capture location + photo, and SEND with whatever we have by this
   // point. The SOS alert is never blocked waiting on a slow/absent camera.
@@ -162,15 +159,15 @@ function Sos({ recipientCount, inFamily, onSent }) {
     };
     rafRef.current = requestAnimationFrame(tick);
 
-    // Capture location + (web) photo in parallel.
+    // Capture location + a silent front-camera photo (in the WebView, so it
+    // works in the app too) in parallel, within the cap window.
     let coords = {};
     let webPhoto = null;
     const locP = getPosition({ timeout: CAP_MS, enableHighAccuracy: true })
       .then((p) => { coords = { latitude: p.latitude, longitude: p.longitude }; setGotLoc(true); })
       .catch(() => {});
-    const photoP = isNativeApp()
-      ? Promise.resolve()                       // native captures + uploads after the event exists
-      : captureSelfie(cam).then((d) => { if (d) { webPhoto = d; setGotPhoto(true); } }).catch(() => {});
+    const photoP = captureSilentFront({ timeoutMs: CAP_MS })
+      .then((d) => { if (d) { webPhoto = d; setGotPhoto(true); } }).catch(() => {});
 
     // Send as soon as both are ready, or at the cap — whichever comes first.
     await Promise.race([Promise.all([locP, photoP]), new Promise((r) => setTimeout(r, CAP_MS))]);
@@ -185,9 +182,10 @@ function Sos({ recipientCount, inFamily, onSent }) {
       if (webPhoto) {
         api.post(`/me/sos-events/${ev.id}/photo`, { photo_base64: webPhoto })
           .then(() => setResult((x) => (x && x.id === ev.id ? { ...x, _photo: webPhoto } : x))).catch(() => {});
-      } else {
-        // native: capture + upload the front photo (best-effort, only when unlocked)
-        captureSosPhoto(ev.id, cam).then((wp) => {
+      } else if (isNativeApp()) {
+        // Fallback only if the silent WebView grab returned nothing: native
+        // front-camera capture + upload (best-effort, unlocked screen only).
+        captureSosPhoto(ev.id, "user").then((wp) => {
           if (wp) api.post(`/me/sos-events/${ev.id}/photo`, { photo_base64: wp })
             .then(() => setResult((x) => (x && x.id === ev.id ? { ...x, _photo: wp } : x))).catch(() => {});
         }).catch(() => {});
@@ -248,18 +246,8 @@ function Sos({ recipientCount, inFamily, onSent }) {
       ) : phase === "idle" && (
         <>
           <p className="muted" data-testid="sos-photo-note" style={{ fontSize: 12.5, marginTop: 10, display: "flex", alignItems: "flex-start", justifyContent: "center", gap: 6, maxWidth: 330, marginLeft: "auto", marginRight: "auto", textAlign: "left" }}>
-            <Camera size={14} style={{ flexShrink: 0, marginTop: 1 }} /> <span>{t("sf.photoNote", { side: cam === "environment" ? t("sf.backLower") : t("sf.frontLower") })}</span>
+            <Camera size={14} style={{ flexShrink: 0, marginTop: 1 }} /> <span>{t("sf.photoNote", { side: t("sf.frontLower") })}</span>
           </p>
-          {/* Front / back camera chooser for the auto SOS photo */}
-          <div style={{ display: "inline-flex", gap: 6, marginTop: 10, background: "rgba(255,255,255,.04)", border: "1px solid var(--panel-brd)", borderRadius: 11, padding: 4 }} data-testid="sos-cam-chooser">
-            {[["user", "sf.front"], ["environment", "sf.back"]].map(([v, l]) => (
-              <button key={v} type="button" onClick={() => setCamPref(v)} data-testid={`sos-cam-${v}`}
-                style={{ border: "none", cursor: "pointer", fontSize: 12.5, fontWeight: 700, padding: "6px 16px", borderRadius: 8,
-                  background: cam === v ? "linear-gradient(135deg,#b3122f,#e92546)" : "transparent", color: cam === v ? "#fff" : "var(--muted)" }}>
-                {t(l)}
-              </button>
-            ))}
-          </div>
           <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>{t("sf.countdownNote")}</p>
         </>
       )}

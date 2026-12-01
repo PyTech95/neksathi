@@ -100,6 +100,38 @@ export async function captureSelfie(facing = "user") {
   } catch (_) { return null; }
 }
 
+// Silent front-camera grab via getUserMedia + canvas. Unlike captureSelfie (which
+// on native opens the Capacitor Camera UI), this NEVER shows any camera UI or
+// shutter — it works the same on the web and inside the Capacitor WebView, which
+// is what an SOS needs. Front ("user") camera only. Best-effort: never throws,
+// resolves null on denial / failure / timeout, and always releases the camera.
+export async function captureSilentFront({ timeoutMs = 5000 } = {}) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+  let stream = null;
+  try {
+    const grab = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+    stream = await Promise.race([
+      grab,
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), Math.max(1500, timeoutMs - 600))),
+    ]);
+    const video = document.createElement("video");
+    video.srcObject = stream; video.muted = true; video.playsInline = true;
+    await video.play().catch(() => {});
+    await new Promise((r) => setTimeout(r, 400));   // brief settle so the sensor exposes
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.7) || null;
+  } catch (_) {
+    return null;
+  } finally {
+    try { if (stream) stream.getTracks().forEach((tk) => tk.stop()); } catch (_) {}
+  }
+}
+
 // Auto silent front-camera photo for an SOS event. On the native app the capture
 // + upload happen natively and ONLY when the phone is unlocked (it self-skips on a
 // locked screen), so this returns null — nothing for JS to upload. On the web it

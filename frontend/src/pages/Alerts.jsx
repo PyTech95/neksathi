@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, Bell, MapPin, Phone, RefreshCw, Ban, Check, ChevronDown, Loader2, Lightbulb, PhoneMissed, MessageSquare } from "lucide-react";
+import { Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, Bell, MapPin, Phone, RefreshCw, Ban, Check, ChevronDown, Loader2, Lightbulb, PhoneMissed, MessageSquare, Clock, Camera } from "lucide-react";
 import IncidentCard from "@/components/IncidentCard";
 import SosPhoto from "@/components/SosPhoto";
 import { useT } from "@/lib/i18n";
@@ -148,7 +148,7 @@ export default function Alerts() {
                       <span className="muted" style={{ fontSize: 11.5, flexShrink: 0, textAlign: "right" }}>{fmt(a.created_at)}</span>
                     </div>
                     {a.scanner_note && <p className="muted" style={{ fontSize: 12.5, margin: "3px 0 0" }}>{a.scanner_note}</p>}
-                    {(a.scanner_phone || (a.scanner_lat != null && a.scanner_lng != null)) && (
+                    {a.type !== "sos" && (a.scanner_phone || (a.scanner_lat != null && a.scanner_lng != null)) && (
                       <div style={{ display: "flex", gap: 14, marginTop: 7, flexWrap: "wrap", alignItems: "center" }}>
                         {a.scanner_phone && (
                           <a href={`tel:${a.scanner_phone}`} style={{ fontSize: 12.5, fontWeight: 700, color: "#ff5a74", display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -171,12 +171,26 @@ export default function Alerts() {
                         )}
                       </div>
                     )}
-                    {a.type === "sos" && a.sos_id && a.has_photo && (
+                    {a.type === "sos" && (
                       <div style={{ marginTop: 8 }}>
                         <button onClick={() => toggleSos(a.id)} data-testid={`sos-expand-${a.id}`} style={{ background: "none", border: "none", cursor: "pointer", color: "#ff5a74", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
-                          <ChevronDown size={13} style={{ transform: openSos.has(a.id) ? "rotate(180deg)" : "none", transition: "transform .2s" }} /> {openSos.has(a.id) ? "Hide photo" : "View photo"}
+                          <ChevronDown size={13} style={{ transform: openSos.has(a.id) ? "rotate(180deg)" : "none", transition: "transform .2s" }} /> {openSos.has(a.id) ? t("alerts.hideDetails") : t("alerts.viewDetails")}
                         </button>
-                        {openSos.has(a.id) && <div style={{ marginTop: 8 }}><SosPhoto sosId={a.sos_id} testPrefix={`feed-sos-${a.id}`} /></div>}
+                        {openSos.has(a.id) && (
+                          <div className="glass" data-testid={`sos-details-${a.id}`} style={{ marginTop: 8, padding: 12, borderRadius: 12, display: "grid", gap: 10, borderColor: "rgba(255,59,92,.3)" }}>
+                            <div className="muted" style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}><Clock size={13} /> {fmt(a.created_at)}</div>
+                            {a.scanner_lat != null && a.scanner_lng != null ? (
+                              <a href={`https://www.openstreetmap.org/?mlat=${a.scanner_lat}&mlon=${a.scanner_lng}#map=17/${a.scanner_lat}/${a.scanner_lng}`} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, fontWeight: 700, color: "#ff5a74", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                <MapPin size={13} /> {t("common.viewOnMap")}
+                              </a>
+                            ) : (
+                              <span className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}><MapPin size={13} /> {t("alerts.noLocation")}</span>
+                            )}
+                            {a.sos_id && a.has_photo
+                              ? <SosPhoto sosId={a.sos_id} testPrefix={`feed-sos-${a.id}`} />
+                              : <span className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}><Camera size={13} /> {t("alerts.noPhoto")}</span>}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

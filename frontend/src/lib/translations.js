@@ -112,6 +112,10 @@ export const STRINGS = {
     "alerts.block": "Block",
     "alerts.blocked": "Blocked",
     "alerts.viewMoreLeft": "View more ({n} left)",
+    "alerts.viewDetails": "View details",
+    "alerts.hideDetails": "Hide details",
+    "alerts.noLocation": "Location not available",
+    "alerts.noPhoto": "Photo not available",
 
     // incidents
     "inc.chip": "Incidents",
@@ -897,6 +901,10 @@ export const STRINGS = {
     "alerts.block": "ब्लॉक",
     "alerts.blocked": "ब्लॉक किया",
     "alerts.viewMoreLeft": "और देखें ({n} बाकी)",
+    "alerts.viewDetails": "विवरण देखें",
+    "alerts.hideDetails": "विवरण छिपाएँ",
+    "alerts.noLocation": "लोकेशन उपलब्ध नहीं",
+    "alerts.noPhoto": "फ़ोटो उपलब्ध नहीं",
 
     "inc.chip": "घटनाएँ",
     "inc.title1": "QR स्कैन",
