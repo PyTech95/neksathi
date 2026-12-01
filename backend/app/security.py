@@ -242,4 +242,8 @@ async def require_dealer(user: dict = Depends(current_user)) -> dict:
     vendor = await db.vendors.find_one({"id": user["vendor_id"]})
     if vendor is not None and vendor.get("active") is False:
         raise HTTPException(status_code=403, detail="Your account has been deactivated. Please contact the admin.")
+    if vendor is not None and vendor.get("parent_vendor_id"):
+        parent = await db.vendors.find_one({"id": vendor["parent_vendor_id"]})
+        if parent is not None and parent.get("active") is False:
+            raise HTTPException(status_code=403, detail="Your distributor's account has been deactivated. Please contact them.")
     return user

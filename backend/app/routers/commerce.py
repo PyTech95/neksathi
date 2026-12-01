@@ -28,6 +28,7 @@ from app.security import current_user, require_admin, require_dealer
 from app.utils import new_id, now_utc
 from app.services import comms
 from app.services import sticker
+from app.services import wallet as W
 
 router = APIRouter()
 
@@ -483,7 +484,9 @@ async def order_verify(body: OrderVerifyIn, user: dict = Depends(current_user)):
         return {"ok": True, "already": True, "status": order["status"]}
     cfg = await rzp_cfg()
     if not cfg["dry_run"]:
-        if not _verify_sig(body.razorpay_order_id, body.razorpay_payment_id,
+        # Check against the gateway order WE created for this order, never the
+        # id the app sends, so a payment for one order cannot unlock another.
+        if not _verify_sig(order.get("provider_order_id"), body.razorpay_payment_id,
                            body.razorpay_signature, cfg["key_secret"]):
             raise HTTPException(400, "Payment verification failed")
     await _mark_order_paid(order, body.razorpay_payment_id or ("dry_" + new_id()[:8]))
@@ -510,17 +513,56 @@ async def payments_webhook(request: Request):
         await _mark_order_paid(order, pid)
     rec = await db.recharges.find_one({"provider_order_id": oid})
     if rec and not rec.get("paid"):
-        product = rec.get("product_type", "vehicle")
-        doc = await _coll(product).find_one({"id": rec.get("target_id") or rec.get("vehicle_id")})
-        plan = (await db.tag_plans.find_one({"id": rec["plan_id"]}) if product == "tag"
-                else await db.plans.find_one({"id": rec["plan_id"]}))
-        if doc and plan:
-            await _extend_plan(doc, plan, product=product)
-            await db.recharges.update_one({"id": rec["id"]},
-                                          {"$set": {"paid": True, "paid_at": now_utc(), "payment_id": pid}})
-            await _spend_tokens(rec["user_id"], rec.get("tokens_used") or 0)
-            await _reward_referral(rec["user_id"])
+        try:
+            await _complete_recharge(rec, pid)
+        except HTTPException:
+            pass
+    wr = await db.wallet_recharges.find_one({"provider_order_id": oid})
+    if wr and not wr.get("paid"):
+        from app.routers.wallet import complete_wallet_recharge
+        await complete_wallet_recharge(wr, pid)
+    ar = await db.assign_requests.find_one({"provider_order_id": oid})
+    if ar and ar.get("otp_ok") and not ar.get("used"):
+        try:
+            await _complete_assignment(ar, None, payment_id=pid)
+        except HTTPException:
+            pass
     return {"ok": True}
+
+
+async def _complete_recharge(r: dict, payment_id: Optional[str]):
+    """Finish a paid renewal exactly once (the app's verify call and the gateway
+    webhook can both arrive): extend the plan, then record the money."""
+    claimed = await db.recharges.find_one_and_update(
+        {"id": r["id"], "paid": {"$ne": True}},
+        {"$set": {"paid": True, "paid_at": now_utc(), "payment_id": payment_id}})
+    if claimed is None:
+        return None
+    product = r.get("product_type", "vehicle")
+    doc = await _coll(product).find_one({"id": r.get("target_id") or r.get("vehicle_id")})
+    plan = (await db.tag_plans.find_one({"id": r["plan_id"]}) if product == "tag"
+            else await db.plans.find_one({"id": r["plan_id"]}))
+    if not doc or not plan:
+        await db.recharges.update_one({"id": r["id"]}, {"$set": {"paid": False}})
+        raise HTTPException(404, "Target/plan missing")
+    exp = await _extend_plan(doc, plan, product=product)
+    await _spend_tokens(r["user_id"], r.get("tokens_used") or 0)
+    await _reward_referral(r["user_id"])
+    try:
+        base = int(r.get("base_amount_paise") or plan.get("price_cents") or 0)
+        ref = {"recharge_id": r["id"], "product_type": product, "plan_name": plan.get("name"),
+               "number_plate": doc.get("number_plate") or doc.get("name"), "vehicle_id": doc["id"]}
+        await W.record_customer_payment(r["user_id"], int(r.get("amount_paise") or 0), cash=False, ref=ref,
+                                        idem=f"rech:{r['id']}", note=f'Renewal · {plan.get("name")}')
+        if product == "vehicle" and doc.get("vendor_id"):
+            # The customer was activated by a distributor: they earn on this payment too.
+            old_plan = await db.plans.find_one({"id": doc.get("plan_id")}) if doc.get("plan_id") else None
+            upgrade = bool(old_plan) and int(plan.get("price_cents") or 0) > int(old_plan.get("price_cents") or 0)
+            await W.pay_commission(doc["vendor_id"], base, kind="upgrade" if upgrade else "renewal",
+                                   ref=ref, idem=f"rech:{r['id']}")
+    except Exception:
+        pass        # the plan is already extended; never fail a paid renewal on bookkeeping
+    return exp
 
 
 # =========================================================================== USER ORDERS
@@ -763,21 +805,12 @@ async def recharge_verify(body: RechargeVerifyIn, user: dict = Depends(current_u
         return {"ok": True, "already": True}
     cfg = await rzp_cfg()
     if not cfg["dry_run"]:
-        if not _verify_sig(body.razorpay_order_id, body.razorpay_payment_id,
+        if not _verify_sig(r.get("provider_order_id"), body.razorpay_payment_id,
                            body.razorpay_signature, cfg["key_secret"]):
             raise HTTPException(400, "Payment verification failed")
-    product = r.get("product_type", "vehicle")
-    doc = await _coll(product).find_one({"id": r.get("target_id") or r.get("vehicle_id")})
-    plan = (await db.tag_plans.find_one({"id": r["plan_id"]}) if product == "tag"
-            else await db.plans.find_one({"id": r["plan_id"]}))
-    if not doc or not plan:
-        raise HTTPException(404, "Target/plan missing")
-    exp = await _extend_plan(doc, plan, product=product)
-    await db.recharges.update_one({"id": r["id"]},
-                                  {"$set": {"paid": True, "paid_at": now_utc(),
-                                            "payment_id": body.razorpay_payment_id or ("dry_" + new_id()[:8])}})
-    await _spend_tokens(r["user_id"], r.get("tokens_used") or 0)
-    await _reward_referral(r["user_id"])
+    exp = await _complete_recharge(r, body.razorpay_payment_id or ("dry_" + new_id()[:8]))
+    if exp is None:
+        return {"ok": True, "already": True}
     return {"ok": True, "expires_at": exp.isoformat()}
 
 
@@ -1080,6 +1113,18 @@ class AssignStartIn(BaseModel):
     make_model: Optional[str] = None
     plan_id: Optional[str] = None
     plan_code: Optional[str] = None
+    # "cash": the customer paid the distributor, so the plan price comes out of
+    # the distributor's wallet. "online": the customer pays the company through
+    # the gateway. Older app builds send nothing and are treated as cash.
+    payment_mode: Optional[str] = None
+
+
+LOW_BALANCE_MSG = "Low wallet balance. Recharge your wallet to activate this plan."
+
+
+def _clean_plate(p: str) -> str:
+    """HR 98 d-7949 -> HR98D7949 (capitals, no spaces or symbols)."""
+    return "".join(ch for ch in (p or "").upper() if ch.isalnum())
 
 
 @router.post("/dealer/assign/start")
@@ -1094,23 +1139,133 @@ async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_
     if inv.get("sold_vendor_id") and inv.get("sold_vendor_id") != user["vendor_id"]:
         raise HTTPException(403, "This QR is not in your stock")
     plan = await _get_plan(body.plan_id, body.plan_code)
+    price = int(plan.get("price_cents") or 0)
+    mode = "online" if (body.payment_mode or "").strip().lower() == "online" else "cash"
+    s = await W.money_settings()
+    wallet_after = None
+    if s["wallet_enforced"]:
+        if mode == "cash":
+            bal = await W.balance("dealer", user["vendor_id"])
+            if bal < price:
+                raise HTTPException(402, LOW_BALANCE_MSG)
+            wallet_after = bal - price
+        elif (await rzp_cfg())["dry_run"]:
+            raise HTTPException(400, "Online payment is not available right now. Choose Cash (from my wallet).")
     phone = _norm_phone(body.customer_mobile)
     aid = new_id()
     await db.assign_requests.insert_one({
         "id": aid, "vendor_id": user["vendor_id"], "serial_no": inv["serial_no"],
         "qr_id": inv["qr_id"], "inv_id": inv["id"], "mobile": phone,
         "customer_name": " ".join((body.customer_name or "").split()) or None,
-        "number_plate": body.number_plate.upper().strip(), "vehicle_type": body.vehicle_type,
+        "number_plate": _clean_plate(body.number_plate), "vehicle_type": body.vehicle_type,
         "make_model": body.make_model, "plan_id": plan["id"], "plan_name": plan["name"],
+        "plan_price_paise": price, "payment_mode": mode,
         "created_at": now_utc(), "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MIN), "used": False})
     sent = await _otp_send(phone)
     return {"assign_id": aid, "mobile": phone, "plan_name": plan["name"],
-            "channel": sent["channel"], "dev_code": sent["dev_code"]}
+            "channel": sent["channel"], "dev_code": sent["dev_code"],
+            "payment_mode": mode, "plan_price_paise": price,
+            "wallet_enforced": bool(s["wallet_enforced"]), "wallet_after_paise": wallet_after}
 
 
 class AssignVerifyIn(BaseModel):
     assign_id: str
     code: str = Field(min_length=4, max_length=8)
+
+
+class AssignPayVerifyIn(BaseModel):
+    assign_id: str
+    razorpay_payment_id: Optional[str] = None
+    razorpay_order_id: Optional[str] = None
+    razorpay_signature: Optional[str] = None
+
+
+async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Optional[str] = None) -> dict:
+    """Activate the plan for a verified assignment.
+
+    Cash: the plan price leaves the distributor's wallet and the plan activates
+    together. If any step fails the money is put back and nothing stays
+    half-saved. Online: the customer already paid the company, so the
+    distributor's wallet is not touched.
+    """
+    vendor_id = ar["vendor_id"]
+    mode = ar.get("payment_mode") or "cash"
+    # Only one caller may finish a request (double tap, or app and webhook together).
+    claimed = await db.assign_requests.find_one_and_update(
+        {"id": ar["id"], "used": {"$ne": True}}, {"$set": {"used": True, "used_at": now_utc()}})
+    if claimed is None:
+        raise HTTPException(409, "This assignment is already completed")
+    plan = await db.plans.find_one({"id": ar["plan_id"]}) or {
+        "code": None, "name": ar.get("plan_name"), "validity_days": 30}
+    price = int(ar["plan_price_paise"] if ar.get("plan_price_paise") is not None else (plan.get("price_cents") or 0))
+    s = await W.money_settings()
+    ref = {"assign_id": ar["id"], "serial_no": ar.get("serial_no"), "number_plate": ar.get("number_plate"),
+           "plan_name": plan.get("name"), "payment_mode": mode}
+    hold, prev_status, vid = None, None, None
+    try:
+        if s["wallet_enforced"] and mode == "cash":
+            try:
+                hold = await W.debit("dealer", vendor_id, price, "plan_activation",
+                                     note=f'{plan.get("name")} · {ar.get("number_plate")}', ref=ref,
+                                     actor=actor, role="dealer")
+            except W.InsufficientBalance:
+                raise HTTPException(402, LOW_BALANCE_MSG)
+        inv = await db.qr_inventory.find_one_and_update(
+            {"id": ar["inv_id"], "status": {"$nin": ["assigned", "blocked"]}},
+            {"$set": {"status": "assigned", "assigned_at": now_utc(), "product_type": "vehicle"}})
+        if inv is None:
+            raise HTTPException(409, "This QR is already activated")
+        prev_status = inv["status"]
+        cust = await db.users.find_one({"phone": ar["mobile"]})
+        given_name = ar.get("customer_name")
+        if not cust:
+            digits = "".join(ch for ch in ar["mobile"] if ch.isdigit()) or new_id()[:10]
+            cust = {"id": new_id(), "email": f"{digits}@phone.neksaathi.app",
+                    "name": given_name or DEFAULT_CUSTOMER_NAME, "phone": ar["mobile"], "password_hash": "",
+                    "is_admin": False, "suspended": False, "auth": "otp", "created_at": now_utc(),
+                    "source": "dealer", "source_vendor_id": vendor_id}
+            await db.users.insert_one(dict(cust))
+        elif given_name and (cust.get("name") or DEFAULT_CUSTOMER_NAME) == DEFAULT_CUSTOMER_NAME:
+            # Existing account that never had a real name: fill it in. A name the
+            # customer set themselves is never overwritten by a dealer.
+            await db.users.update_one({"id": cust["id"]}, {"$set": {"name": given_name}})
+        vid = new_id()
+        await db.vehicles.insert_one({
+            "id": vid, "owner_id": cust["id"], "qr_id": ar["qr_id"],
+            "number_plate": ar["number_plate"], "vehicle_type": ar.get("vehicle_type", "car"),
+            "make_model": ar.get("make_model"), "speed_limit_kmh": 80, "lost_mode": False,
+            "qr_ordered": True, "vendor_id": vendor_id, "assigned_by": "vendor",
+            "paid_mode": mode, "created_at": now_utc()})
+        exp = await _activate_plan(vid, plan)
+        await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": {"assigned_to_user_id": cust["id"]}})
+        await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {
+            "vehicle_id": vid, "customer_id": cust["id"], "payment_id": payment_id,
+            "paid": mode == "online"}})
+    except Exception:
+        # Nothing may stay half-saved: money back, QR and request free again.
+        if hold:
+            await W.reverse(hold, note="Activation did not complete")
+        if vid:
+            await db.vehicles.delete_one({"id": vid})
+        if prev_status:
+            await db.qr_inventory.update_one({"id": ar["inv_id"]},
+                                             {"$set": {"status": prev_status}, "$unset": {"assigned_at": ""}})
+        await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {"used": False}})
+        raise
+    await db.otp_codes.delete_many({"phone": ar["mobile"]})
+    earned = {}
+    try:
+        ref["vehicle_id"] = vid
+        if s["wallet_enforced"] or mode == "online":
+            await W.record_customer_payment(cust["id"], price, cash=(mode == "cash"), ref=ref,
+                                            idem=f"assign:{ar['id']}", note=f'{plan.get("name")} · {ar.get("number_plate")}')
+        earned = await W.pay_commission(vendor_id, price, kind="first_sale", ref=ref, idem=f"assign:{ar['id']}")
+    except Exception:
+        pass        # the plan is active; bookkeeping must never undo it
+    return {"ok": True, "vehicle_id": vid, "qr_id": ar["qr_id"], "customer_id": cust["id"],
+            "plan_name": plan.get("name"), "expires_at": exp.isoformat(), "payment_mode": mode,
+            "commission_paise": int(earned.get("own_paise") or 0),
+            "wallet_balance_paise": (await W.balance("dealer", vendor_id)) if s["wallet_enforced"] else None}
 
 
 @router.post("/dealer/assign/verify")
@@ -1122,41 +1277,44 @@ async def dealer_assign_verify(body: AssignVerifyIn, user: dict = Depends(requir
         raise HTTPException(409, "This assignment is already completed")
     if _aware(ar["expires_at"]) < now_utc():
         raise HTTPException(400, "Request expired — start again")
-    if not await _otp_check(ar["mobile"], body.code):
+    if not ar.get("otp_ok") and not await _otp_check(ar["mobile"], body.code):
         raise HTTPException(400, "Invalid or expired OTP")
     inv = await db.qr_inventory.find_one({"id": ar["inv_id"]})
     if not inv or inv["status"] == "assigned":
         raise HTTPException(409, "This QR is already activated")
-    cust = await db.users.find_one({"phone": ar["mobile"]})
-    given_name = ar.get("customer_name")
-    if not cust:
-        digits = "".join(ch for ch in ar["mobile"] if ch.isdigit()) or new_id()[:10]
-        cust = {"id": new_id(), "email": f"{digits}@phone.neksaathi.app",
-                "name": given_name or DEFAULT_CUSTOMER_NAME, "phone": ar["mobile"], "password_hash": "",
-                "is_admin": False, "suspended": False, "auth": "otp", "created_at": now_utc()}
-        await db.users.insert_one(dict(cust))
-    elif given_name and (cust.get("name") or DEFAULT_CUSTOMER_NAME) == DEFAULT_CUSTOMER_NAME:
-        # Existing account that never had a real name: fill it in. A name the
-        # customer set themselves is never overwritten by a dealer.
-        await db.users.update_one({"id": cust["id"]}, {"$set": {"name": given_name}})
-    plan = await db.plans.find_one({"id": ar["plan_id"]}) or {
-        "code": None, "name": ar.get("plan_name"), "validity_days": 30}
-    vid = new_id()
-    await db.vehicles.insert_one({
-        "id": vid, "owner_id": cust["id"], "qr_id": ar["qr_id"],
-        "number_plate": ar["number_plate"], "vehicle_type": ar.get("vehicle_type", "car"),
-        "make_model": ar.get("make_model"), "speed_limit_kmh": 80, "lost_mode": False,
-        "qr_ordered": True, "vendor_id": user["vendor_id"], "assigned_by": "vendor",
-        "created_at": now_utc()})
-    exp = await _activate_plan(vid, plan)
-    await db.qr_inventory.update_one({"id": inv["id"]}, {"$set": {
-        "status": "assigned", "assigned_to_user_id": cust["id"],
-        "assigned_at": now_utc(), "product_type": "vehicle"}})
-    await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {
-        "used": True, "used_at": now_utc(), "vehicle_id": vid, "customer_id": cust["id"]}})
-    await db.otp_codes.delete_many({"phone": ar["mobile"]})
-    return {"ok": True, "vehicle_id": vid, "qr_id": ar["qr_id"], "customer_id": cust["id"],
-            "plan_name": plan.get("name"), "expires_at": exp.isoformat()}
+    price = int(ar.get("plan_price_paise") or 0)
+    if (ar.get("payment_mode") or "cash") == "online" and price > 0:
+        # The OTP is right. Take the customer's payment before activating.
+        prov = await _create_provider_order(price, receipt=ar["id"][:20])
+        await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {
+            "otp_ok": True, "provider": prov["provider"], "provider_order_id": prov["order_id"],
+            "expires_at": now_utc() + timedelta(minutes=30)}})
+        await db.otp_codes.delete_many({"phone": ar["mobile"]})
+        return {"ok": True, "payment_required": True, "assign_id": ar["id"],
+                "provider_order_id": prov["order_id"], "amount_paise": price, "currency": "INR",
+                "key_id": prov["key_id"], "dry_run": prov["dry_run"], "name": "Nek Sathi",
+                "description": f'{ar.get("plan_name")} · {ar.get("number_plate")}',
+                "prefill": {"name": ar.get("customer_name") or "", "contact": ar["mobile"]}}
+    return await _complete_assignment(ar, user)
+
+
+@router.post("/dealer/assign/pay/verify")
+async def dealer_assign_pay_verify(body: AssignPayVerifyIn, user: dict = Depends(require_dealer)):
+    """Customer paid online on the distributor's phone: confirm it with the
+    gateway, then activate. The distributor's wallet is not touched."""
+    ar = await db.assign_requests.find_one({"id": body.assign_id, "vendor_id": user["vendor_id"]})
+    if not ar:
+        raise HTTPException(404, "Assign request not found")
+    if ar.get("used"):
+        return {"ok": True, "already": True, "vehicle_id": ar.get("vehicle_id"), "plan_name": ar.get("plan_name")}
+    if not ar.get("otp_ok") or not ar.get("provider_order_id"):
+        raise HTTPException(400, "Verify the customer's OTP first.")
+    cfg = await rzp_cfg()
+    if not cfg["dry_run"]:
+        if not _verify_sig(ar["provider_order_id"], body.razorpay_payment_id,
+                           body.razorpay_signature, cfg["key_secret"]):
+            raise HTTPException(400, "Payment verification failed")
+    return await _complete_assignment(ar, user, payment_id=body.razorpay_payment_id or ("dry_" + new_id()[:8]))
 
 
 # =========================================================================== ADMIN · per-vendor dashboard

@@ -292,6 +292,20 @@ async def on_startup():
     await db.users.create_index("referral_code", unique=True, sparse=True)
     await db.users.create_index("referred_by")
     await db.token_ledger.create_index([("user_id", 1), ("created_at", -1)])
+    # Wallets and the money ledger. `idem_key` is unique so a payment that is
+    # confirmed twice (app + webhook) can only be credited once.
+    try:
+        await db.wallet_ledger.create_index([("wallet_id", 1), ("created_at", -1)])
+        await db.wallet_ledger.create_index("idem_key", unique=True, sparse=True)
+        await db.wallet_ledger.create_index("reverses", sparse=True)
+        await db.withdrawals.create_index([("status", 1), ("created_at", -1)])
+        await db.withdrawals.create_index("vendor_id")
+        await db.wallet_recharges.create_index("provider_order_id")
+        await db.assign_requests.create_index("provider_order_id", sparse=True)
+        await db.vendors.create_index("parent_vendor_id", sparse=True)
+        await db.qr_inventory.create_index([("sold_vendor_id", 1), ("status", 1)])
+    except Exception as e:  # never block startup on an index
+        log.warning("wallet indexes: %s", e)
 
     # Seed default per-type TAG plans (idempotent) so the Tag buy-flow and the
     # admin Tag-plan screen have sensible starting prices. Admin can edit/add.
