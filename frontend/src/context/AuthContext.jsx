@@ -26,6 +26,13 @@ export function AuthProvider({ children }) {
       .get("/auth/me")
       .then((r) => {
         setUser(r.data);
+        // Keep the account's language in sync with this device's explicit choice
+        // so server-side messages (e.g. renewal reminders) match what the user
+        // sees. Only when the device has a saved choice. Best-effort.
+        try {
+          const l = localStorage.getItem("nk_lang");
+          if ((l === "hi" || l === "en") && r.data?.lang !== l) api.put("/auth/me", { lang: l }).catch(() => {});
+        } catch { /* ignore */ }
         // Sliding session: every time the app opens, swap the still-valid token
         // for a fresh one so an active user is never logged out just because the
         // app sat closed for a while. Best-effort — ignore if it fails.

@@ -30,6 +30,14 @@ export function I18nProvider({ children }) {
     const next = l === "hi" ? "hi" : "en";
     setLangState(next);
     try { localStorage.setItem(LANG_KEY, next); } catch { /* ignore */ }
+    // When signed in, save the choice to the profile so server-side messages
+    // (e.g. plan-renewal reminders) go out in the same language. Guests have no
+    // token, so this is skipped for them.
+    try {
+      if (localStorage.getItem("nk_token")) {
+        import("@/lib/api").then(({ default: api }) => { api.put("/auth/me", { lang: next }).catch(() => {}); });
+      }
+    } catch { /* ignore */ }
   }, []);
 
   useEffect(() => { try { document.documentElement.setAttribute("lang", lang); } catch { /* ignore */ } }, [lang]);

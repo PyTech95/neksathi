@@ -113,6 +113,7 @@ def to_user_out(u: dict) -> UserOut:
         suspended=bool(u.get("suspended", False)),
         notify_prefs=NotifyPrefs(**{**NotifyPrefs().model_dump(), **(u.get("notify_prefs") or {})}),
         avatar_base64=u.get("avatar_base64"),
+        lang=(u.get("lang") or "en"),
     )
 
 

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "@/context/AuthContext";
 import api from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import LiveAlarm from "@/components/LiveAlarm";
 import FamilyAlarm from "@/components/FamilyAlarm";
 import IncomingCall from "@/components/IncomingCall";
@@ -42,6 +43,7 @@ const MORE_LINKS = [
 ];
 
 export default function TopNav() {  const { user, logout } = useAuth();
+  const { lang, setLang } = useT();
   const native = Capacitor.isNativePlatform();
   const loc = useLocation();
   const nav = useNavigate();
@@ -197,6 +199,10 @@ export default function TopNav() {  const { user, logout } = useAuth();
                 </div>
               )}
             </div>
+            <button type="button" className="nk-lang-toggle" onClick={() => setLang(lang === "hi" ? "en" : "hi")} data-testid="nav-lang-toggle" title="Language / भाषा">
+              <span className={lang === "en" ? "on" : ""}>EN</span>
+              <span className={lang === "hi" ? "on" : ""}>हिं</span>
+            </button>
             <Link to="/login" className="nav-link" data-testid="nav-login">Login</Link>
             <Link to="/register" className="btn btn-primary btn-sm" data-testid="nav-register">Get Started</Link>
           </>

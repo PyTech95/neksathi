@@ -45,6 +45,7 @@ class UserOut(BaseModel):
     suspended: bool = False
     notify_prefs: NotifyPrefs = NotifyPrefs()
     avatar_base64: Optional[str] = None
+    lang: str = "en"          # app language: "en" | "hi"
 
 
 class TokenOut(BaseModel):
@@ -62,6 +63,7 @@ class ProfileUpdate(BaseModel):
     phone: Optional[str] = Field(default=None, min_length=6, max_length=20)
     notify_prefs: Optional[NotifyPrefs] = None
     avatar_base64: Optional[str] = Field(default=None, max_length=1_500_000)
+    lang: Optional[str] = None
 
 
 class ChangePasswordIn(BaseModel):

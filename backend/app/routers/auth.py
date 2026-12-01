@@ -212,6 +212,8 @@ async def update_me(payload: ProfileUpdate, user: dict = Depends(current_user)):
         update["notify_prefs"] = payload.notify_prefs.model_dump()
     if payload.avatar_base64 is not None:
         update["avatar_base64"] = payload.avatar_base64 or None
+    if payload.lang is not None:
+        update["lang"] = "hi" if payload.lang == "hi" else "en"
     if update:
         await db.users.update_one({"id": user["id"]}, {"$set": update})
         user.update(update)

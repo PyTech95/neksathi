@@ -147,6 +147,11 @@ h1, h2, h3, .head { font-family: 'Chakra Petch', sans-serif; letter-spacing: -0.
 .nk-pay-btn:disabled { opacity: .6; cursor: default; box-shadow: none; }
 .nk-pay-err { font-size: 11.5px; color: var(--danger); font-weight: 600; }
 
+/* compact EN / हिं language toggle (guest TopNav) */
+.nk-lang-toggle { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--panel-brd); background: rgba(255,255,255,.03); cursor: pointer; }
+.nk-lang-toggle span { font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: var(--muted); line-height: 1; transition: background .15s ease, color .15s ease; }
+.nk-lang-toggle span.on { background: linear-gradient(100deg, var(--violet-2), var(--cyan-2)); color: #fff; }
+
 /* inputs */
 .field { display: block; margin-bottom: 15px; }
 .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 7px; font-weight: 600; }
