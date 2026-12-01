@@ -222,3 +222,17 @@ def test_support_enquiries_and_call_logs_come_one_page_at_a_time(db, monkeypatch
     assert t_open["total"] == 3 and e_old["count"] == 5 and e_old["total"] == 5
     assert e_new["total"] == 4 and [x["id"] for x in e_new["results"]] == ["E3", "E4"]   # no status saved = still new
     assert c["matching"] == 6 and [x["id"] for x in c["results"]] == ["K4", "K5"]
+
+
+def test_sample_blackspots_are_added_once_and_stay_removed(db, monkeypatch):
+    from app import startup
+    monkeypatch.setattr(startup, "db", db)
+
+    async def go():
+        await startup._seed_blackspots()
+        first = await db.blackspots.count_documents({})
+        await db.blackspots.delete_many({})            # the admin removed the sample zones
+        await startup._seed_blackspots()               # the server restarts
+        return first, await db.blackspots.count_documents({})
+    first, after = asyncio.run(go())
+    assert first == 4 and after == 0

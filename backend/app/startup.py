@@ -33,6 +33,12 @@ async def _shipment_sync_scanner() -> None:
 
 async def _seed_blackspots() -> None:
     """Seed a handful of demo blackspots so the family map is not empty out of the box."""
+    # Only on a brand-new database, and only once: after the admin removes the
+    # sample zones they must not come back at the next restart.
+    done = await db.app_settings.find_one({"_id": "seed"}) or {}
+    if done.get("blackspots"):
+        return
+    await db.app_settings.update_one({"_id": "seed"}, {"$set": {"blackspots": True}}, upsert=True)
     if await db.blackspots.count_documents({}) > 0:
         return
     seed = [
