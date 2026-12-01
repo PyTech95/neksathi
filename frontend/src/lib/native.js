@@ -184,6 +184,33 @@ export async function recordSosVideo({ seconds = 10, facingMode = "user" } = {})
   });
 }
 
+// --- Live drive tracking ----------------------------------------------------
+// Watches the phone's GPS and calls onFix({latitude, longitude, accuracy,
+// speed_kmh}) on every update, for a live speedometer + moving map. speed_kmh
+// is the GPS-reported speed (null when the device doesn't provide one, so the
+// caller can fall back to distance/time). Returns an async stop() function.
+export async function startDriveWatch(onFix) {
+  const handle = (pos) => {
+    if (!pos || !pos.coords) return;
+    const sp = pos.coords.speed;
+    onFix({
+      latitude: pos.coords.latitude,
+      longitude: pos.coords.longitude,
+      accuracy: pos.coords.accuracy,
+      heading: (pos.coords.heading != null && pos.coords.heading >= 0) ? pos.coords.heading : null,
+      speed_kmh: (sp != null && sp >= 0) ? sp * 3.6 : null,
+    });
+  };
+  if (isNative) {
+    let wid = null;
+    try { wid = await Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15000 }, (pos) => { if (pos) handle(pos); }); } catch (_) {}
+    return async () => { try { if (wid) await Geolocation.clearWatch({ id: wid }); } catch (_) {} };
+  }
+  let wid = null;
+  try { wid = navigator.geolocation.watchPosition(handle, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }); } catch (_) {}
+  return () => { try { if (wid != null) navigator.geolocation.clearWatch(wid); } catch (_) {} };
+}
+
 // --- Active-SOS location tracking -------------------------------------------
 // Keeps posting the user's location while an SOS is active. Uses the native
 // Geolocation watch on device (survives foreground; for full background/killed
