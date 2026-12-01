@@ -503,3 +503,18 @@ html[data-theme="light"] .neon { background: linear-gradient(100deg, #e92546 0%,
 @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes sheetFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modalPop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* Home hero carousel — grows taller on wider screens so the wide photo
+   isn't cropped into a thin strip; content is centred vertically. */
+.nk-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  color: #fff;
+  background: #1a0710;
+  display: flex;
+  align-items: center;
+  min-height: 200px;
+}
+@media (min-width: 640px)  { .nk-hero { min-height: 250px; } }
+@media (min-width: 1000px) { .nk-hero { min-height: 300px; } }
