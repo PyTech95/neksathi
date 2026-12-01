@@ -46,7 +46,7 @@ export default function AdminTeam() {
         setMsg("Rights updated.");
       } else {
         await api.post("/admin/team", { name: form.name, email: form.email, phone: form.phone || null, password: form.password, title: form.title || null, full_access: form.full_access, perms: form.perms });
-        setMsg("Admin created. Share the email and password with them.");
+        setMsg("Admin created. Share the email and password with them. They will set their own password at the first login.");
       }
       setForm(null); load();
     } catch (e2) { setErr(errText(e2, "Could not save. Please try again.")); }
@@ -99,6 +99,7 @@ export default function AdminTeam() {
                     : m.perms.map((k) => <span key={k} className="pill pill-info">{label(k)}</span>)}
                 </div>
                 <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Last opened: {when(m.last_seen)}</p>
+                {m.must_change_password && <span className="pill pill-warn" style={{ marginTop: 6 }} data-testid={`team-mustchange-${m.id}`}>Must set own password at next login</span>}
                 {m.id !== user?.id && (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                     <button className="btn btn-ghost btn-sm" onClick={() => openEdit(m)} data-testid={`team-edit-${m.id}`}><Pencil size={14} /> Rights</button>

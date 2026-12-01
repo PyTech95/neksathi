@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import api, { API } from "@/lib/api";
+import api from "@/lib/api";
+import { openStickerSheet } from "@/lib/printSheet";
 import { Building2, Plus, ArrowLeft, X, KeyRound, School, HeartPulse, Briefcase, CheckCircle2, QrCode, Printer, Download, Power } from "lucide-react";
 
 const ORG_ICON = { school: <School size={18} />, hospital: <HeartPulse size={18} />, office: <Briefcase size={18} />, other: <Building2 size={18} /> };
@@ -27,7 +28,7 @@ export default function AdminOrgs() {
     try { setBatchList((await api.get(`/admin/orgs/${o.id}/batches`)).data.batches || []); setBatchesFor(o.id); }
     catch (_) { setBatchList([]); setBatchesFor(o.id); }
   };
-  const printBatch = (batchId) => window.open(`${API}/admin/qr/batch/${batchId}/stickers.html?variant=neon&per_row=3`, "_blank");
+  const printBatch = (batchId) => openStickerSheet(batchId);
   const csvBatch = async (batchId, label) => {
     const res = await api.get(`/admin/qr/batch/${batchId}/export.csv`, { responseType: "blob" });
     const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));

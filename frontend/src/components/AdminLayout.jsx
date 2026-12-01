@@ -6,10 +6,11 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { can, isSuper } from "@/lib/adminPerms";
 import PanelShell from "@/components/PanelShell";
+import SetOwnPassword from "@/components/SetOwnPassword";
 import {
   LayoutDashboard, Users, QrCode, Truck, Store, CreditCard, Tags as TagsIcon, Building2, BellRing,
   ShieldAlert, Phone, MessageSquare, Inbox, Mail, HardDrive, Smartphone, UserCog, Lock, Wallet, Banknote,
-  SlidersHorizontal, Gift, Newspaper,
+  SlidersHorizontal, Gift, Newspaper, ShieldCheck,
 } from "lucide-react";
 
 // `perm` is the right an admin needs to see and open the item ("super" = Super Admin only).
@@ -45,6 +46,7 @@ const GROUPS = [
   ] },
   { title: "System", items: [
     { to: "/admin/team", label: "Team and rights", icon: UserCog, perm: "super" },
+    { to: "/admin/security", label: "Security and activity", icon: ShieldCheck, perm: "super" },
     { to: "/admin/integrations", label: "Integrations", icon: HardDrive, perm: "super" },
     { to: "/admin/otp-settings", label: "OTP / SMS gateway", icon: Smartphone, perm: "super" },
   ] },
@@ -76,6 +78,9 @@ export default function AdminLayout() {
   useEffect(() => {
     api.get("/admin/inbox/summary").then((r) => setBadges(r.data || {})).catch(() => {});
   }, [loc.pathname]);
+
+  // Signed in with a password someone else chose: set your own first.
+  if (user?.must_change_password) return <SetOwnPassword />;
 
   // A staff admin without the Dashboard right lands on their first section.
   if (!allowed && current?.to === "/admin" && firstAllowed) return <Navigate to={firstAllowed} replace />;

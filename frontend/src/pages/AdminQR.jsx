@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import api, { API } from "@/lib/api";
+import api from "@/lib/api";
+import { openStickerSheet } from "@/lib/printSheet";
 import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, ArrowLeft, Store, Loader2 } from "lucide-react";
 import Pager from "@/components/Pager";
 
@@ -69,7 +70,7 @@ export default function AdminQR() {
     const a = document.createElement("a"); a.href = url; a.download = `qr-${(label || batchId).replace(/\s/g, "_")}.csv`; a.click();
     URL.revokeObjectURL(url);
   };
-  const printStickers = (batchId) => window.open(`${API}/admin/qr/batch/${batchId}/stickers.html?variant=neon&per_row=3`, "_blank");
+  const printStickers = (batchId) => openStickerSheet(batchId);
 
   const block = async (serial, blocked) => { await api.post(`/admin/qr/${serial}/block`, { blocked }); loadInv(statusF, q, skip, limit); loadBatches(); };
 

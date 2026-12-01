@@ -138,6 +138,10 @@ export default function Admin() {
   };
 
   const u = data?.user_numbers, b = data?.business, s = data?.safety;
+  const m = data?.money, rt = b?.revenue?.today, rm = b?.revenue?.month;
+  // "online orders ₹x · renewals ₹y ..." under a revenue card
+  const revParts = (r) => (r ? [["orders", "orders"], ["renewals", "renewals"], ["wallet_recharges", "wallet recharges"], ["online_activations", "distributor online"]]
+    .filter(([k]) => r[k] > 0).map(([k, l]) => `${l} ${money(r[k])}`).concat(r.refunds > 0 ? [`refunds −${money(r.refunds)}`] : []).join(" · ") : "");
   const activeSos = data?.active_sos || [];
 
   // ---- chart data (sliced to the chosen range) ----
@@ -218,8 +222,8 @@ export default function Admin() {
         {/* ---- business ---- */}
         <SectionTitle>Business</SectionTitle>
         <div className="grid grid-4 admin-cards" style={{ marginBottom: 14, gap: 14 }}>
-          <Stat icon={<Wallet size={18} />} label="Revenue today" value={b ? money(b.revenue?.today_paise) : "—"} color="#16a34a" testid="card-revenue-today" />
-          <Stat icon={<CalendarDays size={18} />} label="Revenue this month" value={b ? money(b.revenue?.month_paise) : "—"} color="#22c55e" testid="card-revenue-month" />
+          <Stat icon={<Wallet size={18} />} label="Received online today" value={b ? money(b.revenue?.today_paise) : "—"} sub={revParts(rt)} color="#16a34a" testid="card-revenue-today" />
+          <Stat icon={<CalendarDays size={18} />} label="Received online this month" value={b ? money(b.revenue?.month_paise) : "—"} sub={revParts(rm)} color="#22c55e" testid="card-revenue-month" />
           <Stat icon={<CreditCard size={18} />} label="Active plans" value={num(b?.active_plans)} color="#38bdf8" testid="card-plans" />
           <Stat icon={<Store size={18} />} label="Active dealers" value={num(b?.active_dealers)} color="#a855f7" testid="card-dealers" onClick={() => nav("/admin/dealers")} />
           <Stat icon={<Car size={18} />} label="Vehicles" value={num(b?.vehicles)} color="#ff4d67" testid="card-vehicles" />
@@ -227,6 +231,31 @@ export default function Admin() {
           <Stat icon={<PackageCheck size={18} />} label="QR in stock" value={num(b?.qr_stock?.available)} sub={b ? `with dealers ${num(b.qr_stock?.with_dealers)}` : ""} color="#38bdf8" testid="card-qr-stock" onClick={() => nav("/admin/qr")} />
           <Stat icon={<QrCode size={18} />} label="QR activated" value={num(b?.qr_stock?.activated)} sub={b ? `blocked ${num(b.qr_stock?.blocked)}` : ""} color="#22c55e" testid="card-qr-activated" onClick={() => nav("/admin/qr")} />
         </div>
+
+        {/* ---- money: wallets, payouts, commission ---- */}
+        {m && (
+          <>
+            <SectionTitle>Wallets and payouts</SectionTitle>
+            <div className="grid grid-4 admin-cards" style={{ marginBottom: 14, gap: 14 }}>
+              <Stat icon={<Wallet size={18} />} label="In distributor wallets" value={money(m.dealer_wallets_paise)} sub="advance not used yet" color="#38bdf8" testid="card-dealer-wallets" onClick={() => nav("/admin/wallets")} />
+              <Stat icon={<CreditCard size={18} />} label="Withdraw requests waiting" value={num(m.pending_withdrawals)} sub={m.pending_withdrawals ? `${money(m.pending_withdrawals_paise)} to pay` : "nothing to pay"} color={m.pending_withdrawals ? "#e92546" : "#8a8aa0"} testid="card-withdrawals" onClick={() => nav("/admin/withdrawals")} />
+              <Stat icon={<Store size={18} />} label="Commission this month" value={money(m.commission_month_paise)} sub={`advance received ${money(m.advance_month_paise)}`} color="#a855f7" testid="card-commission" onClick={() => nav("/admin/wallets")} />
+              <Stat icon={<UserPlus size={18} />} label="Referral rewards this month" value={money(m.referral_month_paise)} sub={`in customer wallets ${money(m.customer_wallets_paise)}`} color="#22c55e" testid="card-referral" onClick={() => nav("/admin/referrals")} />
+            </div>
+            {m.top_distributors?.length > 0 && (
+              <div style={{ marginBottom: 22 }}>
+                <Panel title="Top distributors this month" note="by sales value" testid="top-distributors">
+                  {m.top_distributors.map((t, i) => (
+                    <div key={t.vendor_id} role="button" onClick={() => nav(`/admin/wallets/${t.vendor_id}`)} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 2px", borderTop: i ? "1px solid var(--panel-brd)" : 0, cursor: "pointer" }} data-testid={`top-dist-${i}`}>
+                      <span><b>{i + 1}. {t.name}</b>{t.city ? <span className="muted" style={{ fontSize: 12.5 }}> · {t.city}</span> : null}</span>
+                      <span><b>{money(t.sales_paise)}</b><span className="muted" style={{ fontSize: 12.5 }}> · {t.sales} sale{t.sales === 1 ? "" : "s"}</span></span>
+                    </div>
+                  ))}
+                </Panel>
+              </div>
+            )}
+          </>
+        )}
 
         {/* orders waiting at each stage */}
         <div style={{ marginBottom: 22 }}>

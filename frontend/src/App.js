@@ -23,6 +23,7 @@ import AdminMoneySettings from "@/pages/AdminMoneySettings";
 import AdminReferrals from "@/pages/AdminReferrals";
 import PayReturn from "@/pages/PayReturn";
 import AdminContent from "@/pages/AdminContent";
+import AdminSecurity from "@/pages/AdminSecurity";
 import { BlogList, BlogPost } from "@/pages/Blog";
 import DealerLayout from "@/components/DealerLayout";
 import DealerWallet from "@/pages/DealerWallet";
@@ -278,6 +279,7 @@ function Shell() {
             <Route path="/admin/settings" element={<AdminMoneySettings />} />
             <Route path="/admin/referrals" element={<AdminReferrals />} />
             <Route path="/admin/content" element={<AdminContent />} />
+            <Route path="/admin/security" element={<AdminSecurity />} />
             <Route path="/admin/qr" element={<AdminQR />} />
             <Route path="/admin/dealers" element={<AdminDealers />} />
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />
