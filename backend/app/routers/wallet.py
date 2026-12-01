@@ -108,6 +108,7 @@ async def _wallet_view(vendor: dict, s: Optional[dict] = None) -> dict:
         "withdrawn_paise": -(g("withdrawal") + g("withdrawal_refund")),
         "withdrawable_paise": 0 if parent else await W.withdrawable(vid),
         "min_withdraw_paise": int(s["min_withdraw_paise"]),
+        "tds_pct": float(s.get("tds_pct") or 0), "pan": vendor.get("pan"),
         "last_recharge_at": _iso(max(lasts)) if lasts else None,
         "payout": _payout_out(vendor.get("payout")),
     }
@@ -229,6 +230,8 @@ async def complete_wallet_recharge(rec: dict, payment_id: Optional[str]) -> bool
                          role="dealer", idem_key=f"wr:{rec['id']}")
     await db.wallet_recharges.update_one({"id": rec["id"]}, {"$set": {
         "paid": True, "paid_at": now_utc(), "payment_id": payment_id}})
+    if got is not None:
+        await W.notify_vendor(rec["vendor_id"], "Wallet recharged", f"{W._rs(rec['amount_paise'])} is added to your wallet.", key=f"wr-{rec['id']}")
     return got is not None
 
 
@@ -253,11 +256,14 @@ class WithdrawIn(BaseModel):
     account_name: Optional[str] = Field(default=None, max_length=80)
     account_no: Optional[str] = Field(default=None, max_length=24)
     ifsc: Optional[str] = Field(default=None, max_length=15)
+    pan: Optional[str] = Field(default=None, max_length=10)       # asked only when tax (TDS) is kept back
 
 
 def _withdraw_out(w: dict, admin: bool = False) -> dict:
     p = w.get("payout") or {}
+    tds = int(w.get("tds_paise") or 0)
     out = {"id": w["id"], "amount_paise": int(w["amount_paise"]), "status": w["status"], "method": p.get("method"),
+           "tds_pct": float(w.get("tds_pct") or 0), "tds_paise": tds, "net_paise": int(w["amount_paise"]) - tds, "pan": w.get("pan"),
            "upi_id": p.get("upi_id"), "account_name": p.get("account_name"),
            "account_no_masked": _mask(p.get("account_no")), "ifsc": p.get("ifsc"),
            "reference_no": w.get("reference_no"), "reason": w.get("reason"),
@@ -292,17 +298,25 @@ async def dealer_withdraw(body: WithdrawIn, user: dict = Depends(require_dealer)
         payout = {"method": "bank", "account_name": body.account_name.strip(), "account_no": acc, "ifsc": ifsc}
     if amount > await W.withdrawable(vendor["id"]):
         raise HTTPException(400, "You can withdraw only the commission you have earned and not yet withdrawn.")
+    if body.pan and not (len(body.pan.strip()) == 10 and body.pan.strip().isalnum()):
+        raise HTTPException(400, "A PAN has 10 letters and digits, for example ABCDE1234F.")
     wid = new_id()
     try:
         entry = await W.debit("dealer", vendor["id"], amount, "withdrawal", note="Withdraw request",
                               ref={"withdrawal_id": wid}, actor=user, role="dealer")
     except W.InsufficientBalance:
         raise HTTPException(400, "Your wallet balance is lower than this amount.")
+    tds_pct = float(s.get("tds_pct") or 0)
+    pan = (body.pan or "").strip().upper() or vendor.get("pan")
     doc = {"id": wid, "vendor_id": vendor["id"], "vendor_name": vendor.get("name"), "amount_paise": amount,
            "payout": payout, "status": "pending", "ledger_entry_id": entry["id"],
+           # tax kept back at the rate set by the Super Admin on the day of the request
+           "tds_pct": tds_pct, "tds_paise": W.pct_of(amount, tds_pct) if tds_pct > 0 else 0, "pan": pan,
            "requested_by": user["id"], "created_at": now_utc()}
     await db.withdrawals.insert_one(dict(doc))
-    await db.vendors.update_one({"id": vendor["id"]}, {"$set": {"payout": payout}})
+    await db.vendors.update_one({"id": vendor["id"]}, {"$set": {"payout": payout, **({"pan": pan} if pan else {})}})
+    await W.notify_finance_admins("New withdraw request", f"{vendor.get('name')} asked for {W._rs(amount)}.",
+                                  "/admin/withdrawals", key=f"wd-new-{wid}")
     return _withdraw_out(doc)
 
 
@@ -327,6 +341,13 @@ async def _close_withdrawal(w: dict, status: str, actor: dict, *, reference_no=N
                        note=("Withdraw request rejected" if status == "rejected" else "Withdraw request cancelled")
                        + (f": {reason}" if reason else ""),
                        ref={"withdrawal_id": w["id"]}, actor=actor, idem_key=f"wd:{w['id']}:refund")
+    if status == "paid":
+        net = int(w["amount_paise"]) - int(w.get("tds_paise") or 0)
+        await W.notify_vendor(w["vendor_id"], "Withdrawal paid", f"{W._rs(net)} has been sent to you"
+                              + (f" (ref {reference_no})." if reference_no else "."), key=f"wd-paid-{w['id']}")
+    elif status == "rejected":
+        await W.notify_vendor(w["vendor_id"], "Withdraw request not approved",
+                              (f"{reason}. " if reason else "") + f"{W._rs(w['amount_paise'])} is back in your wallet.", key=f"wd-rej-{w['id']}")
     return {**w, **upd}
 
 
@@ -505,6 +526,8 @@ async def dealer_sub_give_balance(sub_id: str, body: SubBalanceIn, user: dict = 
                          actor=user, from_name=parent.get("name"), to_name=sub.get("name"))
     except W.InsufficientBalance:
         raise HTTPException(400, "Your wallet balance is lower than this amount.")
+    await W.notify_vendor(sub["id"], "Wallet balance received", f"{W._rs(amount)} from {parent.get('name')}.")
+    await W.low_balance_alert(parent["id"])
     return {"ok": True, "my_balance_paise": await W.balance("dealer", parent["id"]),
             "sub_balance_paise": await W.balance("dealer", sub["id"])}
 
@@ -600,6 +623,7 @@ async def admin_wallet_credit(vendor_id: str, body: AdminWalletIn, admin: dict =
     e = await W.credit("dealer", vendor_id, W.rupees_to_paise(body.amount_rupees), "admin_credit",
                        note=body.note.strip(), reference_no=(body.reference_no or "").strip() or None,
                        actor=admin, role="admin")
+    await W.notify_vendor(vendor_id, "Money added to your wallet", f"{W._rs(e['amount_paise'])} added by Nek Sathi. {body.note.strip()}")
     return {"ok": True, "entry": _entry_out(e), "balance_paise": await W.balance("dealer", vendor_id)}
 
 
@@ -612,6 +636,7 @@ async def admin_wallet_debit(vendor_id: str, body: AdminWalletIn, admin: dict = 
                           actor=admin, role="admin")
     except W.InsufficientBalance:
         raise HTTPException(400, "The wallet balance is lower than this amount.")
+    await W.notify_vendor(vendor_id, "Money removed from your wallet", f"{W._rs(-e['amount_paise'])} removed by Nek Sathi. {body.note.strip()}")
     return {"ok": True, "entry": _entry_out(e), "balance_paise": await W.balance("dealer", vendor_id)}
 
 
@@ -689,6 +714,7 @@ class MoneySettingsIn(BaseModel):
     friend_discount_pct: Optional[float] = Field(default=None, ge=0, le=90)
     referrer_reward_pct: Optional[float] = Field(default=None, ge=0, le=90)
     max_reward_rupees: Optional[float] = Field(default=None, ge=0, le=1_000_000)
+    tds_pct: Optional[float] = Field(default=None, ge=0, le=30)
 
 
 def _settings_out(s: dict) -> dict:
@@ -704,6 +730,7 @@ def _settings_out(s: dict) -> dict:
         "friend_discount_pct": float(s["friend_discount_pct"]),
         "referrer_reward_pct": float(s["referrer_reward_pct"]),
         "max_reward_rupees": int(s["max_reward_paise"]) / 100,
+        "tds_pct": float(s.get("tds_pct") or 0),
     }
 
 
@@ -717,7 +744,7 @@ async def admin_money_settings_save(body: MoneySettingsIn, admin: dict = Depends
     b = body.model_dump()
     changes = {k: b[k] for k in ("wallet_enforced", "default_commission_pct", "commission_on_renewal",
                                  "max_subs_per_dealer", "referral_enabled", "friend_discount_pct",
-                                 "referrer_reward_pct") if b.get(k) is not None}
+                                 "referrer_reward_pct", "tds_pct") if b.get(k) is not None}
     for src, dst in (("min_first_recharge_rupees", "min_first_recharge_paise"), ("low_balance_rupees", "low_balance_paise"),
                      ("min_withdraw_rupees", "min_withdraw_paise"), ("max_reward_rupees", "max_reward_paise")):
         if b.get(src) is not None:

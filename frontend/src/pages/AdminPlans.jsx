@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { CreditCard, Plus, ArrowLeft, X, Pencil, Ban, CheckCircle2, Star } from "lucide-react";
+import { CreditCard, Plus, X, Pencil, Ban, CheckCircle2, Star } from "lucide-react";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString()}`;
 const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, features: "", active: true, popular: false };
@@ -60,7 +59,6 @@ export default function AdminPlans() {
   return (
     <div className="page" data-testid="admin-plans-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><CreditCard size={26} style={{ verticalAlign: "-4px" }} /> Subscription <span className="neon">plans</span></h1><p className="muted">Set each plan's price (₹) and how many days it stays active. Shown to users at checkout and to vendors when assigning.</p></div>
           <button className="btn btn-primary" onClick={openCreate} data-testid="add-plan-btn"><Plus size={18} /> New plan</button>

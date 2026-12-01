@@ -36,7 +36,7 @@ export default function AdminMoneySettings() {
     e.preventDefault(); setBusy(true); setErr(""); setMsg("");
     try {
       const body = { ...s };
-      ["min_first_recharge_rupees", "low_balance_rupees", "default_commission_pct", "min_withdraw_rupees", "max_subs_per_dealer", "friend_discount_pct", "referrer_reward_pct", "max_reward_rupees"].forEach((k) => { body[k] = num(body[k]); });
+      ["min_first_recharge_rupees", "low_balance_rupees", "default_commission_pct", "min_withdraw_rupees", "max_subs_per_dealer", "friend_discount_pct", "referrer_reward_pct", "max_reward_rupees", "tds_pct"].forEach((k) => { body[k] = num(body[k]); });
       setS((await api.put("/admin/settings/money", body)).data); setMsg("Saved. New values apply from now.");
     } catch (e2) { setErr(errText(e2, "Could not save.")); }
     finally { setBusy(false); }
@@ -70,6 +70,7 @@ export default function AdminMoneySettings() {
           <div className="field"><Toggle on={s.commission_on_renewal} onChange={set("commission_on_renewal")} label="Pay commission on yearly renewals too" testid="set-renewal" />
             <small className="muted" style={{ display: "block", marginTop: 6, fontSize: 12.5 }}>The first sale and an upgrade to a higher plan always pay commission.</small></div>
           <Num label="Minimum withdrawal" prefix="₹" value={s.min_withdraw_rupees} onChange={set("min_withdraw_rupees")} hint="A distributor can ask to withdraw earned commission from this amount." testid="set-min-withdraw" />
+          <Num label="Tax kept back from a withdrawal (TDS)" suffix="%" value={s.tds_pct} onChange={set("tds_pct")} hint="0 means nothing is kept back. If you set a number, the distributor sees it before asking, and you send the amount minus this tax. Ask your CA which rate applies to you." testid="set-tds" />
           <Num label="Sub-distributors allowed per distributor" value={s.max_subs_per_dealer} onChange={set("max_subs_per_dealer")} hint="A distributor shares their own commission with each sub-distributor and keeps the rest." testid="set-max-subs" />
         </div>
 

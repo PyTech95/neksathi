@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center, customers, partners
+from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center, customers, partners, tools
 
 router = APIRouter()
 router.include_router(users.router)
@@ -15,5 +15,6 @@ router.include_router(team.router)
 router.include_router(referrals.router)
 router.include_router(intruder_share.router)
 router.include_router(security_center.router)
+router.include_router(tools.router)        # before customers: /admin/users/export.csv must not be read as a user id
 router.include_router(customers.router)
 router.include_router(partners.router)

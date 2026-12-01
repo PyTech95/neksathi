@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { Mail, ArrowLeft, Filter, Phone, ExternalLink } from "lucide-react";
+import { Mail, Filter, Phone, ExternalLink } from "lucide-react";
 
 const STATUS = ["new", "in_progress", "replied", "closed"];
 const STATUS_COLOR = { new: "#f5a524", in_progress: "#e92546", replied: "#34d399", closed: "#8891a7" };
@@ -23,7 +22,6 @@ export default function AdminContacts() {
   return (
     <div className="page" data-testid="admin-contacts-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><Mail size={26} style={{ verticalAlign: "-4px" }} /> Contact <span className="neon">enquiries</span></h1><p className="muted">Messages from the public contact form.</p></div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

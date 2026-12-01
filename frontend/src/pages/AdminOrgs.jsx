@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { openStickerSheet } from "@/lib/printSheet";
-import { Building2, Plus, ArrowLeft, X, KeyRound, School, HeartPulse, Briefcase, CheckCircle2, QrCode, Printer, Download, Power } from "lucide-react";
+import { Building2, Plus, X, KeyRound, School, HeartPulse, Briefcase, CheckCircle2, QrCode, Printer, Download, Power } from "lucide-react";
 
 const ORG_ICON = { school: <School size={18} />, hospital: <HeartPulse size={18} />, office: <Briefcase size={18} />, other: <Building2 size={18} /> };
 const emptyOrg = { name: "", org_type: "school", city: "", phone: "" };
@@ -60,7 +60,6 @@ export default function AdminOrgs() {
   return (
     <div className="page" data-testid="admin-orgs-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><Building2 size={26} style={{ verticalAlign: "-4px" }} /> <span className="neon">Organizations</span></h1><p className="muted">Schools, hospitals & offices that hand out ID tags.</p></div>
           <button className="btn btn-primary" onClick={() => { setErr(""); setShowOrg(true); }} data-testid="add-org-btn"><Plus size={18} /> New organization</button>

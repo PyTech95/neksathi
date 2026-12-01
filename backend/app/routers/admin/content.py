@@ -13,14 +13,22 @@ router = APIRouter()
 
 
 @router.get("/admin/intruder-events")
-async def admin_intruder_events(_: dict = Depends(require_admin), limit: int = 100):
+async def admin_intruder_events(_: dict = Depends(require_admin), limit: int = 100, skip: int = 0, photos: int = 1):
+    """`photos=0` leaves the pictures out (the page then loads each one when it
+    is needed), so a long list opens quickly."""
     items = []
-    async for e in db.intruder_events.find({}).sort("created_at", -1).limit(min(limit, 300)):
+    proj = {"photo_base64": 0} if not photos else None
+    total = await db.intruder_events.count_documents({})
+    with_photo = set()
+    if not photos:
+        async for x in db.intruder_events.find({"photo_base64": {"$nin": [None, ""]}}, {"id": 1}).sort("created_at", -1).skip(max(0, skip)).limit(min(limit, 300)):
+            with_photo.add(x.get("id"))
+    async for e in db.intruder_events.find({}, proj).sort("created_at", -1).skip(max(0, skip)).limit(min(limit, 300)):
         e = clean(e)
         owner = await db.users.find_one({"id": e.get("user_id")})
         e["owner_name"] = (owner or {}).get("name")
         e["owner_phone"] = (owner or {}).get("phone")
-        e["has_photo"] = bool(e.get("photo_base64"))
+        e["has_photo"] = bool(e.get("photo_base64")) or e.get("id") in with_photo
         e.pop("view_token", None)
         # "Shared on 1 Dec 2026, 6:45 pm to ••••••2500" on the card.
         e["shares_count"] = await db.intruder_shares.count_documents({"event_id": e.get("id")})
@@ -28,7 +36,15 @@ async def admin_intruder_events(_: dict = Depends(require_admin), limit: int = 1
         e["last_share"] = ({"at": last.get("created_at"), "to_masked": mask_number(last.get("to_number")),
                             "result": last.get("result")} if last else None)
         items.append(e)
-    return {"count": len(items), "items": items}
+    return {"count": len(items), "total": total, "items": items}
+
+
+@router.get("/admin/intruder-events/{event_id}/photo")
+async def admin_intruder_photo(event_id: str, _: dict = Depends(require_admin)):
+    e = await db.intruder_events.find_one({"id": event_id}, {"photo_base64": 1})
+    if not e or not e.get("photo_base64"):
+        raise HTTPException(status_code=404, detail="No photo")
+    return {"photo_base64": e["photo_base64"]}
 
 
 def _vendor_out(v: dict) -> dict:
@@ -524,15 +540,15 @@ async def admin_notifications(_: dict = Depends(require_admin), channel: Optiona
     async for n in db.notifications.find(query).sort("created_at", -1).limit(min(limit, 300)):
         items.append(clean(n))
     # Aggregate counts for the dashboard cards.
+    # Counted by the database (two small group queries), not by reading every message.
     stats = {"total": 0, "sent": 0, "mock": 0, "failed": 0, "skipped": 0, "whatsapp": 0, "sms": 0}
-    async for n in db.notifications.find({}):
-        stats["total"] += 1
-        st = n.get("status", "")
-        if st in stats:
-            stats[st] += 1
-        ch = n.get("channel", "")
-        if ch in stats:
-            stats[ch] += 1
+    async for g in db.notifications.aggregate([{"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
+        stats["total"] += int(g["n"])
+        if g["_id"] in ("sent", "mock", "failed", "skipped"):
+            stats[g["_id"]] += int(g["n"])
+    async for g in db.notifications.aggregate([{"$group": {"_id": "$channel", "n": {"$sum": 1}}}]):
+        if g["_id"] in ("whatsapp", "sms"):
+            stats[g["_id"]] += int(g["n"])
     return {"stats": stats, "items": items}
 
 
@@ -571,7 +587,8 @@ async def admin_delete_faq(faq_id: str, _: dict = Depends(require_admin)):
 
 
 @router.get("/admin/incidents")
-async def admin_incidents(_: dict = Depends(require_admin), type: Optional[str] = None, status: Optional[str] = None, days: int = 30, limit: int = 500):
+async def admin_incidents(_: dict = Depends(require_admin), type: Optional[str] = None, status: Optional[str] = None, days: int = 30, limit: int = 500,
+                          skip: int = 0, photos: int = 1):
     filt: dict = {}
     if type:
         filt["type"] = type
@@ -580,14 +597,17 @@ async def admin_incidents(_: dict = Depends(require_admin), type: Optional[str] 
     if days > 0:
         filt["created_at"] = {"$gte": now_utc() - timedelta(days=days)}
     results = []
-    async for inc in db.incidents.find(filt).sort("created_at", -1).limit(limit):
+    async for inc in db.incidents.find(filt).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 500))):
         results.append({
             "id": inc["id"], "type": inc["type"], "number_plate": inc["number_plate"],
             "status": inc["status"], "owner_response": inc.get("owner_response"),
             "call_attempted": inc.get("call_attempted", False), "resolved": inc.get("resolved", False),
             "scanner_phone": inc.get("scanner_phone"), "created_at": inc["created_at"],
-            "evidence_photo_base64": inc.get("evidence_photo_base64"),
-            "reporter_photo_base64": inc.get("reporter_photo_base64"),
+            # photos=0: only say whether a photo exists; the page asks for it when the admin opens it
+            "evidence_photo_base64": inc.get("evidence_photo_base64") if photos else None,
+            "reporter_photo_base64": inc.get("reporter_photo_base64") if photos else None,
+            "has_evidence_photo": bool(inc.get("evidence_photo_base64")),
+            "has_reporter_photo": bool(inc.get("reporter_photo_base64")),
         })
     async def _c(f):
         return await db.incidents.count_documents(f)
@@ -599,4 +619,12 @@ async def admin_incidents(_: dict = Depends(require_admin), type: Optional[str] 
         "active": await _c({"resolved": False}),
         "resolved": await _c({"resolved": True}),
     }
-    return {"count": len(results), "results": results, "stats": stats}
+    return {"count": len(results), "results": results, "stats": stats, "matching": await _c(filt)}
+
+
+@router.get("/admin/incidents/{incident_id}/photos")
+async def admin_incident_photos(incident_id: str, _: dict = Depends(require_admin)):
+    inc = await db.incidents.find_one({"id": incident_id}, {"evidence_photo_base64": 1, "reporter_photo_base64": 1})
+    if not inc:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    return {"evidence_photo_base64": inc.get("evidence_photo_base64"), "reporter_photo_base64": inc.get("reporter_photo_base64")}

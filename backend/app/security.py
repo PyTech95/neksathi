@@ -102,6 +102,8 @@ ADMIN_PERM_KEYS = [p["key"] for p in ADMIN_PERMS]
 # new endpoint is locked by default.
 _PERM_RULES = [
     ("/admin/inbox", None),                      # menu badges: every admin
+    ("/admin/search", None),                     # the search box: results are limited to the admin's own sections
+    ("/admin/revenue", {"finance", "dashboard"}), ("/admin/recharges", {"orders", "finance"}),
     ("/admin/dashboard", {"dashboard"}), ("/admin/stats", {"dashboard"}),
     ("/admin/live-users", {"dashboard"}), ("/admin/sos-events", {"dashboard"}),
     ("/admin/alerts", {"dashboard", "safety"}),

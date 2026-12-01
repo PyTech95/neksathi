@@ -7,6 +7,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "@/lib/api";
 import { inr, signed, dt, day, errText, ENTRY_LABEL } from "@/lib/money";
 import AdminModal from "@/components/AdminModal";
+import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/adminPerms";
 import { ArrowLeft, User, Pencil, Ban, CheckCircle2, Trash2, CalendarPlus, Car, Tag as TagIcon, Wallet, Smartphone, Truck, LifeBuoy, Info, RefreshCw } from "lucide-react";
 
 const SOURCE = { direct: "Direct online", referral: "Referral", dealer: "Distributor" };
@@ -33,6 +35,7 @@ const Empty = ({ children }) => <p className="muted" style={{ fontSize: 13.5 }}>
 export default function AdminUserDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user: me } = useAuth();
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -75,6 +78,15 @@ export default function AdminUserDetail() {
     } catch (e2) { setMerr(errText(e2, "Could not save.")); }
     finally { setBusy(false); }
   };
+  // Record that a renewal payment was sent back (the refund itself is done in the payment gateway).
+  const refundRenewal = async (p) => {
+    if (!window.confirm("Mark this renewal as refunded? The days it added are taken off the plan and the distributor's commission for it is taken back. Send the refund from the payment gateway yourself.")) return;
+    try {
+      const r = (await api.post(`/admin/recharges/${p.id}/refund`)).data;
+      setMsg(`Marked as refunded. ${r.days_removed} days removed from the plan${r.commission_reversed_paise ? `, commission of ${inr(r.commission_reversed_paise)} taken back` : ""}${r.wallet_returned_paise ? `, ${inr(r.wallet_returned_paise)} returned to the wallet` : ""}.`);
+      load();
+    } catch (e) { setErr(errText(e, "Could not mark as refunded.")); }
+  };
   const toggleSuspend = async () => {
     const off = !d.user.suspended;
     if (off && !window.confirm("Switch this account off? The customer will not be able to sign in.")) return;
@@ -113,7 +125,7 @@ export default function AdminUserDetail() {
         {msg && <div className="nk-banner ok" style={{ marginBottom: 12 }} data-testid="cust-msg"><Info size={18} /> <span>{msg}</span></div>}
         {err && <div className="nk-banner danger" style={{ marginBottom: 12 }}><Info size={18} /> <span>{err}</span></div>}
 
-        <div className="nk-kv" style={{ marginBottom: 14, gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))" }}>
+        <div className="nk-kv" style={{ marginBottom: 14, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
           <div><b style={{ fontSize: 16 }}>{u.phone ? <a href={`tel:${u.phone}`} style={{ color: "inherit" }}>{u.phone}</a> : "—"}</b><small>Mobile{u.phone && !u.phone_verified ? " · not confirmed by OTP" : ""}</small></div>
           <div><b style={{ fontSize: 14.5 }}>{u.email || "—"}</b><small>Email{u.email && !u.email_verified ? " · not confirmed" : ""}</small></div>
           <div><b style={{ fontSize: 16 }}>{day(u.created_at)}</b><small>Joined</small></div>
@@ -175,7 +187,8 @@ export default function AdminUserDetail() {
           {d.payments.length === 0 ? <Empty>No renewal payment.</Empty> : d.payments.map((p) => (
             <div className="nk-ledger-row" key={p.id}>
               <div className="what"><b>{p.item}{p.plan_code ? ` · ${p.plan_code}` : ""}</b><small>{dt(p.created_at)}{p.provider && !["dry", "free"].includes(p.provider) ? ` · ${p.provider}` : ""}</small></div>
-              <div className="amt"><b>{inr(p.amount_paise)}</b>{p.refunded && <span className="pill pill-danger">Refunded</span>}</div>
+              <div className="amt"><b>{inr(p.amount_paise)}</b>{p.refunded ? <span className="pill pill-danger">Refunded</span>
+                : can(me, ["orders", "finance"]) && <button className="btn btn-ghost btn-sm" style={{ padding: "4px 9px", fontSize: 12, marginTop: 4 }} onClick={() => refundRenewal(p)} data-testid={`cust-refund-${p.id}`}>Mark refunded</button>}</div>
             </div>
           ))}
         </Section>

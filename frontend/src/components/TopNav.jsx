@@ -48,6 +48,8 @@ export default function TopNav() {  const { user, logout } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
   const isActive = (p) => loc.pathname === p;
+  // Inside the admin console the customer menu is hidden (the console has its own menu on the left).
+  const adminArea = !!user?.is_admin && (loc.pathname === "/admin" || loc.pathname.startsWith("/admin/"));
   const [inboxTotal, setInboxTotal] = useState(0);
   const [menu, setMenu] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -102,6 +104,9 @@ export default function TopNav() {  const { user, logout } = useAuth();
           </>
         ) : user ? (
           <>
+            {adminArea ? (
+              <Link to="/dashboard" className="nav-link" data-testid="nav-open-app" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>Open the app</Link>
+            ) : (<>
             <Link to="/dashboard" className={`nav-link ${isActive("/dashboard") ? "active" : ""}`} data-testid="nav-dashboard">Home</Link>
             <Link to="/safety" className={`nav-link ${isActive("/safety") ? "active" : ""}`} data-testid="nav-safety" style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#ff7591", fontWeight: 700 }}><Siren size={15} /> SOS</Link>
             <Link to="/family" className={`nav-link ${isActive("/family") ? "active" : ""}`} data-testid="nav-family" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Users size={15} /> Family</Link>
@@ -143,8 +148,10 @@ export default function TopNav() {  const { user, logout } = useAuth();
               )}
             </div>
 
+            </>)}
+
             {user.is_admin && (
-              <Link to="/admin" className={`nav-link ${isActive("/admin") ? "active" : ""}`} data-testid="nav-admin" style={{ display: "inline-flex", alignItems: "center" }}>
+              <Link to="/admin" className={`nav-link ${adminArea ? "active" : ""}`} data-testid="nav-admin" style={{ display: "inline-flex", alignItems: "center" }}>
                 Admin
                 {inboxTotal > 0 && <span data-testid="nav-admin-badge" style={{ marginLeft: 6, background: "#ff3b5c", color: "#fff", borderRadius: 999, padding: "0 7px", fontSize: 11, fontWeight: 700, lineHeight: "18px" }}>{inboxTotal}</span>}
               </Link>

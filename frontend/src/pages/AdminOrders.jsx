@@ -8,7 +8,8 @@ import PaymentGatewaySettings from "@/components/PaymentGatewaySettings";
 import AdminModal from "@/components/AdminModal";
 import CourierPartnerSettings from "@/components/CourierPartnerSettings";
 import OrderCourier from "@/components/OrderCourier";
-import { ArrowLeft, Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
+import CsvButton from "@/components/CsvButton";
+import { Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
 
 // Couriers used most often in India (the admin can also type any other name).
 const COURIERS = ["India Post", "DTDC", "Delhivery", "Blue Dart", "Ekart", "Xpressbees", "Shiprocket", "Professional Couriers"];
@@ -30,7 +31,7 @@ export default function AdminOrders() {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [statusF, setStatusF] = useState(() => new URLSearchParams(window.location.search).get("status") || "");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");   // the search box links here
   const [skip, setSkip] = useState(0);
   const [showPg, setShowPg] = useState(false);     // payment keys stay folded so the orders are on top
   const [courier, setCourier] = useState(null);   // {provider, ready, auto_book}: is a courier partner connected?
@@ -152,7 +153,6 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
   return (
     <div className="page" data-testid="admin-orders-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <h1 style={{ fontSize: 32, marginBottom: 6 }}><Truck size={26} style={{ verticalAlign: "-4px" }} /> QR <span className="neon">orders</span></h1>
         <p className="muted" style={{ marginBottom: 20 }}>Vehicle & tag orders — print the sticker, book the courier, and follow the parcel. From <b>Printed</b> onward you can download / print that order's unique QR sticker (re-downloadable any time). On <b>Delivered</b> the customer's plan activates.</p>
 
@@ -175,6 +175,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
           </select>
           <input className="input" style={{ maxWidth: 250 }} placeholder="Plate, tracking number or name" value={q} onChange={(e) => { setSkip(0); setQ(e.target.value); }} data-testid="order-search" />
           <span className="muted" style={{ alignSelf: "center", fontSize: 13 }}>{total} orders</span>
+          <span style={{ marginLeft: "auto" }}><CsvButton url="/admin/orders/export.csv" filename="neksathi-qr-orders.csv" testid="orders-csv" /></span>
         </div>
 
         <div className="glass card-pad" style={{ padding: 18 }}>

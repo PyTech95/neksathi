@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { openStickerSheet } from "@/lib/printSheet";
-import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, ArrowLeft, Store, Loader2 } from "lucide-react";
+import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, Store, Loader2 } from "lucide-react";
 import Pager from "@/components/Pager";
 
 const STATUS_LABEL = { unclaimed: "Available", sold: "Sold (dealer)", assigned: "Activated", blocked: "Blocked" };
@@ -115,7 +115,6 @@ export default function AdminQR() {
   return (
     <div className="page" data-testid="admin-qr-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <h1 style={{ fontSize: 32, marginBottom: 4 }}><QrCode size={26} style={{ verticalAlign: "-4px" }} /> Car QR <span className="neon">management</span></h1>
         <p className="muted" style={{ marginBottom: 22 }}>Generate, distribute, print & track QR stickers.</p>
 

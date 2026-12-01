@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { Store, Plus, ArrowLeft, X, KeyRound, Check, Power } from "lucide-react";
+import { Store, Plus, X, KeyRound, Check, Power } from "lucide-react";
 
 export default function AdminDealers() {
   const [dealers, setDealers] = useState([]);
@@ -45,7 +45,6 @@ export default function AdminDealers() {
   return (
     <div className="page" data-testid="admin-dealers-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><Store size={26} style={{ verticalAlign: "-4px" }} /> Dealers <span className="neon">(vendors)</span></h1><p className="muted">Distributors who resell QR stickers.</p></div>
           <button className="btn btn-primary" onClick={() => setShow(true)} data-testid="add-dealer-btn"><Plus size={18} /> Add dealer</button>

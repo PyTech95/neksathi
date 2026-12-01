@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { Smartphone, ShieldCheck, Save, Loader2, CheckCircle2, AlertTriangle, KeyRound, ArrowLeft } from "lucide-react";
+import { Smartphone, ShieldCheck, Save, Loader2, CheckCircle2, AlertTriangle, KeyRound } from "lucide-react";
 
 function StatusPill({ on, label }) {
   return (
@@ -63,7 +62,6 @@ export default function AdminOtpSettings() {
   return (
     <div className="page" data-testid="admin-otp-settings-page">
       <div className="container-nk" style={{ maxWidth: 640 }}>
-        <Link to="/admin" className="btn btn-ghost btn-sm" style={{ marginBottom: 14 }}><ArrowLeft size={15} /> Back to console</Link>
         <span className="chip"><Smartphone size={13} /> OTP / SMS gateway</span>
         <h1 style={{ fontSize: 32, marginTop: 12, marginBottom: 8 }}>Mobile OTP <span className="neon">mode</span></h1>
         <p className="muted" style={{ marginBottom: 20 }}>

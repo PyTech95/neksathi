@@ -1,8 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { TAG_META } from "@/pages/Tags";
-import { Tags as TagsIcon, Plus, ArrowLeft, X, Pencil, Trash2, Star } from "lucide-react";
+import { Tags as TagsIcon, Plus, X, Pencil, Trash2, Star } from "lucide-react";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString("en-IN")}`;
 const empty = { tag_type: "person", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", features: "", active: true, popular: false };
@@ -63,7 +62,6 @@ export default function AdminTagPlans() {
   return (
     <div className="page" data-testid="admin-tag-plans-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><TagsIcon size={26} style={{ verticalAlign: "-4px" }} /> Tag <span className="neon">plans</span></h1><p className="muted">Set a different price, validity & facilities for each tag type (Person, Pet, Bag, Phone…). Customers see the plans for their tag's type at checkout.</p></div>
           <button className="btn btn-primary" onClick={() => openCreate()} data-testid="add-tag-plan-btn"><Plus size={18} /> New tag plan</button>

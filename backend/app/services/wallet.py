@@ -37,6 +37,8 @@ MONEY_DEFAULTS = {
     "friend_discount_pct": 10.0,
     "referrer_reward_pct": 10.0,
     "max_reward_paise": 0,          # 0 = no upper limit
+    # Tax kept back from a commission withdrawal (TDS). 0 = nothing is kept back.
+    "tds_pct": 0.0,
 }
 
 ENTRY_TYPES = [
@@ -318,3 +320,61 @@ async def record_customer_payment(user_id: str, amount_paise: int, *, cash: bool
         await debit("customer", user_id, amount, "plan_activation", note=note or "Plan payment", ref=ref)
     except InsufficientBalance:
         pass
+
+
+# ---------------------------------------------------------------- messages about money
+async def _push(recipients, data: dict) -> None:
+    try:
+        from app.services.fcm import send_push
+        if recipients:
+            await send_push(list(recipients), data, ttl_seconds=86400)
+    except Exception:
+        pass
+
+
+def _rs(paise) -> str:
+    v = int(paise or 0) / 100
+    return f"\u20b9{v:,.0f}" if float(v).is_integer() else f"\u20b9{v:,.2f}"
+
+
+async def notify_vendor(vendor_id: Optional[str], title: str, message: str, url: str = "/dealer/wallet", key: str = "") -> None:
+    """A message to every login of one distributor."""
+    try:
+        ids = [u["id"] async for u in db.users.find({"vendor_id": vendor_id, "is_dealer": True}, {"id": 1})]
+        await _push(ids, {"type": "wallet", "title": title, "message": message, "action_url": url, "event_id": key or new_id()})
+    except Exception:
+        pass
+
+
+async def notify_finance_admins(title: str, message: str, url: str, key: str = "") -> None:
+    """A message to the admins who handle money (Super Admin and the Wallets right)."""
+    try:
+        ids = []
+        async for a in db.users.find({"is_admin": True, "suspended": {"$ne": True}}):
+            if (a.get("admin_role") or "super") == "super" or "finance" in (a.get("admin_perms") or []):
+                ids.append(a["id"])
+        await _push(ids, {"type": "wallet_admin", "title": title, "message": message, "action_url": url, "event_id": key or new_id()})
+    except Exception:
+        pass
+
+
+async def low_balance_alert(vendor_id: Optional[str]) -> bool:
+    """After money leaves a distributor wallet: one message a day when the
+    balance is under the low-balance line set by the Super Admin."""
+    try:
+        s = await money_settings()
+        if not vendor_id or not s["wallet_enforced"]:
+            return False
+        bal = await balance("dealer", vendor_id)
+        if bal >= int(s["low_balance_paise"]):
+            return False
+        today = now_utc().strftime("%Y-%m-%d")
+        r = await db.wallets.update_one({"_id": wallet_id("dealer", vendor_id), "low_alert_day": {"$ne": today}},
+                                        {"$set": {"low_alert_day": today}})
+        if r.modified_count == 0:
+            return False
+        await notify_vendor(vendor_id, "Wallet balance is low", f"Only {_rs(bal)} is left. Recharge to keep activating plans.",
+                            key=f"low-{vendor_id}-{today}")
+        return True
+    except Exception:
+        return False

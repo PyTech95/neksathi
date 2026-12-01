@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { ParkingCircle, Siren, ShieldAlert, ArrowLeft, BellRing, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package } from "lucide-react";
+import { ParkingCircle, Siren, ShieldAlert, BellRing, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package } from "lucide-react";
 
 const META = {
   wrong_parking: { icon: <ParkingCircle size={16} />, color: "#f5a524", label: "Wrong parking" },
@@ -26,9 +25,11 @@ export default function AdminIncidents() {
   const [data, setData] = useState({ results: [], stats: {} });
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
+  const [photos, setPhotos] = useState({});      // photos are fetched only when asked for (the list stays light)
+  const showPhotos = async (id) => { try { const r = (await api.get(`/admin/incidents/${id}/photos`)).data; setPhotos((p) => ({ ...p, [id]: r })); } catch { /* ignore */ } };
 
   const load = useCallback(async (t = type, s = status) => {
-    const p = new URLSearchParams(); if (t) p.set("type", t); if (s) p.set("status", s); p.set("days", 90);
+    const p = new URLSearchParams(); if (t) p.set("type", t); if (s) p.set("status", s); p.set("days", 90); p.set("photos", 0);
     setData((await api.get(`/admin/incidents?${p.toString()}`)).data);
   }, [type, status]);
   useEffect(() => { load(); }, [load]);
@@ -36,7 +37,6 @@ export default function AdminIncidents() {
   return (
     <div className="page" data-testid="admin-incidents-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <h1 style={{ fontSize: 32, marginBottom: 18 }}><BellRing size={26} style={{ verticalAlign: "-4px" }} /> Incident <span className="neon">history</span></h1>
 
         <div className="grid grid-4" style={{ marginBottom: 12 }}>
@@ -83,12 +83,14 @@ export default function AdminIncidents() {
                       <td style={td} className="muted">{it.owner_response || "—"}</td>
                       <td style={td} className="muted">{it.call_attempted ? "yes" : "—"}</td>
                       <td style={td}>
-                        {(it.evidence_photo_base64 || it.reporter_photo_base64) ? (
+                        {(it.has_evidence_photo || it.has_reporter_photo) && !photos[it.id] ? (
+                          <button type="button" className="btn btn-ghost btn-sm" style={{ padding: "4px 9px", fontSize: 12 }} onClick={() => showPhotos(it.id)} data-testid={`admin-inc-show-photos-${it.id}`}>Show photo{it.has_evidence_photo && it.has_reporter_photo ? "s" : ""}</button>
+                        ) : (it.evidence_photo_base64 || it.reporter_photo_base64 || photos[it.id]) ? (() => { const ph = photos[it.id] || it; return (
                           <div style={{ display: "flex", gap: 6 }} data-testid={`admin-inc-photos-${it.id}`}>
-                            {it.evidence_photo_base64 && <a href={it.evidence_photo_base64} target="_blank" rel="noreferrer" title="Vehicle photo" data-testid={`admin-inc-evidence-${it.id}`}><img src={it.evidence_photo_base64} alt="Vehicle" style={imgThumb("#e92546")} /></a>}
-                            {it.reporter_photo_base64 && <a href={it.reporter_photo_base64} target="_blank" rel="noreferrer" title="Reporter selfie (for misuse tracing)" data-testid={`admin-inc-reporter-${it.id}`}><img src={it.reporter_photo_base64} alt="Reporter" style={imgThumb("#f5a524")} /></a>}
+                            {ph.evidence_photo_base64 && <a href={ph.evidence_photo_base64} target="_blank" rel="noreferrer" title="Vehicle photo" data-testid={`admin-inc-evidence-${it.id}`}><img src={ph.evidence_photo_base64} alt="Vehicle" style={imgThumb("#e92546")} /></a>}
+                            {ph.reporter_photo_base64 && <a href={ph.reporter_photo_base64} target="_blank" rel="noreferrer" title="Reporter selfie (for misuse tracing)" data-testid={`admin-inc-reporter-${it.id}`}><img src={ph.reporter_photo_base64} alt="Reporter" style={imgThumb("#f5a524")} /></a>}
                           </div>
-                        ) : <span className="muted">—</span>}
+                        ); })() : <span className="muted">—</span>}
                       </td>
                       <td style={td} className="muted">{new Date(it.created_at).toLocaleString()}</td>
                     </tr>

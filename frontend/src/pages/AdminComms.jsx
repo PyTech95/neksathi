@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { ArrowLeft, MessageSquare, Mail, MessageCircle, RefreshCw, Loader2 } from "lucide-react";
+import { MessageSquare, Mail, MessageCircle, RefreshCw, Loader2 } from "lucide-react";
 
 const STATUS_COLORS = { sent: "#34d399", mock: "#f5a524", failed: "#ff3b5c", skipped: "#9a9ab5" };
 
@@ -33,7 +32,6 @@ export default function AdminComms() {
 
   return (
     <div className="page" data-testid="admin-comms-page" style={{ maxWidth: 1080, margin: "0 auto", padding: "24px 20px 80px" }}>
-      <Link to="/admin" className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }} data-testid="comms-back"><ArrowLeft size={15} /> Admin</Link>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <MessageSquare size={24} className="neon" />

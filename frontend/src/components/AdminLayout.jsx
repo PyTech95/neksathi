@@ -5,6 +5,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { can, isSuper } from "@/lib/adminPerms";
+import AdminSearch from "@/components/AdminSearch";
 import PanelShell from "@/components/PanelShell";
 import SetOwnPassword from "@/components/SetOwnPassword";
 import {
@@ -89,6 +90,7 @@ export default function AdminLayout() {
 
   return (
     <PanelShell title={isSuper(user) ? "Super admin" : (user?.admin_title || "Admin")} groups={groups} badges={badges} testid="admin">
+      <div className="admin-topbar"><AdminSearch /></div>
       {allowed ? <Outlet /> : (
         <div className="page"><div className="container-nk">
           <div className="glass card-pad" style={{ maxWidth: 520, textAlign: "center", margin: "40px auto" }} data-testid="admin-no-access">

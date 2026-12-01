@@ -167,6 +167,8 @@ function AppChrome() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   if (pathname.startsWith("/c/")) return null;   // standalone public card site
+  // The admin console has its own menu: no customer tabs under it.
+  if (user?.is_admin && (pathname === "/admin" || pathname.startsWith("/admin/"))) return null;
   if (user && !isWebsitePath(pathname)) return <BottomNav />;
   return null;
 }

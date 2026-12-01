@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 import { inr, dt, errText } from "@/lib/money";
 import AdminModal from "@/components/AdminModal";
+import CsvButton from "@/components/CsvButton";
 import { Banknote, Check, X, Copy, Info } from "lucide-react";
 
 const TABS = [["pending", "Waiting"], ["paid", "Paid"], ["rejected", "Rejected"], ["", "All"]];
@@ -41,6 +42,7 @@ export default function AdminWithdrawals() {
         <h1 className="nk-title" style={{ marginBottom: 6 }}><Banknote size={26} /> <span>Withdraw <span className="neon">requests</span></span></h1>
         <p className="muted" style={{ marginBottom: 14 }}>A distributor asks to take out earned commission. Send the money, then mark it as paid.</p>
         {msg && <div className="nk-banner ok" data-testid="wd-msg"><Info size={18} /> <span>{msg}</span></div>}
+        <div style={{ float: "right" }}><CsvButton url="/admin/withdrawals/export.csv" filename="neksathi-withdrawals.csv" testid="wd-csv" /></div>
         <div className="admin-seg" style={{ marginBottom: 14, display: "inline-flex" }}>
           {TABS.map(([k, label]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)} data-testid={`wd-tab-${k || "all"}`}>{label}{k === "pending" && d?.pending ? ` (${d.pending})` : ""}</button>)}
         </div>
@@ -50,7 +52,8 @@ export default function AdminWithdrawals() {
           <div key={w.id} className="glass card-pad" style={{ padding: 18, marginBottom: 12 }} data-testid={`wd-card-${w.id}`}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
               <div><h3 style={{ fontSize: 17 }}>{w.vendor_name}</h3><p className="muted" style={{ fontSize: 12.5 }}>Asked on {dt(w.created_at)}</p></div>
-              <div style={{ textAlign: "right" }}><div className="stat-num" style={{ fontSize: 24 }}>{inr(w.amount_paise)}</div><span className={`pill ${PILL[w.status]}`}>{TEXT[w.status] || w.status}</span></div>
+              <div style={{ textAlign: "right" }}><div className="stat-num" style={{ fontSize: 24 }}>{inr(w.amount_paise)}</div><span className={`pill ${PILL[w.status]}`}>{TEXT[w.status] || w.status}</span>
+                {w.tds_paise > 0 && <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }} data-testid={`wd-tds-${w.id}`}>TDS {w.tds_pct}%: {inr(w.tds_paise)} · <b style={{ color: "var(--text)" }}>pay {inr(w.net_paise)}</b>{w.pan ? ` · PAN ${w.pan}` : ""}</div>}</div>
             </div>
             <div className="nk-kv" style={{ marginTop: 12 }}>
               {w.method === "upi" ? (
@@ -74,7 +77,7 @@ export default function AdminWithdrawals() {
       </div>
 
       {modal && (
-        <AdminModal title={modal.kind === "pay" ? "Mark as paid" : "Reject request"} sub={`${modal.w.vendor_name} · ${inr(modal.w.amount_paise)}`} onClose={() => setModal(null)} testid="wd-modal" width={420}>
+        <AdminModal title={modal.kind === "pay" ? "Mark as paid" : "Reject request"} sub={`${modal.w.vendor_name} · ${modal.w.tds_paise > 0 ? `send ${inr(modal.w.net_paise)} (asked ${inr(modal.w.amount_paise)}, TDS ${inr(modal.w.tds_paise)})` : inr(modal.w.amount_paise)}`} onClose={() => setModal(null)} testid="wd-modal" width={420}>
           <form onSubmit={submit}>
             <div className="field"><label>{modal.kind === "pay" ? "Transaction number (UTR) of the payment you sent" : "Reason (the distributor sees this)"}</label>
               <input className="input" value={val} onChange={(e) => setVal(e.target.value)} required minLength={3} placeholder={modal.kind === "pay" ? "UTR / reference number" : "Account number is wrong"} data-testid="wd-modal-input" /></div>

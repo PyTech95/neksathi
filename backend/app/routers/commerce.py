@@ -1690,6 +1690,7 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
             await W.record_customer_payment(cust["id"], price, cash=(mode == "cash"), ref=ref,
                                             idem=f"assign:{ar['id']}", note=f'{plan.get("name")} · {ar.get("number_plate")}')
         earned = await W.pay_commission(vendor_id, price, kind="first_sale", ref=ref, idem=f"assign:{ar['id']}")
+        await W.low_balance_alert(vendor_id)        # one message a day when the wallet runs low
     except Exception:
         pass        # the plan is active; bookkeeping must never undo it
     return {"ok": True, "vehicle_id": vid, "qr_id": ar["qr_id"], "customer_id": cust["id"],

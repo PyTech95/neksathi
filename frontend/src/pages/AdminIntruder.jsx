@@ -3,6 +3,7 @@
 // message carries a private link to the photo that stops working after 72 hours.
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
+import LazyPhoto from "@/components/LazyPhoto";
 import { useAuth } from "@/context/AuthContext";
 import { isSuper } from "@/lib/adminPerms";
 import { dt, errText } from "@/lib/money";
@@ -25,7 +26,7 @@ export default function AdminIntruder() {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
 
-  const load = async () => { setLoading(true); try { setData((await api.get("/admin/intruder-events?limit=100")).data); } finally { setLoading(false); } };
+  const load = async () => { setLoading(true); try { setData((await api.get("/admin/intruder-events?limit=100&photos=0")).data); } finally { setLoading(false); } };
   useEffect(() => { load(); }, []);
 
   const openShare = async (ev) => {
@@ -72,8 +73,8 @@ export default function AdminIntruder() {
           <div className="nk-cardgrid">
             {data.items.map((ev) => (
               <div key={ev.id} data-testid={`admin-intruder-${ev.id}`} className="glass" style={{ padding: 14, borderRadius: 14 }}>
-                {ev.photo_base64 ? (
-                  <img src={ev.photo_base64.startsWith("data:") ? ev.photo_base64 : `data:image/jpeg;base64,${ev.photo_base64}`} alt="intruder" style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10 }} />
+                {ev.has_photo ? (
+                  <LazyPhoto url={`/admin/intruder-events/${ev.id}/photo`} alt="intruder" style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10 }} />
                 ) : <div style={{ height: 180, borderRadius: 10, background: "rgba(127,127,127,.12)", display: "grid", placeItems: "center" }} className="muted">No photo</div>}
                 <div style={{ fontWeight: 700, marginTop: 10, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}><ShieldAlert size={15} color="#e92546" /> {ev.attempt_count} attempts · {ev.device_name}{ev.triggered_lock && <span className="pill pill-danger" style={{ padding: "1px 7px" }}><Lock size={11} /> locked</span>}</div>
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Owner: {ev.owner_name || "—"} {ev.owner_phone ? `· ${ev.owner_phone}` : ""}</div>

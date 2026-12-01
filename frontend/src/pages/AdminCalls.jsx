@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { Phone, ArrowLeft, RefreshCw, ParkingCircle, ShieldAlert, PlayCircle } from "lucide-react";
+import { Phone, RefreshCw, ParkingCircle, ShieldAlert, PlayCircle } from "lucide-react";
 
 const providerChip = (p) => ({
   vobiz: { bg: "rgba(52,211,153,.16)", bd: "rgba(52,211,153,.5)", c: "#34d399", label: "Vobiz (live)" },
@@ -32,7 +31,6 @@ export default function AdminCalls() {
   return (
     <div className="page" data-testid="admin-calls-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <h1 style={{ fontSize: 32, marginBottom: 6 }}><Phone size={24} style={{ verticalAlign: "-3px" }} /> Masked <span className="neon">call logs</span></h1>
           <button className="btn btn-ghost btn-sm" onClick={() => load()} data-testid="calls-refresh"><RefreshCw size={15} /> Refresh</button>

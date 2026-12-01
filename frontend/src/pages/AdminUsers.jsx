@@ -3,8 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import Pager from "@/components/Pager";
 import AdminModal from "@/components/AdminModal";
+import CsvButton from "@/components/CsvButton";
 import { inr, day } from "@/lib/money";
-import { Users, ArrowLeft, Search, Ban, CheckCircle2, Loader2, UserX, Info } from "lucide-react";
+import { Users, Search, Ban, CheckCircle2, Loader2, UserX, Info } from "lucide-react";
 
 const FILTERS = [
   { key: "", label: "All" },
@@ -68,14 +69,16 @@ export default function AdminUsers() {
   return (
     <div className="page" data-testid="admin-users-page">
       <div className="container-nk" style={{ maxWidth: 1180, paddingTop: 20, paddingBottom: 60 }}>
-        <Link to="/admin" className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }} data-testid="admin-users-back"><ArrowLeft size={15} /> Back to Console</Link>
 
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 14, marginBottom: 18, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, margin: 0, display: "inline-flex", alignItems: "center", gap: 10 }}><Users size={26} className="neon" /> All <span className="neon">users</span></h1>
             <p className="muted" style={{ margin: "5px 0 0", fontSize: 13.5 }}>{total} total · tap a name to open the full customer page</p>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={openGone} data-testid="admin-users-deleted"><UserX size={15} /> Deleted accounts</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <CsvButton url="/admin/users/export.csv" filename="neksathi-users.csv" testid="admin-users-csv" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={openGone} data-testid="admin-users-deleted"><UserX size={15} /> Deleted accounts</button>
+          </div>
         </div>
         {params.get("deleted") === "1" && <div className="nk-banner ok" style={{ marginBottom: 14 }} data-testid="admin-users-deleted-msg"><Info size={18} /> <span>The account was deleted. A record is kept under Deleted accounts.</span></div>}
 

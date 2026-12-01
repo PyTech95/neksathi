@@ -50,6 +50,7 @@ export default function DealerWallet() {
     setErr(""); setAmount(w?.withdrawable_paise ? String(w.withdrawable_paise / 100) : "");
     const p = w?.payout;
     if (p) setPay((x) => ({ ...x, method: p.method || "upi", upi_id: p.upi_id || "", account_name: p.account_name || "", ifsc: p.ifsc || "" }));
+    if (w?.pan) setPay((x) => ({ ...x, pan: w.pan }));
     setModal("withdraw");
   };
 
@@ -123,7 +124,7 @@ export default function DealerWallet() {
             {wds.slice(0, 5).map((x) => (
               <div className="nk-ledger-row" key={x.id}>
                 <div className="what"><b>{inr(x.amount_paise)}</b>
-                  <small>{x.method === "upi" ? `UPI ${x.upi_id}` : `Bank ${x.account_no_masked} · ${x.ifsc}`}</small>
+                  <small>{x.method === "upi" ? `UPI ${x.upi_id}` : `Bank ${x.account_no_masked} · ${x.ifsc}`}</small>{x.tds_paise > 0 && <small>TDS {x.tds_pct}%: {inr(x.tds_paise)} kept back · you receive {inr(x.net_paise)}</small>}
                   <small>{dt(x.created_at)}{x.reference_no ? ` · Ref ${x.reference_no}` : ""}{x.reason ? ` · ${x.reason}` : ""}</small></div>
                 <div className="amt"><span className={`pill ${WD_PILL[x.status]}`}>{WD_TEXT[x.status] || x.status}</span>
                   {x.status === "pending" && <div><button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => cancelWd(x.id)} data-testid={`wd-cancel-${x.id}`}>Cancel</button></div>}</div>
@@ -168,6 +169,12 @@ export default function DealerWallet() {
           <form onSubmit={withdraw}>
             <div className="field"><label>Amount (₹)</label>
               <input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} required data-testid="withdraw-amount" /></div>
+            {w.tds_pct > 0 && (
+              <>
+                <div className="nk-banner" style={{ marginBottom: 12 }} data-testid="withdraw-tds"><span>{w.tds_pct}% tax (TDS) is kept back from every withdrawal. {Number(amount) > 0 ? <>You will receive <b>{inr(Math.round(Number(amount) * 100) - Math.round(Number(amount) * w.tds_pct))}</b>.</> : null}</span></div>
+                <div className="field"><label>PAN (for the tax record)</label><input className="input" value={pay.pan || ""} onChange={(e) => setPay({ ...pay, pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) })} placeholder="ABCDE1234F" data-testid="withdraw-pan" /></div>
+              </>
+            )}
             <div className="field"><label>Send the money to</label>
               <div className="nk-seg2">
                 <button type="button" className={pay.method === "upi" ? "on" : ""} onClick={() => setPay({ ...pay, method: "upi" })} data-testid="withdraw-upi"><b>UPI</b><small>Fastest. Your UPI ID.</small></button>

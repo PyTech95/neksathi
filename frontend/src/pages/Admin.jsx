@@ -4,6 +4,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
+import CsvButton from "@/components/CsvButton";
 import {
   ResponsiveContainer, ComposedChart, LineChart, BarChart, AreaChart, PieChart, Pie, Cell,
   Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -220,7 +221,10 @@ export default function Admin() {
         </div>
 
         {/* ---- business ---- */}
-        <SectionTitle>Business</SectionTitle>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <SectionTitle>Business</SectionTitle>
+          <CsvButton url="/admin/revenue/export.csv" filename="neksathi-money-received.csv" label="Money received, day by day (CSV)" testid="dash-revenue-csv" />
+        </div>
         <div className="grid grid-4 admin-cards" style={{ marginBottom: 14, gap: 14 }}>
           <Stat icon={<Wallet size={18} />} label="Received online today" value={b ? money(b.revenue?.today_paise) : "—"} sub={revParts(rt)} color="#16a34a" testid="card-revenue-today" />
           <Stat icon={<CalendarDays size={18} />} label="Received online this month" value={b ? money(b.revenue?.month_paise) : "—"} sub={revParts(rm)} color="#22c55e" testid="card-revenue-month" />

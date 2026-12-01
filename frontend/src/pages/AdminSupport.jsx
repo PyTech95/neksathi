@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { Inbox, ArrowLeft, Filter, Send, Loader2, User } from "lucide-react";
+import { Inbox, Filter, Send, Loader2, User } from "lucide-react";
 
 const STATUS_COLOR = { open: "#f5a524", in_progress: "#e92546", resolved: "#34d399", closed: "#8891a7" };
 const PRIORITY_COLOR = { low: "#8891a7", normal: "#e92546", high: "#ff3b5c" };
@@ -42,7 +41,6 @@ export default function AdminSupport() {
   return (
     <div className="page" data-testid="admin-support-page">
       <div className="container-nk">
-        <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><Inbox size={26} style={{ verticalAlign: "-4px" }} /> Support <span className="neon">inbox</span></h1><p className="muted">Reply to user tickets and manage their status.</p></div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { ArrowLeft, HardDrive, Save, Loader2, CheckCircle2, Copy, AlertTriangle } from "lucide-react";
+import { HardDrive, Save, Loader2, CheckCircle2, Copy, AlertTriangle } from "lucide-react";
 
 export default function AdminIntegrations() {
   const [cfg, setCfg] = useState(null);
@@ -36,7 +35,6 @@ export default function AdminIntegrations() {
 
   return (
     <div className="page" data-testid="admin-integrations-page" style={{ maxWidth: 760, margin: "0 auto", padding: "24px 20px 80px" }}>
-      <Link to="/admin" className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }} data-testid="integrations-back"><ArrowLeft size={15} /> Admin</Link>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
         <HardDrive size={24} className="neon" />
         <h1 style={{ margin: 0, fontSize: 24 }}>Google Drive Integration</h1>
