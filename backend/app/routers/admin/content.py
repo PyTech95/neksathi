@@ -503,8 +503,9 @@ async def admin_inbox_summary(_: dict = Depends(require_admin)):
     open_tickets = await db.support_tickets.count_documents({"status": {"$in": ["open", "in_progress"]}})
     new_enquiries = await db.contact_enquiries.count_documents({"status": {"$in": ["new", "in_progress"]}})
     pending_withdrawals = await db.withdrawals.count_documents({"status": "pending"})
+    new_partners = await db.partner_leads.count_documents({"status": "new"})
     return {"open_tickets": open_tickets, "new_enquiries": new_enquiries, "total": open_tickets + new_enquiries,
-            "pending_withdrawals": pending_withdrawals}
+            "pending_withdrawals": pending_withdrawals, "new_partners": new_partners}
 
 
 @router.get("/admin/notifications")

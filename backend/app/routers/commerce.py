@@ -802,6 +802,8 @@ def _order_out(o: dict, doc: Optional[dict] = None) -> dict:
         "created_at": _aware(o.get("created_at")).isoformat() if o.get("created_at") else None,
         "vehicle_id": o.get("vehicle_id"), "tag_id": o.get("tag_id"),
         "plan": plan_state(doc) if doc else None,
+        # courier details the admin saved when the parcel was sent
+        "courier": o.get("courier"), "tracking_no": o.get("tracking_no"), "tracking_url": o.get("tracking_url"),
     }
 
 
@@ -1184,6 +1186,8 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
             "wallet_used_paise": int(o.get("wallet_used_paise") or 0),
             "sticker_ready": o.get("status") in STICKER_READY,
             "sticker_code": o.get("sticker_code"),
+            "courier": o.get("courier"), "tracking_no": o.get("tracking_no"), "tracking_url": o.get("tracking_url"),
+            "user_id": o.get("user_id"),
             "user": u or {"name": "?", "phone": "?"},
             "created_at": _aware(o.get("created_at")).isoformat() if o.get("created_at") else None,
         })
@@ -1245,6 +1249,39 @@ async def _order_sticker_png(oid: str, request: Request):
     png = sticker.render_sticker(url, code, title=title)
     base = f"neksathi-{(o.get('number_plate') or qr_id)}-{code}".replace(" ", "_")
     return png, base
+
+
+class TrackingIn(BaseModel):
+    courier: str = Field(min_length=2, max_length=60)
+    tracking_no: str = Field(min_length=3, max_length=60)
+    tracking_url: Optional[str] = Field(default=None, max_length=300)
+
+
+@router.patch("/admin/orders/{oid}/tracking")
+async def admin_order_tracking(oid: str, body: TrackingIn, _: dict = Depends(require_admin)):
+    """Save the courier name and tracking number of a parcel. The customer sees
+    them on the order page and gets one message."""
+    o = await db.qr_orders.find_one({"id": oid})
+    if not o:
+        raise HTTPException(404, "Order not found")
+    if not o.get("paid"):
+        raise HTTPException(400, "This order is not paid yet.")
+    url = (body.tracking_url or "").strip()
+    if url and not url.lower().startswith(("https://", "http://")):
+        raise HTTPException(400, "The tracking link must start with https://")
+    courier, number = " ".join(body.courier.split()), body.tracking_no.strip()
+    await db.qr_orders.update_one({"id": oid}, {"$set": {
+        "courier": courier, "tracking_no": number, "tracking_url": url or None, "tracking_at": now_utc()}})
+    if number != o.get("tracking_no"):
+        try:
+            from app.services.fcm import send_push
+            await send_push([o["user_id"]], {
+                "type": "order_tracking", "title": "Your Nek Sathi QR is on the way",
+                "message": f"{courier} · tracking number {number}", "action_url": f"/orders/{oid}"},
+                idempotency_key=f"track-{oid}-{number}")
+        except Exception:
+            pass
+    return {"ok": True, "courier": courier, "tracking_no": number, "tracking_url": url or None}
 
 
 @router.get("/admin/orders/{oid}/sticker.png")

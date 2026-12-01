@@ -104,6 +104,19 @@ export default function OrderDetail() {
           </div>
         )}
 
+        {paid && o.tracking_no && (
+          <div className="glass card-pad" style={{ padding: 18, marginBottom: 16 }} data-testid="order-courier">
+            <div className="muted nk-inline" style={{ fontSize: 12, marginBottom: 6, gap: 6 }}><Truck size={13} /> Courier</div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ fontSize: 14, minWidth: 0 }}><b>{o.courier}</b><br /><span style={{ overflowWrap: "anywhere" }}>Tracking number: <b data-testid="order-tracking-no">{o.tracking_no}</b></span></div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => { try { navigator.clipboard.writeText(o.tracking_no); } catch { /* ignore */ } }} data-testid="order-tracking-copy">Copy</button>
+                {o.tracking_url && <a className="btn btn-primary btn-sm" href={o.tracking_url} target="_blank" rel="noreferrer" data-testid="order-tracking-link">Track parcel</a>}
+              </div>
+            </div>
+          </div>
+        )}
+
         {plan && plan.status !== "none" && (
           <div className="glass card-pad" style={{ padding: 20, marginBottom: 16 }} data-testid="order-plan">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>

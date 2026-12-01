@@ -20,6 +20,7 @@ _ID = r"([^/]+)"
 _LABELS = [
     ("POST", rf"/admin/users/{_ID}/suspend", "Suspended or reactivated an account", "user"),
     ("PATCH", rf"/admin/users/{_ID}", "Changed a customer's details", "user"),
+    ("DELETE", rf"/admin/users/{_ID}", None, "user"),            # logged by its own code (the name is gone afterwards)
     ("POST", rf"/admin/users/{_ID}/plan", "Extended a customer's plan", "user"),
     ("POST", rf"/admin/users/{_ID}/wallet", "Adjusted a customer's wallet", "user"),
     ("POST", r"/admin/qr/generate-bulk", "Generated QR codes", None),
@@ -129,7 +130,7 @@ async def _target_name(kind: Optional[str], _id: Optional[str]) -> Optional[str]
         if kind == "vendor":
             return ((await db.vendors.find_one({"id": _id}, {"name": 1})) or {}).get("name")
         if kind == "org":
-            return ((await db.orgs.find_one({"id": _id}, {"name": 1})) or {}).get("name")
+            return ((await db.organizations.find_one({"id": _id}, {"name": 1})) or {}).get("name")
         if kind == "withdrawal":
             return ((await db.withdrawals.find_one({"id": _id}, {"vendor_name": 1})) or {}).get("vendor_name")
     except Exception:
@@ -168,6 +169,8 @@ async def record_request(authorization: Optional[str], method: str, path: str, b
         if not actor or not actor.get("is_admin"):
             return
         label, kind, tid = describe(method, path)
+        if label is None:
+            return
         await audit(actor, label, target_type=kind, target_id=tid, target_name=await _target_name(kind, tid),
                     detail=safe_detail(body))
     except Exception:

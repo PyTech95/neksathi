@@ -105,7 +105,8 @@ _PERM_RULES = [
     ("/admin/dashboard", {"dashboard"}), ("/admin/stats", {"dashboard"}),
     ("/admin/live-users", {"dashboard"}), ("/admin/sos-events", {"dashboard"}),
     ("/admin/alerts", {"dashboard", "safety"}),
-    ("/admin/users", {"users"}),
+    ("/admin/users", {"users"}), ("/admin/account-deletions", {"users"}),
+    ("/admin/partners", {"support", "dealers"}),
     ("/admin/qr/assign-dealer", {"qr", "dealers"}),   # give stock from the QR page or the distributor page
     ("/admin/qr/batch", {"qr", "orgs"}),              # print / export one batch
     ("/admin/qr", {"qr"}),

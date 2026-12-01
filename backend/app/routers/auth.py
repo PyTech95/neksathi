@@ -236,22 +236,10 @@ async def delete_my_account(payload: AccountDeleteIn, user: dict = Depends(curre
     except Exception:
         raise HTTPException(status_code=401, detail="Password does not match")
 
-    vehicles = [v["id"] async for v in db.vehicles.find({"owner_id": user["id"]}, {"id": 1})]
-    tag_ids = [t["id"] async for t in db.tags.find({"owner_id": user["id"]}, {"id": 1})]
-
-    await db.contacts.delete_many({"vehicle_id": {"$in": vehicles}})
-    await db.locations.delete_many({"vehicle_id": {"$in": vehicles}})
-    await db.alerts.delete_many({"$or": [
-        {"vehicle_id": {"$in": vehicles}},
-        {"tag_id": {"$in": tag_ids}},
-    ]})
-    await db.vehicles.delete_many({"owner_id": user["id"]})
-    await db.tags.delete_many({"owner_id": user["id"]})
-    await db.cards.delete_many({"owner_id": user["id"]})
-    await db.subscriptions.delete_many({"user_id": user["id"]})
-    await db.tickets.delete_many({"user_id": user["id"]})
-    await db.bridge_sessions.delete_many({"owner_phone": user.get("phone")})
-    await db.users.delete_one({"id": user["id"]})
+    # The same clean-up is used when the Super Admin deletes an account for a
+    # customer; it also keeps one small record with the contact details masked.
+    from app.services.account import purge_account
+    await purge_account(user)
     return {"deleted": True, "notice": "Account and all related data permanently removed."}
 
 

@@ -5,7 +5,11 @@ import { rupee } from "@/lib/pay";
 import { useAuth } from "@/context/AuthContext";
 import { isSuper } from "@/lib/adminPerms";
 import PaymentGatewaySettings from "@/components/PaymentGatewaySettings";
-import { ArrowLeft, Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
+import AdminModal from "@/components/AdminModal";
+import { ArrowLeft, Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock, PackageCheck } from "lucide-react";
+
+// Couriers used most often in India (the admin can also type any other name).
+const COURIERS = ["India Post", "DTDC", "Delhivery", "Blue Dart", "Ekart", "Xpressbees", "Shiprocket", "Professional Couriers"];
 
 const FLOW = ["generating", "printed", "shipped", "out_for_delivery", "delivered"];
 const LABEL = { pending_payment: "Payment pending", paid: "Paid", generating: "QR generating", printed: "Printed", shipped: "Shipped", out_for_delivery: "Out for delivery", delivered: "Delivered" };
@@ -45,8 +49,27 @@ export default function AdminOrders() {
     try { await api.post(`/admin/orders/${o.id}/refund`); load(); }
     catch (e) { window.alert(e?.response?.data?.detail || "Could not mark as refunded"); }
   };
+  // Courier name and tracking number of the parcel (the customer sees them).
+  const [track, setTrack] = useState(null);     // {o, courier, tracking_no, tracking_url, err, busy, thenShip}
+  const openTrack = (o, thenShip = false) => setTrack({ o, courier: o.courier || "", tracking_no: o.tracking_no || "", tracking_url: o.tracking_url || "", err: "", busy: false, thenShip });
+  const saveTrack = async (e) => {
+    e.preventDefault();
+    setTrack((t) => ({ ...t, busy: true, err: "" }));
+    try {
+      await api.patch(`/admin/orders/${track.o.id}/tracking`, { courier: track.courier, tracking_no: track.tracking_no, tracking_url: track.tracking_url.trim() || null });
+      if (track.thenShip) await api.post(`/admin/orders/${track.o.id}/advance`, { status: "shipped" });
+      setTrack(null); load();
+    } catch (e2) { setTrack((t) => ({ ...t, busy: false, err: e2?.response?.data?.detail || "Could not save" })); }
+  };
   const advance = async (o, status) => {
+    // Sending the parcel: ask for the courier details first (they can be skipped).
+    if (status === "shipped" && !o.tracking_no) { openTrack(o, true); return; }
     await api.post(`/admin/orders/${o.id}/advance`, { status });
+    load();
+  };
+  const shipWithoutTracking = async () => {
+    const o = track.o; setTrack(null);
+    await api.post(`/admin/orders/${o.id}/advance`, { status: "shipped" });
     load();
   };
 
@@ -164,7 +187,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                         )}
                       </td>
                       <td style={td} className="muted">
-                        <b style={{ color: "var(--text)" }}>{o.user?.name}</b><br />
+                        {o.user_id ? <Link to={`/admin/users/${o.user_id}`} style={{ color: "var(--text)", fontWeight: 700, textDecoration: "underline", textDecorationColor: "rgba(233,37,70,.45)", textUnderlineOffset: 3 }} data-testid={`order-customer-${o.id}`}>{o.user?.name}</Link> : <b style={{ color: "var(--text)" }}>{o.user?.name}</b>}<br />
                         <span style={{ fontSize: 12 }}>{o.user?.phone}</span>
                         {o.address && (
                           <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.45, background: "rgba(255,255,255,.04)", border: "1px solid var(--panel-brd)", borderRadius: 8, padding: "7px 9px", maxWidth: 230 }} data-testid={`order-address-${o.id}`}>
@@ -181,7 +204,16 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                       </td>
                       <td style={td} className="muted">{o.plan_name}</td>
                       <td style={td}>{rupee(o.amount_paise)}{o.paid && o.provider && !["dry", "free"].includes(o.provider) && <div className="muted" style={{ fontSize: 11.5, textTransform: "capitalize" }} data-testid={`gateway-${o.id}`}>{o.provider}</div>}</td>
-                      <td style={td}><span className={`pill ${PILL[o.status] || "pill-info"}`}>{LABEL[o.status] || o.status}</span></td>
+                      <td style={td}><span className={`pill ${PILL[o.status] || "pill-info"}`}>{LABEL[o.status] || o.status}</span>
+                        {o.tracking_no && (
+                          <div className="muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.4 }} data-testid={`tracking-${o.id}`}>
+                            {o.courier}<br />{o.tracking_url ? <a href={o.tracking_url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>{o.tracking_no}</a> : o.tracking_no}
+                          </div>
+                        )}
+                        {o.paid && ["printed", "shipped", "out_for_delivery"].includes(o.status) && (
+                          <button className="btn btn-ghost btn-sm" style={{ padding: "4px 8px", fontSize: 11, marginTop: 6 }} onClick={() => openTrack(o)} data-testid={`track-edit-${o.id}`}><PackageCheck size={12} /> {o.tracking_no ? "Change courier" : "Add courier"}</button>
+                        )}
+                      </td>
                       <td style={td}>
                         {o.sticker_ready ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid={`sticker-${o.id}`}>
@@ -219,6 +251,22 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
           </div>
         </div>
       </div>
+
+      {track && (
+        <AdminModal title={track.thenShip ? "Parcel sent — courier details" : "Courier details"} sub={`${track.o.number_plate || ""} · ${track.o.user?.name || ""}. The customer sees these on the order page.`} onClose={() => setTrack(null)} testid="track-modal" width={440}>
+          <form onSubmit={saveTrack}>
+            <div className="field"><label>Courier</label>
+              <input className="input" list="nk-couriers" value={track.courier} onChange={(e) => setTrack({ ...track, courier: e.target.value })} required minLength={2} maxLength={60} placeholder="India Post" data-testid="track-courier" />
+              <datalist id="nk-couriers">{COURIERS.map((c) => <option key={c} value={c} />)}</datalist></div>
+            <div className="field"><label>Tracking number (AWB / consignment number)</label><input className="input" value={track.tracking_no} onChange={(e) => setTrack({ ...track, tracking_no: e.target.value })} required minLength={3} maxLength={60} data-testid="track-number" /></div>
+            <div className="field"><label>Tracking link (optional)</label><input className="input" type="url" value={track.tracking_url} onChange={(e) => setTrack({ ...track, tracking_url: e.target.value })} placeholder="https://…" maxLength={300} data-testid="track-url" /></div>
+            {track.err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="track-error">{track.err}</p>}
+            <button className="btn btn-primary btn-block" disabled={track.busy} data-testid="track-save">{track.busy ? "Saving…" : track.thenShip ? "Save and mark as shipped" : "Save"}</button>
+            {track.thenShip && <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={shipWithoutTracking} data-testid="track-skip">Mark as shipped without courier details</button>}
+            <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>The customer gets one message with the courier and tracking number.</p>
+          </form>
+        </AdminModal>
+      )}
     </div>
   );
 }

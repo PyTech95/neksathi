@@ -4,7 +4,7 @@ import api from "@/lib/api";
 import Pager from "@/components/Pager";
 import AdminModal from "@/components/AdminModal";
 import { inr, day } from "@/lib/money";
-import { Users, ArrowLeft, Search, Ban, CheckCircle2, Loader2 } from "lucide-react";
+import { Users, ArrowLeft, Search, Ban, CheckCircle2, Loader2, UserX, Info } from "lucide-react";
 
 const FILTERS = [
   { key: "", label: "All" },
@@ -35,6 +35,8 @@ export default function AdminUsers() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [chain, setChain] = useState(null);     // referral chain of one user (pop-up)
+  const [gone, setGone] = useState(null);       // deleted accounts (pop-up)
+  const openGone = () => { setGone({ loading: true, items: [] }); api.get("/admin/account-deletions?limit=100").then((r) => setGone(r.data)).catch(() => setGone({ items: [], total: 0 })); };
   const openChain = (u) => { setChain({ loading: true, user: { name: u.name } }); api.get(`/admin/users/${u.id}/chain`).then((r) => setChain(r.data)).catch(() => setChain(null)); };
 
   const load = useCallback(async (query, st, sk, lim) => {
@@ -71,9 +73,11 @@ export default function AdminUsers() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 14, marginBottom: 18, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, margin: 0, display: "inline-flex", alignItems: "center", gap: 10 }}><Users size={26} className="neon" /> All <span className="neon">users</span></h1>
-            <p className="muted" style={{ margin: "5px 0 0", fontSize: 13.5 }}>{total} total</p>
+            <p className="muted" style={{ margin: "5px 0 0", fontSize: 13.5 }}>{total} total · tap a name to open the full customer page</p>
           </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={openGone} data-testid="admin-users-deleted"><UserX size={15} /> Deleted accounts</button>
         </div>
+        {params.get("deleted") === "1" && <div className="nk-banner ok" style={{ marginBottom: 14 }} data-testid="admin-users-deleted-msg"><Info size={18} /> <span>The account was deleted. A record is kept under Deleted accounts.</span></div>}
 
         <div className="glass" style={{ borderRadius: 18, overflow: "hidden" }}>
           {/* toolbar */}
@@ -109,7 +113,7 @@ export default function AdminUsers() {
                   <tr><td style={{ ...td, textAlign: "center", padding: 30 }} colSpan={10}><span className="muted">No users match this filter.</span></td></tr>
                 ) : users.map((u) => (
                   <tr key={u.id} data-testid={`user-row-${u.email || u.id}`} style={{ borderTop: "1px solid var(--panel-brd)" }}>
-                    <td style={{ ...td, fontWeight: 700 }}>{u.name}{u.is_admin && <span className="pill pill-danger" style={{ marginLeft: 8, padding: "1px 7px", fontSize: 10 }}>admin</span>}</td>
+                    <td style={{ ...td, fontWeight: 700 }}><Link to={`/admin/users/${u.id}`} style={{ color: "inherit", textDecoration: "underline", textDecorationColor: "rgba(233,37,70,.45)", textUnderlineOffset: 3 }} data-testid={`admin-user-open-${u.id}`}>{u.name}</Link>{u.is_admin && <span className="pill pill-danger" style={{ marginLeft: 8, padding: "1px 7px", fontSize: 10 }}>admin</span>}</td>
                     <td style={td} className="muted">{u.email || "—"}</td>
                     <td style={td} className="muted">{u.phone || "—"}</td>
                     <td style={td}>{u.source ? (
@@ -143,6 +147,18 @@ export default function AdminUsers() {
           </div>
         </div>
       </div>
+      {gone && (
+        <AdminModal title="Deleted accounts" sub={gone.loading ? "Loading…" : `${gone.total || 0} in all. Name, number and email are not kept — only the last 4 digits.`} onClose={() => setGone(null)} testid="gone-modal" width={560}>
+          {!gone.loading && (gone.items.length === 0 ? <p className="muted" style={{ fontSize: 13.5 }} data-testid="gone-empty">No account has been deleted.</p> : gone.items.map((g) => (
+            <div className="nk-ledger-row" key={g.id} data-testid={`gone-${g.id}`}>
+              <div className="what"><b>{g.phone_masked || g.email_masked || "Account"}</b>
+                <small>{g.by === "admin" ? `Deleted by ${g.by_name || "admin"}` : "Deleted by the customer"}{g.reason ? ` · ${g.reason}` : ""}</small>
+                <small>{g.vehicles} vehicle{g.vehicles === 1 ? "" : "s"} · {g.tags} tag{g.tags === 1 ? "" : "s"} · {g.orders} order{g.orders === 1 ? "" : "s"}{g.wallet_balance_paise > 0 ? ` · wallet had ${inr(g.wallet_balance_paise)}` : ""} · joined {day(g.joined_at)}</small></div>
+              <div className="amt"><small>{day(g.deleted_at)}</small></div>
+            </div>
+          )))}
+        </AdminModal>
+      )}
           {chain && (
         <AdminModal title={chain.user?.name || "Customer"} sub={chain.loading ? "Loading…" : `Came: ${SOURCE[chain.source] || chain.source}${chain.user?.referral_code ? ` · code ${chain.user.referral_code}` : ""}`} onClose={() => setChain(null)} testid="chain-modal" width={480}>
           {!chain.loading && (

@@ -92,6 +92,9 @@ import BuyTagQR from "@/pages/BuyTagQR";
 import Orders from "@/pages/Orders";
 import OrderDetail from "@/pages/OrderDetail";
 import AdminOrders from "@/pages/AdminOrders";
+import AdminUserDetail from "@/pages/AdminUserDetail";
+import AdminPartners from "@/pages/AdminPartners";
+import AdminSafetySetup from "@/pages/AdminSafetySetup";
 import AdminTagPlans from "@/pages/AdminTagPlans";
 import DealerAssign from "@/pages/DealerAssign";
 import AdminVendorView from "@/pages/AdminVendorView";
@@ -272,6 +275,9 @@ function Shell() {
           <Route element={<Protected adminOnly><AdminLayout /></Protected>}>
             <Route path="/admin" element={<Admin />} />
             <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/users/:id" element={<AdminUserDetail />} />
+            <Route path="/admin/partners" element={<AdminPartners />} />
+            <Route path="/admin/safety-setup" element={<AdminSafetySetup />} />
             <Route path="/admin/team" element={<AdminTeam />} />
             <Route path="/admin/wallets" element={<AdminWallets />} />
             <Route path="/admin/wallets/:id" element={<AdminWalletDealer />} />
