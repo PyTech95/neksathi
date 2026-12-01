@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, 
 from app.db import db
 from app.schemas import ContactStatusIn, FAQIn, PlanIn, PlanOut, SupportReplyIn, VendorIn, VendorActiveIn, VendorOrderIn, VendorPaymentIn
 from app.security import require_admin
-from app.utils import clean, new_id, now_utc, plan_out
+from app.utils import clean, new_id, now_utc, plan_out, safe_regex
 from app.routers.admin.intruder_share import mask_number
 
 router = APIRouter()
@@ -90,9 +90,9 @@ async def admin_vendors_list(_: dict = Depends(require_admin), q: Optional[str] 
     filt: dict = {}
     if q:
         filt = {"$or": [
-            {"name": {"$regex": q, "$options": "i"}},
-            {"phone": {"$regex": q, "$options": "i"}},
-            {"city": {"$regex": q, "$options": "i"}},
+            {"name": {"$regex": safe_regex(q), "$options": "i"}},
+            {"phone": {"$regex": safe_regex(q), "$options": "i"}},
+            {"city": {"$regex": safe_regex(q), "$options": "i"}},
         ]}
     items = []
     async for v in db.vendors.find(filt).sort("created_at", -1).limit(limit):
@@ -289,7 +289,7 @@ async def admin_vendor_payment_record(
 async def admin_vehicles(_: dict = Depends(require_admin), q: Optional[str] = None, limit: int = 200):
     filt: dict = {}
     if q:
-        filt = {"number_plate": {"$regex": q, "$options": "i"}}
+        filt = {"number_plate": {"$regex": safe_regex(q), "$options": "i"}}
     items = []
     async for v in db.vehicles.find(filt).sort("created_at", -1).limit(limit):
         owner = await db.users.find_one({"id": v["owner_id"]}, {"_id": 0, "name": 1, "email": 1, "phone": 1})
@@ -324,7 +324,7 @@ async def admin_alerts(
         else:
             filt["type"] = type
     if q:
-        filt["number_plate"] = {"$regex": q, "$options": "i"}
+        filt["number_plate"] = {"$regex": safe_regex(q), "$options": "i"}
     if days > 0:
         filt["created_at"] = {"$gte": now_utc() - timedelta(days=days)}
     items = []

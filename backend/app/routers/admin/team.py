@@ -62,17 +62,17 @@ def _member_out(u: dict) -> dict:
         "active": not u.get("suspended", False),
         "created_at": u.get("created_at"), "last_seen": u.get("last_seen"),
         "created_by_name": u.get("admin_created_by_name"),
+        "must_change_password": bool(u.get("must_change_password")),
     }
 
 
+_TEAM_TEXT = {"team.create": "Added an admin", "team.update": "Changed an admin's rights or login", "team.remove": "Removed an admin"}
+
+
 async def _audit(actor: dict, action: str, target: dict, detail: Optional[dict] = None) -> None:
-    try:
-        await db.admin_audit.insert_one({
-            "id": new_id(), "actor_id": actor.get("id"), "actor_name": actor.get("name"),
-            "action": action, "target_id": target.get("id"), "target_name": target.get("name"),
-            "detail": detail or {}, "created_at": now_utc()})
-    except Exception:
-        pass
+    from app.services.audit import audit
+    await audit(actor, _TEAM_TEXT.get(action, action), target_type="admin", target_id=target.get("id"),
+                target_name=target.get("name"), detail=detail)
 
 
 async def _other_active_supers(exclude_id: str) -> int:
@@ -114,6 +114,7 @@ async def team_create(body: TeamCreateIn, admin: dict = Depends(require_super_ad
         "admin_perms": perms, "admin_title": (body.title or "").strip() or None,
         "admin_created_by": admin["id"], "admin_created_by_name": admin.get("name"),
         "email_verified": True, "suspended": False, "created_at": now_utc(),
+        "must_change_password": True,       # they set their own password at first login
     }
     if phone:
         norm = canon_phone(phone)
@@ -143,6 +144,7 @@ async def team_update(user_id: str, body: TeamUpdateIn, admin: dict = Depends(re
         upd["suspended"] = not body.active
     if body.password:
         upd["password_hash"] = hash_password(body.password)
+        upd["must_change_password"] = user_id != admin["id"]
 
     after = {**u, **upd}
     losing_super = was_super and (not is_super_admin(after) or after.get("suspended"))

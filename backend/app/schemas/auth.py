@@ -42,6 +42,7 @@ class UserOut(BaseModel):
     is_super_admin: bool = False
     admin_perms: List[str] = []
     admin_title: Optional[str] = None
+    must_change_password: bool = False   # an admin signing in with a password someone else set
     is_dealer: bool = False
     vendor_id: Optional[str] = None
     is_org: bool = False

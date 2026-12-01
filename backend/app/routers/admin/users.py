@@ -4,8 +4,8 @@ from datetime import timedelta
 from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from app.db import db
-from app.security import require_admin
-from app.utils import now_utc
+from app.security import is_super_admin, require_admin
+from app.utils import now_utc, safe_regex
 
 router = APIRouter()
 
@@ -52,9 +52,9 @@ async def admin_users(_: dict = Depends(require_admin), q: Optional[str] = None,
         filt["is_admin"] = {"$ne": True}
     if q:
         filt["$or"] = [
-            {"email": {"$regex": q, "$options": "i"}},
-            {"name": {"$regex": q, "$options": "i"}},
-            {"phone": {"$regex": q, "$options": "i"}},
+            {"email": {"$regex": safe_regex(q), "$options": "i"}},
+            {"name": {"$regex": safe_regex(q), "$options": "i"}},
+            {"phone": {"$regex": safe_regex(q), "$options": "i"}},
         ]
     # Optional status filter for the Users page chips (All / Active / Suspended / Admins).
     if status == "suspended":
@@ -144,5 +144,16 @@ async def admin_suspend(user_id: str, payload: dict, admin: dict = Depends(requi
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
     suspend = bool(payload.get("suspended", False))
+    if target.get("is_admin"):
+        # An admin account is managed in Team and rights, by the Super Admin only.
+        if not is_super_admin(admin):
+            raise HTTPException(status_code=403, detail="Only the Super Admin can switch an admin account on or off.")
+        if suspend and is_super_admin(target):
+            others = 0
+            async for u in db.users.find({"is_admin": True, "id": {"$ne": user_id}}):
+                if is_super_admin(u) and not u.get("suspended"):
+                    others += 1
+            if others == 0:
+                raise HTTPException(status_code=400, detail="At least one Super Admin must remain.")
     await db.users.update_one({"id": user_id}, {"$set": {"suspended": suspend}})
     return {"user_id": user_id, "suspended": suspend}

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, 
 from app.db import db
 from app.schemas import DealerAccountIn, UserOut
 from app.security import hash_password, require_admin, require_dealer, to_user_out
-from app.utils import new_id, now_utc
+from app.utils import new_id, now_utc, safe_regex
 
 router = APIRouter()
 
@@ -66,7 +66,7 @@ async def dealer_inventory(user: dict = Depends(require_dealer), status: Optiona
     if status:
         filt["status"] = status
     if q:
-        filt["serial_no"] = {"$regex": q, "$options": "i"}
+        filt["serial_no"] = {"$regex": safe_regex(q), "$options": "i"}
     items = []
     async for d in db.qr_inventory.find(filt).sort("serial_no", 1).limit(limit):
         items.append({"id": d["id"], "serial_no": d["serial_no"], "status": d["status"], "sold_at": d.get("sold_at")})

@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from app.db import db
 from app.security import current_user, require_admin, require_dealer
-from app.utils import new_id, now_utc
+from app.utils import new_id, now_utc, safe_regex
 from app.services import comms
 from app.services import sticker
 from app.services import wallet as W
@@ -1169,7 +1169,7 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
     if product_type:
         filt["product_type"] = product_type
     if q:
-        filt["number_plate"] = {"$regex": q, "$options": "i"}
+        filt["number_plate"] = {"$regex": safe_regex(q), "$options": "i"}
     total = await db.qr_orders.count_documents(filt)
     items = []
     async for o in db.qr_orders.find(filt).sort("created_at", -1).skip(int(skip)).limit(min(int(limit), 100)):

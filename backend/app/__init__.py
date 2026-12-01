@@ -83,6 +83,26 @@ async def _frontend_route_redirect(qr_id: str, request: Request):
     raise HTTPException(status_code=404, detail="Not Found")
 
 
+# ---- Activity log: every successful change made through an admin API ---------
+@app.middleware("http")
+async def _admin_activity_log(request: Request, call_next):
+    from app.services import audit as _audit
+    track = _audit.should_track(request.method, request.url.path)
+    body = None
+    if track and "application/json" in (request.headers.get("content-type") or ""):
+        try:
+            raw = await request.body()
+            if raw and len(raw) <= 20000:
+                import json as _json
+                body = _json.loads(raw)
+        except Exception:
+            body = None
+    response = await call_next(request)
+    if track and response.status_code < 400:
+        await _audit.record_request(request.headers.get("authorization"), request.method, request.url.path, body)
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

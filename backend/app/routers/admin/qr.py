@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import timedelta, timezone  # print tickets
+
 import base64
 import io
 import os
@@ -12,7 +14,7 @@ from app.services.sticker import render_sticker, new_sticker_code
 from app.db import db
 from app.schemas import BulkGenerateIn, AssignDealerIn
 from app.security import require_admin
-from app.utils import new_id, now_utc
+from app.utils import new_id, now_utc, safe_regex
 
 router = APIRouter()
 
@@ -66,7 +68,7 @@ async def admin_qr_inventory(
     filt: dict = {}
     if status: filt["status"] = status
     if batch_id: filt["batch_id"] = batch_id
-    if q: filt["serial_no"] = {"$regex": q, "$options": "i"}
+    if q: filt["serial_no"] = {"$regex": safe_regex(q), "$options": "i"}
     skip = max(0, skip)
     limit = max(1, min(200, limit))
     total = await db.qr_inventory.count_documents(filt)
@@ -133,12 +135,36 @@ async def admin_qr_batch_csv(batch_id: str, _: dict = Depends(require_admin)):
     )
 
 
+PRINT_TICKET_MIN = 10
+
+
+@router.post("/admin/qr/batch/{batch_id}/print-ticket")
+async def admin_qr_print_ticket(batch_id: str, admin: dict = Depends(require_admin)):
+    """A print sheet opens in a new browser tab, which cannot send the login.
+    So the logged-in admin first gets a ticket that works for a few minutes."""
+    import secrets
+    ticket = secrets.token_urlsafe(24)
+    await db.print_tickets.insert_one({"ticket": ticket, "batch_id": batch_id, "admin_id": admin["id"],
+                                       "expires_at": now_utc() + timedelta(minutes=PRINT_TICKET_MIN)})
+    return {"ticket": ticket, "minutes": PRINT_TICKET_MIN}
+
+
+async def _check_print_ticket(batch_id: str, ticket: Optional[str]) -> None:
+    row = await db.print_tickets.find_one({"ticket": ticket or "", "batch_id": batch_id})
+    exp = (row or {}).get("expires_at")
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if not row or not exp or exp <= now_utc():
+        raise HTTPException(status_code=401, detail="This print link has expired. Open it again from the admin panel.")
+
+
 @router.get("/admin/qr/batch/{batch_id}/stickers.html")
 async def admin_qr_batch_stickers(
     batch_id: str,
     variant: str = "neon",
     per_row: int = 3,
     limit: int = 200,
+    ticket: Optional[str] = None,
 ):
     """Printable sticker sheet for a whole batch (dealer/vendor stock).
 
@@ -147,6 +173,7 @@ async def admin_qr_batch_stickers(
     batch looks identical to an individual one. Open in browser then Print /
     Save PDF. Public by design (the random batch_id guards it); limited per page.
     """
+    await _check_print_ticket(batch_id, ticket)
     per_row = max(1, min(5, per_row))
     limit = max(1, min(200, limit))
     base = (os.environ.get("FRONTEND_URL") or os.environ.get("PUBLIC_WEB_URL")

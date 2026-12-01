@@ -63,6 +63,82 @@ async def _sum(coll, filt: dict, field: str = "amount_paise") -> int:
     return 0
 
 
+# Money received through the payment gateway. Each source keeps its own "paid" flag and time.
+_REVENUE_SOURCES = [
+    # (collection name, filter, time field, amount field, key in the breakdown)
+    ("qr_orders", {"paid": True}, "paid_at", "amount_paise", "orders"),
+    ("recharges", {"paid": True}, "paid_at", "amount_paise", "renewals"),
+    ("wallet_recharges", {"paid": True}, "paid_at", "amount_paise", "wallet_recharges"),
+    ("assign_requests", {"payment_mode": "online", "paid": True, "used": True}, "used_at", "plan_price_paise", "online_activations"),
+]
+
+
+async def _revenue_since(since: datetime) -> dict:
+    """Money received online since a moment, by source, minus refunds."""
+    out = {}
+    for name, filt, tfield, afield, key in _REVENUE_SOURCES:
+        out[key] = await _sum(db[name], {**filt, tfield: {"$gte": since}}, afield)
+    out["refunds"] = (await _sum(db.qr_orders, {"refunded": True, "refunded_at": {"$gte": since}})
+                      + await _sum(db.recharges, {"refunded": True, "refunded_at": {"$gte": since}}))
+    out["total"] = sum(out[k] for _n, _f, _t, _a, k in _REVENUE_SOURCES) - out["refunds"]
+    return out
+
+
+async def _revenue_by_day(since: datetime) -> list:
+    """Money received online per day (India time), all sources together."""
+    days: dict = {}
+    for name, filt, tfield, afield, _key in _REVENUE_SOURCES:
+        try:
+            async for r in db[name].find({**filt, tfield: {"$gte": since}}, {"_id": 0, tfield: 1, afield: 1}):
+                d = _ist_day_str(_aware(r[tfield]))
+                days[d] = days.get(d, 0) + int(r.get(afield) or 0)
+        except Exception:
+            pass
+    return [{"_id": {"day": d}, "paise": v} for d, v in sorted(days.items())]
+
+
+async def _money(month: datetime) -> dict:
+    """Wallet and payout numbers for the dashboard."""
+    async def ledger_sum(match: dict) -> int:
+        try:
+            async for g in db.wallet_ledger.aggregate([{"$match": match}, {"$group": {"_id": None, "s": {"$sum": "$amount_paise"}}}]):
+                return int(g["s"])
+        except Exception:
+            pass
+        return 0
+
+    async def wallets_sum(owner_type: str) -> int:
+        try:
+            async for g in db.wallets.aggregate([{"$match": {"owner_type": owner_type}}, {"$group": {"_id": None, "s": {"$sum": "$balance_paise"}}}]):
+                return int(g["s"])
+        except Exception:
+            pass
+        return 0
+
+    top = []
+    try:
+        async for g in db.dealer_sales.aggregate([
+            {"$match": {"created_at": {"$gte": month}}},
+            {"$group": {"_id": "$vendor_id", "paise": {"$sum": "$base_paise"}, "n": {"$sum": 1}}},
+            {"$sort": {"paise": -1}}, {"$limit": 5}]):
+            v = await db.vendors.find_one({"id": g["_id"]}, {"name": 1, "city": 1})
+            if v:
+                top.append({"vendor_id": g["_id"], "name": v.get("name"), "city": v.get("city"),
+                            "sales_paise": int(g["paise"]), "sales": int(g["n"])})
+    except Exception:
+        top = []
+    return {
+        "dealer_wallets_paise": await wallets_sum("dealer"),
+        "customer_wallets_paise": await wallets_sum("customer"),
+        "pending_withdrawals": await _count(db.withdrawals, {"status": "pending"}),
+        "pending_withdrawals_paise": await _sum(db.withdrawals, {"status": "pending"}),
+        "commission_month_paise": await ledger_sum({"type": "commission", "created_at": {"$gte": month}}),
+        "referral_month_paise": await ledger_sum({"type": "referral", "created_at": {"$gte": month}}),
+        "advance_month_paise": await ledger_sum({"type": "admin_credit", "created_at": {"$gte": month}}),
+        "top_distributors": top,
+    }
+
+
 async def _active_owner_ids(lo: Optional[datetime], hi: Optional[datetime]) -> set:
     """Distinct owner ids across vehicles + tags whose plan expiry is in
     (lo, hi]. lo None = no lower bound, hi None = no upper bound."""
@@ -163,20 +239,19 @@ async def admin_dashboard(_: dict = Depends(require_admin)):
 
     # ---- E2: business numbers ----
     paid_order = {"status": {"$in": ["paid", "generating", "printed", "shipped", "out_for_delivery", "delivered"]}}
-    revenue_today = (await _sum(db.qr_orders, {**paid_order, "paid_at": {"$gte": today}})
-                     + await _sum(db.recharges, {"status": "paid", "created_at": {"$gte": today}}))
-    revenue_month = (await _sum(db.qr_orders, {**paid_order, "paid_at": {"$gte": month}})
-                     + await _sum(db.recharges, {"status": "paid", "created_at": {"$gte": month}}))
+    revenue_today = await _revenue_since(today)
+    revenue_month = await _revenue_since(month)
     business = {
         "vehicles": await _count(db.vehicles, {}),
         "tags": await _count(db.tags, {}),
         "active_plans": (await _count(db.vehicles, {"plan_expires_at": {"$gt": now}})
                          + await _count(db.tags, {"plan_expires_at": {"$gt": now}})),
-        "revenue": {"today_paise": revenue_today, "month_paise": revenue_month},
+        "revenue": {"today_paise": revenue_today["total"], "month_paise": revenue_month["total"],
+                    "today": revenue_today, "month": revenue_month},
         "orders": {s: await _count(db.qr_orders, {"status": s})
                    for s in ["paid", "generating", "printed", "shipped", "out_for_delivery"]},
         "qr_stock": {
-            "available": await _count(db.qr_inventory, {"status": "available"}),
+            "available": await _count(db.qr_inventory, {"status": {"$in": ["unclaimed", "available"]}}),
             "with_dealers": await _count(db.qr_inventory, {"status": "sold"}),
             "activated": await _count(db.qr_inventory, {"status": "assigned"}),
             "blocked": await _count(db.qr_inventory, {"status": "blocked"}),
@@ -194,7 +269,7 @@ async def admin_dashboard(_: dict = Depends(require_admin)):
         "alerts_24h_total": await _count(db.alerts, {"created_at": {"$gte": now - timedelta(hours=24)}}),
         "open_incidents": await _count(db.incidents, {"resolved": {"$ne": True}}),
         "intruder_today": await _count(db.intruder_events, {"created_at": {"$gte": today}}),
-        "open_tickets": await _count(db.support_tickets, {"status": {"$in": ["new", "open"]}}),
+        "open_tickets": await _count(db.support_tickets, {"status": {"$in": ["new", "open", "in_progress"]}}),
         "msgs_failed_today": await _count(db.notifications, {"status": "failed", "created_at": {"$gte": today}}),
         "calls_today": await _count(db.webrtc_calls, {"status": {"$in": ["accepted", "ended"]}, "created_at": {"$gte": today}}),
     }
@@ -206,15 +281,8 @@ async def admin_dashboard(_: dict = Depends(require_admin)):
         "alerts": await _daily(db.alerts, "created_at", d30, by="type"),
         "orders": await _daily(db.qr_orders, "created_at", d30),
     }
-    # revenue per day (paise) from paid orders
-    try:
-        charts["revenue"] = [r async for r in db.qr_orders.aggregate([
-            {"$match": {**paid_order, "paid_at": {"$gte": d30}}},
-            {"$group": {"_id": {"day": {"$dateToString": {"format": "%Y-%m-%d", "date": "$paid_at", "timezone": _IST_TZ}}},
-                        "paise": {"$sum": "$amount_paise"}}},
-        ])]
-    except Exception:
-        charts["revenue"] = []
+    # money received online per day (paise): orders, renewals, wallet recharges, online activations
+    charts["revenue"] = await _revenue_by_day(d30)
 
     # ---- E5/E1: active SOS list (red banner) ----
     active_sos = []
@@ -238,7 +306,7 @@ async def admin_dashboard(_: dict = Depends(require_admin)):
         "user_numbers": user_numbers,
         "business": business,
         "safety": safety,
-        "charts": charts,
+        "charts": charts, "money": await _money(month),
         "active_sos": active_sos,
         "updated_at": now,
     }

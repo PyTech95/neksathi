@@ -86,3 +86,10 @@ def plan_out(p: dict) -> PlanOut:
         active=bool(p.get("active", True)),
         popular=bool(p.get("popular", False)),
     )
+
+
+def safe_regex(q) -> str:
+    """Search text typed by a person, made safe to use as a "contains" pattern.
+    Without this, a "+" or "(" in a phone number breaks the search."""
+    import re as _re
+    return _re.escape((q or "").strip())

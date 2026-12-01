@@ -295,6 +295,10 @@ async def on_startup():
     # Wallets and the money ledger. `idem_key` is unique so a payment that is
     # confirmed twice (app + webhook) can only be credited once.
     try:
+        await db.admin_audit.create_index([("created_at", -1)])
+        await db.admin_logins.create_index([("created_at", -1)])
+        await db.print_tickets.create_index("expires_at", expireAfterSeconds=3600)
+        await db.login_tickets.create_index("expires_at", expireAfterSeconds=3600)
         await db.dealer_sales.create_index("idem", unique=True)
         await db.dealer_sales.create_index("vendor_id")
         await db.blog_posts.create_index("slug", unique=True)
@@ -372,6 +376,17 @@ async def on_startup():
         if not existing.get("is_admin"):
             await db.users.update_one({"email": admin_email}, {"$set": {"is_admin": True}})
             log.info("Promoted existing user %s to admin", admin_email)
+
+    # The built-in default password is public knowledge: whoever still uses it
+    # must set their own at the next login.
+    try:
+        from app.security import verify_password as _vp
+        adm = await db.users.find_one({"email": admin_email})
+        if adm and _vp("admin1234", adm.get("password_hash") or "") and not adm.get("must_change_password"):
+            await db.users.update_one({"id": adm["id"]}, {"$set": {"must_change_password": True}})
+            log.warning("Admin %s still uses the default password: a change is required at next login", admin_email)
+    except Exception as e:
+        log.warning("default password check: %s", e)
 
     # Seed a non-admin demo user (idempotent) for easy login without OTP
     demo_email = os.environ.get("DEMO_EMAIL", "demo@neksathi.app")

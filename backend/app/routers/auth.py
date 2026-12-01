@@ -17,6 +17,8 @@ from app.security import canon_phone, create_access_token, current_user, hash_pa
 from app.services.otp import OTP_TTL_MIN, _consume_email_otp, _consume_phone_otp, _issue_email_otp, _issue_phone_otp, _norm_phone, _otp_live, _otp_provider_mock
 from app.utils import clean, new_id, now_utc
 
+from pydantic import BaseModel as _PydModel
+
 router = APIRouter()
 
 
@@ -92,15 +94,90 @@ async def login(request: Request, payload: LoginIn):
         user = await db.users.find_one({"email": ident.lower()})
     else:
         user = await db.users.find_one({"phone_norm": canon_phone(ident)})
-    if not user or not verify_password(payload.password, user["password_hash"]):
+    if not user or not verify_password(payload.password, user.get("password_hash") or ""):
+        if user and user.get("is_admin"):
+            await _log_admin_login(user, request, ok=False)
         raise HTTPException(status_code=401, detail="Incorrect email / mobile or password")
     if user.get("suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
+    if user.get("is_admin"):
+        if await admin_login_otp_on() and user.get("email"):
+            # Second step for admins: a code sent to their email. The app shows
+            # a code box and calls /auth/login/otp.
+            ticket = await _start_admin_login_otp(user)
+            raise HTTPException(status_code=403, detail={
+                "code": "otp_required", "ticket": ticket, "sent_to": _mask_email(user["email"]),
+                "message": "Enter the 6-digit code sent to your email."})
+        await _log_admin_login(user, request, ok=True)
     token = create_access_token(user["id"])
     return TokenOut(
         access_token=token,
         user=to_user_out(user),
     )
+
+
+# --------------------------------------------------------------------------- admin login safety
+ADMIN_OTP_TICKET_MIN = 10
+
+
+def _mask_email(e: str) -> str:
+    name, _, dom = (e or "").partition("@")
+    return (name[:1] + "***" + (name[-1:] if len(name) > 2 else "")) + "@" + dom
+
+
+async def admin_login_otp_on() -> bool:
+    s = await db.app_settings.find_one({"_id": "security"}) or {}
+    return bool(s.get("admin_login_otp"))
+
+
+async def _log_admin_login(user: dict, request, ok: bool, step: str = "password") -> None:
+    """Login history for admin accounts (shown to the Super Admin)."""
+    try:
+        h = request.headers if request is not None else {}
+        ip = (h.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request is not None and request.client else None)
+        await db.admin_logins.insert_one({
+            "id": new_id(), "user_id": user["id"], "name": user.get("name"), "email": user.get("email"),
+            "ok": bool(ok), "step": step, "ip": ip, "agent": (h.get("user-agent") or "")[:160], "created_at": now_utc()})
+    except Exception:
+        pass
+
+
+async def _start_admin_login_otp(user: dict) -> str:
+    import secrets as _sec
+    from app.services.otp import _issue_email_otp
+    await _issue_email_otp(user["email"])
+    ticket = _sec.token_urlsafe(24)
+    await db.login_tickets.insert_one({"ticket": ticket, "user_id": user["id"], "tries": 0,
+                                       "expires_at": now_utc() + timedelta(minutes=ADMIN_OTP_TICKET_MIN)})
+    return ticket
+
+
+class LoginOtpIn(_PydModel):
+    ticket: str
+    code: str
+
+
+@router.post("/auth/login/otp", response_model=TokenOut)
+@rate_limit("10/minute")
+async def login_otp(request: Request, payload: LoginOtpIn):
+    """Second step of an admin login: the emailed code."""
+    from app.services.otp import _consume_email_otp
+    row = await db.login_tickets.find_one({"ticket": payload.ticket})
+    exp = (row or {}).get("expires_at")
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if not row or not exp or exp <= now_utc() or int(row.get("tries") or 0) >= 5:
+        raise HTTPException(status_code=401, detail="This code has expired. Sign in again.")
+    user = await db.users.find_one({"id": row["user_id"]})
+    if not user or user.get("suspended") or not user.get("is_admin"):
+        raise HTTPException(status_code=401, detail="Sign in again.")
+    if not await _consume_email_otp(user["email"], (payload.code or "").strip()):
+        await db.login_tickets.update_one({"ticket": payload.ticket}, {"$inc": {"tries": 1}})
+        await _log_admin_login(user, request, ok=False, step="otp")
+        raise HTTPException(status_code=401, detail="The code is not correct.")
+    await db.login_tickets.delete_many({"user_id": user["id"]})
+    await _log_admin_login(user, request, ok=True, step="otp")
+    return TokenOut(access_token=create_access_token(user["id"]), user=to_user_out(user))
 
 
 @router.get("/auth/me", response_model=UserOut)
@@ -228,11 +305,17 @@ async def update_me(payload: ProfileUpdate, user: dict = Depends(current_user)):
 @router.post("/auth/change-password")
 async def change_password(payload: ChangePasswordIn, user: dict = Depends(current_user)):
     row = await db.users.find_one({"id": user["id"]})
-    if not row or not verify_password(payload.old_password, row["password_hash"]):
+    if not row or not verify_password(payload.old_password, row.get("password_hash") or ""):
         raise HTTPException(status_code=400, detail="Old password is incorrect")
+    if row.get("is_admin"):
+        if len(payload.new_password) < 8:
+            raise HTTPException(status_code=400, detail="An admin password must have at least 8 characters.")
+        if payload.new_password == payload.old_password:
+            raise HTTPException(status_code=400, detail="Choose a new password, different from the old one.")
     await db.users.update_one(
         {"id": user["id"]},
-        {"$set": {"password_hash": hash_password(payload.new_password)}},
+        {"$set": {"password_hash": hash_password(payload.new_password), "must_change_password": False,
+                  "password_changed_at": now_utc()}},
     )
     return {"ok": True}
 

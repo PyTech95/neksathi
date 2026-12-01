@@ -17,8 +17,10 @@ CONTENT = {"id": "A3", "is_admin": True, "admin_role": "staff", "admin_perms": [
 
 
 def _db(monkeypatch):
+    from app.services import audit as audit_svc
     db = AsyncMongoMockClient()["test"]
     monkeypatch.setattr(team, "db", db)
+    monkeypatch.setattr(audit_svc, "db", db)
     return db
 
 

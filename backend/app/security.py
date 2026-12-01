@@ -19,7 +19,12 @@ def hash_password(pw: str) -> str:
 
 
 def verify_password(pw: str, hashed: str) -> bool:
-    return bcrypt.checkpw(pw.encode("utf-8"), hashed.encode("utf-8"))
+    # An account created by OTP has no password: that is simply "wrong password",
+    # never a server error.
+    try:
+        return bool(hashed) and bcrypt.checkpw(pw.encode("utf-8"), hashed.encode("utf-8"))
+    except Exception:
+        return False
 
 
 def canon_phone(p: Optional[str]) -> str:
@@ -225,6 +230,7 @@ def to_user_out(u: dict) -> UserOut:
         is_super_admin=is_super_admin(u),
         admin_perms=admin_perms(u),
         admin_title=(u.get("admin_title") or None) if u.get("is_admin") else None,
+        must_change_password=bool(u.get("must_change_password")) and bool(u.get("is_admin")),
         is_dealer=bool(u.get("is_dealer", False)),
         vendor_id=u.get("vendor_id"),
         is_org=bool(u.get("is_org", False)),

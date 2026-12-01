@@ -74,7 +74,7 @@ def test_dashboard_business_and_safety(monkeypatch):
         now = now_utc()
         await db.vehicles.insert_one({"id": "V", "owner_id": "u", "plan_expires_at": now + timedelta(days=30)})
         await db.tags.insert_one({"id": "T", "owner_id": "u"})
-        await db.qr_orders.insert_one({"id": "O1", "status": "paid", "paid_at": now, "amount_paise": 99900})
+        await db.qr_orders.insert_one({"id": "O1", "status": "paid", "paid": True, "paid_at": now, "amount_paise": 99900})
         await db.qr_inventory.insert_one({"id": "Q1", "status": "available"})
         await db.qr_inventory.insert_one({"id": "Q2", "status": "sold"})
         await db.users.insert_one({"id": "D", "is_dealer": True})

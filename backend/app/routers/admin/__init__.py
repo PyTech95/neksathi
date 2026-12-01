@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share
+from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center
 
 router = APIRouter()
 router.include_router(users.router)
@@ -14,3 +14,4 @@ router.include_router(dashboard.router)
 router.include_router(team.router)
 router.include_router(referrals.router)
 router.include_router(intruder_share.router)
+router.include_router(security_center.router)
