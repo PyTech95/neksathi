@@ -45,7 +45,10 @@ export default function AdminQR() {
 
   const [searchParams] = useSearchParams();
   useEffect(() => {
-    loadBatches(); loadInv("", "", 0, 50);
+    // Opened from the search box with a serial (?q=NS-0001-000101): show that QR straight away.
+    const first = new URLSearchParams(window.location.search).get("q") || "";
+    if (first) setQ(first);
+    loadBatches(); loadInv("", first, 0, 50);
     api.get("/admin/orgs").then((r) => setOrgs(r.data.results)).catch(() => {});
     api.get("/admin/vendors").then((r) => setVendors(r.data.items || [])).catch(() => {});
   }, [loadBatches, loadInv]);

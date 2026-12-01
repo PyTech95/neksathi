@@ -199,3 +199,26 @@ def test_tool_apis_follow_the_rights():
     assert security.admin_can_call(qr, "/api/admin/search") and security.admin_can_call(acc, "/api/admin/revenue/export.csv")
     assert not security.admin_can_call(qr, "/api/admin/users/export.csv") and not security.admin_can_call(qr, "/api/admin/withdrawals/export.csv")
     assert security.admin_can_call(acc, "/api/admin/recharges/R1/refund", "POST") and not security.admin_can_call(qr, "/api/admin/recharges/R1/refund", "POST")
+
+
+def test_support_enquiries_and_call_logs_come_one_page_at_a_time(db, monkeypatch):
+    from app.routers import calls
+    monkeypatch.setattr(calls, "db", db)
+
+    async def go():
+        now = now_utc()
+        await db.support_tickets.insert_many([{"id": f"T{i}", "status": "open" if i % 2 else "resolved", "created_at": now - timedelta(minutes=i)} for i in range(7)])
+        await db.contact_enquiries.insert_many([{"id": f"E{i}", "subject": f"s{i}", "created_at": now - timedelta(minutes=i), **({"status": "closed"} if i == 0 else {})} for i in range(5)])
+        await db.call_records.insert_many([{"id": f"K{i}", "kind": "incident", "provider": "mock", "created_at": now - timedelta(minutes=i)} for i in range(6)])
+        t1 = await content_mod.admin_list_tickets(SUPER, limit=3)
+        t2 = await content_mod.admin_list_tickets(SUPER, limit=3, skip=6)
+        t_open = await content_mod.admin_list_tickets(SUPER, status_filter="open", limit=50)
+        e_old = await content_mod.admin_list_contacts(SUPER)                       # an older screen sends nothing
+        e_new = await content_mod.admin_list_contacts(SUPER, status="new", limit=2, skip=2)
+        c = await calls.admin_call_records(SUPER, limit=4, skip=4)
+        return t1, t2, t_open, e_old, e_new, c
+    t1, t2, t_open, e_old, e_new, c = asyncio.run(go())
+    assert [x["id"] for x in t1["results"]] == ["T0", "T1", "T2"] and t1["total"] == 7 and [x["id"] for x in t2["results"]] == ["T6"]
+    assert t_open["total"] == 3 and e_old["count"] == 5 and e_old["total"] == 5
+    assert e_new["total"] == 4 and [x["id"] for x in e_new["results"]] == ["E3", "E4"]   # no status saved = still new
+    assert c["matching"] == 6 and [x["id"] for x in c["results"]] == ["K4", "K5"]

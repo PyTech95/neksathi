@@ -343,14 +343,14 @@ async def vobiz_hangup(request: Request, token: str = ""):
 
 
 @router.get("/admin/call-records")
-async def admin_call_records(_: dict = Depends(require_admin), provider: Optional[str] = None, limit: int = 200):
+async def admin_call_records(_: dict = Depends(require_admin), provider: Optional[str] = None, limit: int = 200, skip: int = 0):
     """Admin monitor of masked call attempts (Vobiz/MSG91/mock). Phone numbers
     are masked; owner/target numbers are never returned in full."""
     filt: dict = {"kind": {"$in": ["incident", "tag_guardian"]}}
     if provider:
         filt["provider"] = provider
     out = []
-    async for r in db.call_records.find(filt).sort("created_at", -1).limit(min(limit, 500)):
+    async for r in db.call_records.find(filt).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 500))):
         out.append({
             "id": r["id"], "kind": r.get("kind"), "provider": r.get("provider", "mock"),
             "status": r.get("status"), "final_status": r.get("final_status"),
@@ -368,4 +368,4 @@ async def admin_call_records(_: dict = Depends(require_admin), provider: Optiona
         "mock": await _c({"provider": "mock", "kind": {"$in": ["incident", "tag_guardian"]}}),
         "connected": await _c({"final_status": {"$regex": "complet", "$options": "i"}}),
     }
-    return {"count": len(out), "results": out, "stats": stats}
+    return {"count": len(out), "results": out, "stats": stats, "matching": await _c(filt)}

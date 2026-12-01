@@ -467,14 +467,15 @@ async def admin_list_tickets(
     _: dict = Depends(require_admin),
     status_filter: Optional[str] = None,
     limit: int = 200,
+    skip: int = 0,
 ):
     filt: dict = {}
     if status_filter:
         filt["status"] = status_filter
     items = []
-    async for t in db.support_tickets.find(filt).sort("created_at", -1).limit(limit):
+    async for t in db.support_tickets.find(filt).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 500))):
         items.append(clean(t))
-    return {"count": len(items), "results": items}
+    return {"count": len(items), "results": items, "total": await db.support_tickets.count_documents(filt)}
 
 
 @router.patch("/admin/support/tickets/{ticket_id}")
@@ -498,11 +499,16 @@ async def admin_reply_ticket(ticket_id: str, payload: SupportReplyIn, admin: dic
 
 
 @router.get("/admin/contacts")
-async def admin_list_contacts(_: dict = Depends(require_admin), limit: int = 200):
+async def admin_list_contacts(_: dict = Depends(require_admin), limit: int = 200, skip: int = 0, status: Optional[str] = None):
+    filt: dict = {}
+    if status == "new":                      # older enquiries were saved without a status: they are new too
+        filt["status"] = {"$in": ["new", None]}
+    elif status:
+        filt["status"] = status
     items = []
-    async for c in db.contact_enquiries.find({}).sort("created_at", -1).limit(limit):
+    async for c in db.contact_enquiries.find(filt).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 500))):
         items.append(clean(c))
-    return {"count": len(items), "results": items}
+    return {"count": len(items), "results": items, "total": await db.contact_enquiries.count_documents(filt)}
 
 
 @router.patch("/admin/contacts/{enquiry_id}")

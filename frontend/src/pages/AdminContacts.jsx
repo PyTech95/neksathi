@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
+import Pager from "@/components/Pager";
 import { Mail, Filter, Phone, ExternalLink } from "lucide-react";
 
 const STATUS = ["new", "in_progress", "replied", "closed"];
@@ -9,7 +10,15 @@ export default function AdminContacts() {
   const [items, setItems] = useState([]);
   const [statusFilter, setStatusFilter] = useState("");
 
-  const load = useCallback(async () => setItems((await api.get("/admin/contacts")).data.results), []);
+  const [skip, setSkip] = useState(0);
+  const [limit, setLimit] = useState(25);
+  const [total, setTotal] = useState(0);
+  const load = useCallback(async () => {
+    const p = new URLSearchParams({ skip, limit });
+    if (statusFilter) p.set("status", statusFilter);
+    const r = (await api.get(`/admin/contacts?${p.toString()}`)).data;
+    setItems(r.results); setTotal(r.total ?? r.results.length);
+  }, [skip, limit, statusFilter]);
   useEffect(() => { load(); }, [load]);
 
   const setStatus = async (id, status) => {
@@ -17,7 +26,7 @@ export default function AdminContacts() {
     load();
   };
 
-  const shown = statusFilter ? items.filter((c) => (c.status || "new") === statusFilter) : items;
+  const shown = items;      // the server filters by status and sends one page at a time
 
   return (
     <div className="page" data-testid="admin-contacts-page">
@@ -26,7 +35,7 @@ export default function AdminContacts() {
           <div><h1 style={{ fontSize: 32 }}><Mail size={26} style={{ verticalAlign: "-4px" }} /> Contact <span className="neon">enquiries</span></h1><p className="muted">Messages from the public contact form.</p></div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <Filter size={16} className="muted" />
-            <select className="input" style={{ maxWidth: 180 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="contacts-status-filter">
+            <select className="input" style={{ maxWidth: 180 }} value={statusFilter} onChange={(e) => { setSkip(0); setStatusFilter(e.target.value); }} data-testid="contacts-status-filter">
               <option value="">All statuses</option>
               {STATUS.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
             </select>
@@ -59,6 +68,7 @@ export default function AdminContacts() {
             );
           })}
         </div>
+        {total > limit && <Pager skip={skip} limit={limit} total={total} onSkip={setSkip} onLimit={(n) => { setLimit(n); setSkip(0); }} />}
       </div>
     </div>
   );

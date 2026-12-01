@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
+import Pager from "@/components/Pager";
 import { Phone, RefreshCw, ParkingCircle, ShieldAlert, PlayCircle } from "lucide-react";
 
 const providerChip = (p) => ({
@@ -19,13 +20,16 @@ export default function AdminCalls() {
   const [provider, setProvider] = useState("");
   const [loading, setLoading] = useState(true);
 
+  const [skip, setSkip] = useState(0);
+  const [limit, setLimit] = useState(50);
   const load = useCallback(async (p = provider) => {
     setLoading(true);
     try {
-      const qs = p ? `?provider=${p}` : "";
-      setData((await api.get(`/admin/call-records${qs}`)).data);
+      const qs = new URLSearchParams({ skip, limit });
+      if (p) qs.set("provider", p);
+      setData((await api.get(`/admin/call-records?${qs.toString()}`)).data);
     } finally { setLoading(false); }
-  }, [provider]);
+  }, [provider, skip, limit]);
   useEffect(() => { load(); }, [load]);
 
   return (
@@ -46,7 +50,7 @@ export default function AdminCalls() {
 
         <div className="glass card-pad" style={{ padding: 22 }}>
           <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-            <select className="input" style={{ maxWidth: 200 }} value={provider} onChange={(e) => { setProvider(e.target.value); load(e.target.value); }} data-testid="calls-provider-filter">
+            <select className="input" style={{ maxWidth: 200 }} value={provider} onChange={(e) => { setSkip(0); setProvider(e.target.value); }} data-testid="calls-provider-filter">
               <option value="">All providers</option>
               <option value="vobiz">Vobiz (live)</option>
               <option value="msg91">MSG91</option>
@@ -83,6 +87,7 @@ export default function AdminCalls() {
               </tbody>
             </table>
           </div>
+          {(data.matching ?? 0) > limit && <Pager skip={skip} limit={limit} total={data.matching} onSkip={setSkip} onLimit={(n) => { setLimit(n); setSkip(0); }} sizes={[50, 100, 200]} />}
         </div>
       </div>
     </div>

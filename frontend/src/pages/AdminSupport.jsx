@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
+import Pager from "@/components/Pager";
 import { Inbox, Filter, Send, Loader2, User } from "lucide-react";
 
 const STATUS_COLOR = { open: "#f5a524", in_progress: "#e92546", resolved: "#34d399", closed: "#8891a7" };
@@ -14,11 +15,16 @@ export default function AdminSupport() {
   const [newStatus, setNewStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [skip, setSkip] = useState(0);
+  const [limit, setLimit] = useState(25);
+  const [total, setTotal] = useState(0);
   const load = useCallback(async (sf = statusFilter) => {
-    const q = sf ? `?status_filter=${sf}` : "";
-    setTickets((await api.get(`/admin/support/tickets${q}`)).data.results);
+    const p = new URLSearchParams({ skip, limit });
+    if (sf) p.set("status_filter", sf);
+    const r = (await api.get(`/admin/support/tickets?${p.toString()}`)).data;
+    setTickets(r.results); setTotal(r.total ?? r.results.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [statusFilter, skip, limit]);
   useEffect(() => { load(); }, [load]);
 
   const open = (t) => { setActive(t); setReply(""); setNewStatus(t.status); };
@@ -45,7 +51,7 @@ export default function AdminSupport() {
           <div><h1 style={{ fontSize: 32 }}><Inbox size={26} style={{ verticalAlign: "-4px" }} /> Support <span className="neon">inbox</span></h1><p className="muted">Reply to user tickets and manage their status.</p></div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <Filter size={16} className="muted" />
-            <select className="input" style={{ maxWidth: 180 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="support-status-filter">
+            <select className="input" style={{ maxWidth: 180 }} value={statusFilter} onChange={(e) => { setSkip(0); setStatusFilter(e.target.value); }} data-testid="support-status-filter">
               <option value="">All statuses</option>
               {STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
             </select>
@@ -70,6 +76,7 @@ export default function AdminSupport() {
                 <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>{new Date(t.created_at).toLocaleString()} · {(t.replies || []).length} repl{(t.replies || []).length === 1 ? "y" : "ies"}</p>
               </button>
             ))}
+            {total > limit && <Pager skip={skip} limit={limit} total={total} onSkip={setSkip} onLimit={(n) => { setLimit(n); setSkip(0); }} />}
           </div>
 
           {active && (
