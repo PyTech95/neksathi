@@ -115,6 +115,9 @@ function ThemeManager() {
 function Navigation() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  // Public Digital Card website (/c/<id>) is a standalone static site — no app
+  // chrome at all, so a scanner just sees the card's own page.
+  if (pathname.startsWith("/c/")) return null;
   // In the installed app, never show the marketing website header — always the
   // app's own top bar (logo + notifications only).
   if (Capacitor.isNativePlatform() || !isWebsitePath(pathname)) {
@@ -146,6 +149,7 @@ function Home() {
 function AppChrome() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  if (pathname.startsWith("/c/")) return null;   // standalone public card site
   if (user && !isWebsitePath(pathname)) return <BottomNav />;
   return null;
 }

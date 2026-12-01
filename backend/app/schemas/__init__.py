@@ -5,7 +5,7 @@ from .devices import DeviceIn, DeviceOut, DevicePingIn, IntruderIn, IntruderEven
 from .family import FamilyCreateIn, FamilyJoinIn, FamilyAddByPhoneIn, SharingIn, ActivityIn, StatusIn, AlertRulesIn, ZoneMuteIn, CheckInIn, CheckInRespondIn, NudgeIn, TempCircleIn, TempJoinIn, CirclePingIn
 from .community import CommunityPostIn
 from .tags import TagIn, TagOut, PublicTagOut, TagAlertIn, TagCallIn
-from .cards import CardIn, CardOut, CardMessageIn
+from .cards import CardIn, CardOut, CardMessageIn, CardSummaryOut, CardInquiryOut
 from .billing import PlanOut, PlanIn, CheckoutIn, ConfirmIn, SubscriptionOut
 from .support import ContactFormIn, SupportTicketIn, SupportReplyIn, FAQIn, ContactStatusIn
 from .admin import BulkGenerateIn, ClaimIn, AssignDealerIn, VendorActiveIn, OrgActiveIn, OrgTagRegisterIn, BlackspotIn, BlackspotOut, VendorIn, VendorOrderIn, VendorPaymentIn, GDriveConfigIn, DriveEvidenceIn, DealerAccountIn, OrgIn, OrgAccountIn

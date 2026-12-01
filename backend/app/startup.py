@@ -103,6 +103,11 @@ async def on_startup():
     await db.alerts.create_index([("vehicle_id", 1), ("created_at", -1)])
     await db.sos_videos.create_index([("vehicle_id", 1), ("created_at", -1)])
     await db.sos_videos.create_index([("user_id", 1), ("created_at", -1)])
+    # Share Tap / Digital Card
+    await db.cards.create_index("owner_id")
+    await db.cards.create_index("qr_id", unique=True)
+    await db.card_inquiries.create_index([("card_id", 1), ("created_at", -1)])
+    await db.card_inquiries.create_index([("owner_id", 1), ("is_read", 1)])
     # Family location trail: fast per-member day queries + auto-delete after 7 days
     # (keep a rolling week — on day 8 the oldest day drops off the server by itself).
     # Guarded: an index failure here must NEVER abort startup (that would take the

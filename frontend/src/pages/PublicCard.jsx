@@ -1,28 +1,53 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import api, { API } from "@/lib/api";
-import { ACCENTS } from "@/pages/Cards";
-import { Phone, Mail, Globe, MapPin, Download, Twitter, Linkedin, Instagram, Github, MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import "@/styles/card.css";
+import { Phone, MapPin, UserPlus, Send, CheckCircle2 } from "lucide-react";
 
-const SOCIAL_ICON = { twitter: <Twitter size={18} />, linkedin: <Linkedin size={18} />, instagram: <Instagram size={18} />, github: <Github size={18} />, whatsapp: <MessageCircle size={18} /> };
-const socialUrl = (k, v) => {
-  if (/^https?:\/\//i.test(v)) return v;
-  const u = v.replace(/^@/, "");
-  return { twitter: `https://twitter.com/${u}`, linkedin: `https://linkedin.com/in/${u}`, instagram: `https://instagram.com/${u}`, github: `https://github.com/${u}`, whatsapp: `https://wa.me/${u.replace(/[^0-9]/g, "")}` }[k] || v;
+const WA = (v) => {
+  const n = (v || "").replace(/[^\d]/g, "");
+  if (!n) return "";
+  return n.length === 10 ? "91" + n : n;
 };
+const socialUrl = (k, v) => {
+  if (!v) return "";
+  if (/^https?:\/\//i.test(v)) return v;
+  const u = v.replace(/^@/, "").replace(/^.*\//, "");
+  return {
+    linkedin: `https://linkedin.com/in/${u}`,
+    facebook: `https://facebook.com/${u}`,
+    instagram: `https://instagram.com/${u}`,
+  }[k] || (v.includes(".") ? `https://${v}` : v);
+};
+
+const SVG = {
+  linkedin: <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M4.98 3.5A2.5 2.5 0 1 0 5 8.5a2.5 2.5 0 0 0-.02-5ZM3 9h4v12H3V9Zm6 0h3.8v1.7h.05c.53-1 1.82-2.05 3.75-2.05C20.4 8.65 21 11 21 14.1V21h-4v-6.1c0-1.45-.03-3.3-2-3.3-2 0-2.3 1.57-2.3 3.2V21H9V9Z" /></svg>,
+  facebook: <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M14 9h3l.4-3H14V4.3c0-.85.3-1.3 1.5-1.3H17V.2C16.6.15 15.6 0 14.5 0 11.9 0 10 1.57 10 4v2H7v3h3v9h4V9Z" /></svg>,
+  instagram: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="3.6" /><circle cx="17.3" cy="6.7" r="1.1" fill="#fff" stroke="none" /></svg>,
+  whatsapp: <svg width="19" height="19" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15.05L2 22l5.1-1.33A10 10 0 1 0 12 2Z" /></svg>,
+};
+const WA_ICON = <svg width="21" height="21" viewBox="0 0 24 24" fill="#25D366"><path d="M12 2a10 10 0 0 0-8.6 15.05L2 22l5.1-1.33A10 10 0 1 0 12 2Zm5.3 14.1c-.22.63-1.28 1.2-1.77 1.24-.47.05-.9.23-3.04-.63-2.57-1-4.2-3.63-4.32-3.8-.13-.17-1.04-1.38-1.04-2.63s.65-1.87.88-2.12c.23-.25.5-.31.67-.31l.48.01c.16.01.37-.06.58.44.22.52.74 1.8.8 1.93.07.13.11.28.02.45-.26.52-.53.74-.66 1-.13.17-.27.37-.12.63.16.26.7 1.14 1.5 1.85 1.03.92 1.9 1.2 2.16 1.34.26.13.42.11.57-.07.16-.17.67-.77.84-1.04.17-.26.35-.22.58-.13.24.09 1.5.71 1.76.84.26.13.43.19.5.3.06.12.06.66-.16 1.29Z" /></svg>;
 
 export default function PublicCard() {
   const { qrId } = useParams();
   const [c, setC] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [msg, setMsg] = useState({ from_name: "", from_phone: "", from_email: "", body: "" });
+  const [msg, setMsg] = useState({ from_name: "", from_phone: "", body: "" });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [slide, setSlide] = useState(0);
 
   useEffect(() => {
     api.get(`/public/card/${qrId}`).then((r) => setC(r.data)).catch(() => setNotFound(true)).finally(() => setLoading(false));
   }, [qrId]);
+
+  const slides = c?.slider_images || [];
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const t = setInterval(() => setSlide((p) => (p + 1) % slides.length), 3000);
+    return () => clearInterval(t);
+  }, [slides.length]);
 
   const send = async (e) => {
     e.preventDefault(); setBusy(true);
@@ -30,67 +55,119 @@ export default function PublicCard() {
     catch (e) { alert(e?.response?.data?.detail || "Could not send"); } finally { setBusy(false); }
   };
 
-  if (loading) return <div className="page"><div className="spinner" /></div>;
-  if (notFound) return <div className="page container-nk center"><div className="glass card-pad" style={{ maxWidth: 460, margin: "40px auto", padding: 40 }} data-testid="card-not-found"><h1 style={{ fontSize: 28 }}>Card not found</h1></div></div>;
+  if (loading) return <div className="nkc nkc-public"><div className="nkc-site"><div className="nkc-center"><div className="nkc-spin" /></div></div></div>;
+  if (notFound || !c) return <div className="nkc nkc-public"><div className="nkc-site"><div className="nkc-center" data-testid="card-not-found"><div><h1 style={{ fontSize: 26 }}>Card not found</h1><p style={{ color: "#71717F", marginTop: 8 }}>Ye link kaam nahi kar raha.</p></div></div></div></div>;
 
-  const accent = ACCENTS[c.accent] || ACCENTS.neon;
+  const biz = c.business_name || c.company || c.display_name || "Card";
+  const logo = c.logo_base64 || c.photo_base64;
+  const waNum = WA(c.whatsapp || c.phone);
+  const waHref = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent("Hello " + biz)}` : "";
+  const mapHref = c.map_link || (c.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}` : "");
   const vcfUrl = `${API}/public/card/${qrId}/vcf?dl=1`;
-  const socials = Object.entries(c.socials || {}).filter(([, v]) => v);
+  const socials = [
+    ["linkedin", socialUrl("linkedin", c.socials?.linkedin), "s-li"],
+    ["facebook", socialUrl("facebook", c.socials?.facebook), "s-fb"],
+    ["instagram", socialUrl("instagram", c.socials?.instagram), "s-ig"],
+    waHref ? ["whatsapp", waHref, "s-wa"] : null,
+  ].filter((x) => x && x[1]);
+  const products = (c.products || []).filter((p) => p.image_base64);
+  const blocks = (c.content_blocks || []).filter((b) => b.image_base64 || b.text || b.heading);
 
   return (
-    <div className="page" data-testid="public-card-page">
-      <div className="container-nk" style={{ maxWidth: 480 }}>
-        <div className="glass card-pad" style={{ padding: 0, overflow: "hidden" }}>
-          <div style={{ height: 90, background: accent }} />
-          <div className="card-pad" style={{ padding: 26, marginTop: -46 }}>
-            <div style={{ width: 92, height: 92, borderRadius: 24, background: accent, display: "grid", placeItems: "center", fontFamily: "Chakra Petch", fontSize: 38, fontWeight: 700, border: "3px solid #0d0d1a", overflow: "hidden" }}>
-              {c.photo_base64 ? <img src={c.photo_base64} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (c.display_name?.[0] || "?")}
-            </div>
-            <h1 style={{ fontSize: 28, marginTop: 14 }} data-testid="card-public-name">{c.display_name}</h1>
-            <p className="muted" style={{ fontSize: 15 }}>{[c.title, c.company].filter(Boolean).join(" · ")}</p>
-            {c.bio && <p style={{ marginTop: 12, fontSize: 15, lineHeight: 1.55 }}>{c.bio}</p>}
+    <div className="nkc nkc-public">
+      <div className="nkc-site" data-testid="public-card-page">
+        {/* hero */}
+        <div className="nkc-cover" style={c.cover_base64 ? { backgroundImage: `url(${c.cover_base64})` } : undefined}>
+          <div className="nkc-wlogo">{logo ? <img src={logo} alt="logo" /> : <span className="ph">{(biz[0] || "?").toUpperCase()}</span>}</div>
+        </div>
+        <div className="nkc-whead">
+          <h1 data-testid="card-public-name">{biz}</h1>
+          <div className="own">{[c.display_name, c.role || c.title].filter(Boolean).join(" · ")}</div>
+          {(c.tagline || c.since_year) && <div className="tag">{[c.tagline, c.since_year ? `Since ${c.since_year}` : null].filter(Boolean).join(" · ")}</div>}
 
-            <a href={vcfUrl} className="btn btn-primary btn-block" style={{ marginTop: 18 }} data-testid="save-contact-btn"><Download size={17} /> Save contact (vCard)</a>
-
-            <div className="grid grid-2" style={{ marginTop: 14, gap: 10 }}>
-              {c.phone && <a href={`tel:${c.phone}`} className="btn btn-ghost btn-sm" style={{ justifyContent: "center" }} data-testid="card-call"><Phone size={15} /> Call</a>}
-              {c.email && <a href={`mailto:${c.email}`} className="btn btn-ghost btn-sm" style={{ justifyContent: "center" }} data-testid="card-mail"><Mail size={15} /> Email</a>}
-              {c.website && <a href={c.website} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" style={{ justifyContent: "center" }} data-testid="card-web"><Globe size={15} /> Website</a>}
-              {c.address && <span className="btn btn-ghost btn-sm" style={{ justifyContent: "center" }}><MapPin size={15} /> {c.address.slice(0, 18)}</span>}
-            </div>
-
-            {socials.length > 0 && (
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-                {socials.map(([k, v]) => (
-                  <a key={k} href={socialUrl(k, v)} target="_blank" rel="noreferrer" className="chip" style={{ padding: "9px 12px" }} data-testid={`card-social-link-${k}`}>{SOCIAL_ICON[k] || null} {k}</a>
-                ))}
-              </div>
-            )}
+          <div className="nkc-wbtns">
+            {c.phone && <a className="nkc-wb" href={`tel:${c.phone}`} data-testid="card-call"><span className="ic"><Phone size={20} color="#D81E40" /></span>Call</a>}
+            {waHref && <a className="nkc-wb wa" href={waHref} target="_blank" rel="noreferrer" data-testid="card-whatsapp"><span className="ic">{WA_ICON}</span>WhatsApp</a>}
+            {mapHref && <a className="nkc-wb" href={mapHref} target="_blank" rel="noreferrer" data-testid="card-directions"><span className="ic"><MapPin size={20} color="#D81E40" /></span>Directions</a>}
+            <a className="nkc-wb" href={vcfUrl} data-testid="save-contact-btn"><span className="ic"><UserPlus size={20} color="#D81E40" /></span>Save</a>
           </div>
+
+          {socials.length > 0 && (
+            <div className="nkc-wsoc">
+              {socials.map(([k, href, cls]) => <a key={k} className={cls} href={href} target="_blank" rel="noreferrer" data-testid={`card-social-${k}`}>{SVG[k]}</a>)}
+            </div>
+          )}
         </div>
 
-        {/* Contact form */}
-        <div className="glass card-pad" style={{ padding: 24, marginTop: 18 }}>
+        {/* slider */}
+        {slides.length > 0 && (
+          <div className="nkc-carousel" data-testid="card-slider">
+            {slides.map((s, i) => <div key={i} className={`slide${i === slide ? " on" : ""}`} style={{ backgroundImage: `url(${s})` }} />)}
+            {slides.length > 1 && <div className="dots">{slides.map((_, i) => <i key={i} className={i === slide ? "on" : ""} />)}</div>}
+          </div>
+        )}
+
+        {/* about / mission / vision */}
+        {c.about_us && <div className="nkc-wsec band"><div className="nkc-kick">Who we are</div><h2>About Us</h2><div className="nkc-ul" /><p>{c.about_us}</p></div>}
+        {c.mission && <div className="nkc-wsec"><div className="nkc-kick">Our Mission</div><h2>Mission</h2><div className="nkc-ul" /><p>{c.mission}</p></div>}
+        {c.vision && <div className="nkc-wsec"><div className="nkc-kick">Our Vision</div><h2>Vision</h2><div className="nkc-ul" /><p>{c.vision}</p></div>}
+
+        {/* products */}
+        {products.length > 0 && (
+          <>
+            <div className="nkc-wsec"><div className="nkc-kick">What we offer</div><h2>Our Products</h2><div className="nkc-ul" /></div>
+            <div className="nkc-wgal">
+              {products.map((p, i) => <div className="nkc-wgi" key={i}><img src={p.image_base64} alt={p.name || ""} />{p.name && <span>{p.name}</span>}</div>)}
+            </div>
+          </>
+        )}
+
+        {/* content blocks */}
+        {blocks.map((b, i) => (
+          <div className="nkc-wcblk" key={i}>
+            {b.image_base64 && <div className="img"><img src={b.image_base64} alt={b.heading || ""} /></div>}
+            {b.heading && <h3>{b.heading}</h3>}
+            {b.text && <p>{b.text}</p>}
+          </div>
+        ))}
+
+        {/* contact */}
+        {(c.address || mapHref) && (
+          <>
+            <div className="nkc-wsec"><div className="nkc-kick">Visit us</div><h2>Contact</h2><div className="nkc-ul" /></div>
+            {c.address && <div className="nkc-waddr"><div className="ic"><MapPin size={18} /></div><p>{c.address}</p></div>}
+            {mapHref && <a className="nkc-wmap" href={mapHref} target="_blank" rel="noreferrer" data-testid="card-map"><div className="nkc-wpin"><i /></div><div className="nkc-wmapbtn"><MapPin size={13} color="#A90E2E" /> Open in Maps</div></a>}
+          </>
+        )}
+
+        {/* inquiry form */}
+        <div className="nkc-wform">
           {sent ? (
-            <div className="center" data-testid="card-message-sent" style={{ padding: 10 }}>
-              <CheckCircle2 size={44} color="#e92546" />
-              <h3 style={{ fontSize: 20, marginTop: 10 }}>Message sent!</h3>
-              <p className="muted">{c.display_name} will get back to you.</p>
+            <div className="nkc-wsent" data-testid="card-message-sent">
+              <CheckCircle2 size={44} color="#12A150" />
+              <h3 style={{ marginTop: 8 }}>Inquiry bhej di!</h3>
+              <p style={{ color: "#71717F", fontSize: 13 }}>{c.display_name} jald hi aapse sampark karega.</p>
             </div>
           ) : (
             <form onSubmit={send}>
-              <h3 style={{ fontSize: 19, marginBottom: 12 }}>Leave a message</h3>
-              <div className="field"><label>Your name</label><input className="input" value={msg.from_name} onChange={(e) => setMsg({ ...msg, from_name: e.target.value })} required data-testid="msg-name" /></div>
-              <div className="grid grid-2">
-                <div className="field"><label>Phone (optional)</label><input className="input" value={msg.from_phone} onChange={(e) => setMsg({ ...msg, from_phone: e.target.value })} data-testid="msg-phone" /></div>
-                <div className="field"><label>Email (optional)</label><input className="input" value={msg.from_email} onChange={(e) => setMsg({ ...msg, from_email: e.target.value })} data-testid="msg-email" /></div>
-              </div>
-              <div className="field"><label>Message</label><textarea className="input" rows={3} value={msg.body} onChange={(e) => setMsg({ ...msg, body: e.target.value })} required data-testid="msg-body" /></div>
-              <button className="btn btn-primary btn-block" disabled={busy} data-testid="send-message-btn"><Send size={16} /> {busy ? "Sending…" : "Send message"}</button>
+              <h3>Inquiry Now</h3>
+              <input className="nkc-input" placeholder="Sunil Kumar" value={msg.from_name} onChange={(e) => setMsg({ ...msg, from_name: e.target.value })} required data-testid="inq-name" />
+              <input className="nkc-input" placeholder="+91 90000 00000" value={msg.from_phone} onChange={(e) => setMsg({ ...msg, from_phone: e.target.value })} data-testid="inq-phone" />
+              <textarea className="nkc-input" rows={3} placeholder="Mujhe aapke products ke baare me jaankari chahiye…" value={msg.body} onChange={(e) => setMsg({ ...msg, body: e.target.value })} required data-testid="inq-body" />
+              <button className="nkc-wsend" disabled={busy} data-testid="inq-send"><Send size={16} /> {busy ? "Sending…" : "Send Inquiry"}</button>
             </form>
           )}
         </div>
-        <p className="center muted" style={{ marginTop: 22, fontSize: 12 }}>Powered by Nek Sathi · Share Tap</p>
+
+        {/* footer — no "Powered by" */}
+        <div className="nkc-wfoot">
+          <h3>{biz}</h3>
+          {socials.length > 0 && <div className="nkc-wsoc">{socials.map(([k, href, cls]) => <a key={k} className={cls} href={href} target="_blank" rel="noreferrer">{SVG[k]}</a>)}</div>}
+          <small>© {new Date().getFullYear()} {biz} · All rights reserved</small>
+        </div>
+
+        {/* floating whatsapp */}
+        {waHref && <a className="nkc-float" href={waHref} target="_blank" rel="noreferrer" aria-label="WhatsApp" data-testid="card-float-wa"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15.05L2 22l5.1-1.33A10 10 0 1 0 12 2Z" /></svg></a>}
       </div>
     </div>
   );
