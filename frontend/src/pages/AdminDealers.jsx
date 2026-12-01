@@ -66,7 +66,7 @@ export default function AdminDealers() {
                 {dealers.length === 0 && <tr><td style={td} colSpan={6} className="muted">No dealers yet.</td></tr>}
                 {dealers.map((v) => (
                   <tr key={v.id} style={{ borderTop: "1px solid rgba(179,18,47,.12)" }} data-testid={`dealer-${v.name}`}>
-                    <td style={td}><Link to={`/admin/dealers/${v.id}`} style={{ color: "#ff5a74", fontWeight: 700, textDecoration: "none" }} data-testid={`open-dealer-${v.name}`}>{v.name}</Link></td><td style={td} className="muted">{v.contact_name || v.phone || "—"}</td>
+                    <td style={td}><Link to={`/admin/dealers/${v.id}`} style={{ color: "#ff5a74", fontWeight: 700, textDecoration: "none" }} data-testid={`open-dealer-${v.name}`}>{v.name}</Link>{v.parent_name && <div className="muted" style={{ fontSize: 11.5 }} data-testid={`sub-of-${v.name}`}>Sub-distributor of {v.parent_name}</div>}</td><td style={td} className="muted">{v.contact_name || v.phone || "—"}</td>
                     <td style={td} className="muted">{v.city || "—"}</td><td style={td}>{v.qr_assigned ?? v.total_qty ?? 0}</td>
                     <td style={td}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

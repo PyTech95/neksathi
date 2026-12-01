@@ -22,6 +22,8 @@ import AdminWithdrawals from "@/pages/AdminWithdrawals";
 import AdminMoneySettings from "@/pages/AdminMoneySettings";
 import AdminReferrals from "@/pages/AdminReferrals";
 import PayReturn from "@/pages/PayReturn";
+import AdminContent from "@/pages/AdminContent";
+import { BlogList, BlogPost } from "@/pages/Blog";
 import DealerLayout from "@/components/DealerLayout";
 import DealerWallet from "@/pages/DealerWallet";
 import DealerSubs from "@/pages/DealerSubs";
@@ -208,6 +210,8 @@ function Shell() {
           <Route path="/explore" element={<GuestHome />} />
           <Route path="/scan/:qrId" element={<PublicScan />} />
           <Route path="/contact" element={<WebOnly><Contact /></WebOnly>} />
+          <Route path="/blog" element={<WebOnly><BlogList /></WebOnly>} />
+          <Route path="/blog/:slug" element={<WebOnly><BlogPost /></WebOnly>} />
           <Route path="/partner" element={<WebOnly><PartnerPage /></WebOnly>} />
           <Route path="/for/:persona" element={<WebOnly><PersonaLanding /></WebOnly>} />
           <Route path="/t/:qrId" element={<PublicTag />} />
@@ -273,6 +277,7 @@ function Shell() {
             <Route path="/admin/withdrawals" element={<AdminWithdrawals />} />
             <Route path="/admin/settings" element={<AdminMoneySettings />} />
             <Route path="/admin/referrals" element={<AdminReferrals />} />
+            <Route path="/admin/content" element={<AdminContent />} />
             <Route path="/admin/qr" element={<AdminQR />} />
             <Route path="/admin/dealers" element={<AdminDealers />} />
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />

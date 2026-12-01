@@ -483,7 +483,7 @@ async def _move_stock(src: dict, dst: dict, count: int):
     cursor = db.qr_inventory.find(_inv_q(src, {"status": "sold"})).sort("serial_no", 1).limit(int(count))
     async for d in cursor:
         r = await db.qr_inventory.update_one(
-            {"id": d["id"], "status": "sold", "sold_to_vendor": src.get("name")},
+            _inv_q(src, {"id": d["id"], "status": "sold"}),
             {"$set": {"sold_vendor_id": dst["id"], "sold_to_vendor": dst["name"],
                       "moved_from_vendor_id": src["id"], "moved_at": now_utc()}})
         if r.modified_count:

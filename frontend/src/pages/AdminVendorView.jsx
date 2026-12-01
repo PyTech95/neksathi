@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import Pager from "@/components/Pager";
-import { ArrowLeft, Store, QrCode, PackageOpen, PackageCheck, Ban, Users, Clock, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Store, QrCode, PackageOpen, PackageCheck, Ban, Users, Clock, CheckCircle2, Wallet } from "lucide-react";
 
 const PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
@@ -69,7 +69,10 @@ export default function AdminVendorView() {
   return (
     <div className="page" data-testid="admin-vendor-view">
       <div className="container-nk">
-        <Link to="/admin/dealers" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Dealers</Link>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+          <Link to="/admin/dealers" className="nav-link" style={{ display: "inline-flex" }}><ArrowLeft size={16} /> Distributors</Link>
+          <Link to={`/admin/wallets/${id}`} className="btn btn-primary btn-sm" data-testid="vendor-open-wallet"><Wallet size={14} /> Wallet and commission</Link>
+        </div>
         <h1 style={{ fontSize: 30, marginBottom: 4 }}><Store size={24} style={{ verticalAlign: "-3px" }} /> {data.vendor.name}</h1>
         <p className="muted" style={{ marginBottom: 20 }}>{data.vendor.city ? `${data.vendor.city} · ` : ""}{data.vendor.phone || ""}</p>
 

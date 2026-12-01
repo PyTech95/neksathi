@@ -393,3 +393,32 @@ def test_money_settings_round_trip_and_pct_rounding(monkeypatch):
     assert s["default_commission_pct"] == 12.5 and s["min_first_recharge_rupees"] == 15000 and s["max_reward_rupees"] == 100
     assert W.pct_of(49900, 10) == 4990 and W.pct_of(99900, 12.5) == 12488 and W.pct_of(0, 10) == 0
     assert W.rupees_to_paise(199.80) == 19980
+
+
+def test_rename_keeps_stock_and_delete_is_blocked_when_money_or_people_exist(monkeypatch):
+    from app.routers.admin import content as ct
+    from app.schemas import VendorIn
+    db = _db(monkeypatch)
+    monkeypatch.setattr(ct, "db", db)
+
+    async def go():
+        await db.vendors.update_one({"id": "V1"}, {"$set": {"created_at": now_utc()}})
+        await ct.admin_vendor_update("V1", VendorIn(name="City Motors Gurugram"), _=SUPER)
+        named = await db.qr_inventory.count_documents({"sold_to_vendor": "City Motors Gurugram"})
+        made = await wr.dealer_sub_create(wr.SubIn(name="Ravi Auto", phone="9876543210", email="ravi@x.in", password="secret1", commission_pct=5), user=DEALER)
+        moved = await wr.dealer_sub_give_stock(made["id"], wr.SubStockIn(count=2), user=DEALER)      # still works after the rename
+        out = []
+        for vid in ("V1", made["id"]):
+            try:
+                await ct.admin_vendor_delete(vid, _=SUPER)
+                out.append(None)
+            except HTTPException as e:
+                out.append(e.status_code)
+        listed = await ct.admin_vendors_list(_=SUPER)
+        return named, moved["moved"], out, listed
+
+    named, moved, out, listed = asyncio.run(go())
+    assert named == 5 and moved == 2
+    assert out == [400, None]                 # has sub-distributors -> blocked; an empty new sub can be deleted
+    sub = next(v for v in listed["items"] if v["id"] == "V2")
+    assert sub["parent_name"] == "City Motors Gurugram"

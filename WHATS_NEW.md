@@ -1,3 +1,106 @@
+# December 2026: admin console, admin rights, wallet, sub-distributors, referral, Cashfree, intruder share, blog
+
+This covers all eleven points of the change request (Parts A to G) plus admin
+rights, sub-distributors and the content section. Backend: 143 offline tests
+pass (`tests/test_admin_dashboard.py`, `test_admin_team.py`,
+`test_wallet_ledger.py`, `test_wallet.py`, `test_referral.py`,
+`test_cashfree.py`, `test_intruder_share.py`, `test_blog_content.py`).
+Frontend: `npm run build` passes.
+
+## What changed
+
+| Part | What | Where to find it |
+| - | - | - |
+| A, B | Distributor assign page (next serial, plate scan, plan boxes) and customer details | Distributor portal: Activate a QR, My customers |
+| C | Cashfree next to Razorpay, one active gateway | Admin: QR orders, "Payment gateway" (Super Admin) |
+| D | Share an intruder capture on WhatsApp with a private 72-hour link | Admin: Intruder captures, "Share with customer" |
+| E | Super admin dashboard with a left menu | Admin: Dashboard |
+| F | Distributor wallet, commission, ledger, withdraw requests | Distributor: Wallet. Admin: Distributor wallets, Withdraw requests |
+| G | Referral in rupees, customer wallet, tokens removed | Customer: Wallet, Refer and earn. Admin: Referral report |
+| New | Admins with selected rights | Admin: Team and rights (Super Admin) |
+| New | Sub-distributors under a distributor | Distributor: Sub-distributors |
+| New | Blog posts, social links, FAQs | Admin: Blog and social. Website: /blog |
+| New | Every percentage and amount in one place | Admin: Commission and referral (Super Admin) |
+
+## Money rules (all changeable in Admin, "Commission and referral")
+
+- Wallet system for distributors ships **OFF**. While it is off, distributors
+  activate as before and no commission is paid. Add each distributor's advance
+  in *Distributor wallets*, then switch it on.
+- Cash activation: the full plan price leaves the distributor's wallet when the
+  OTP is verified. Low balance blocks the activation. "Customer pays online"
+  does not touch the distributor's wallet.
+- Commission: the distributor's own percentage (default 10%) on the full plan
+  price, on the first sale, every renewal (switch) and every upgrade.
+- Sub-distributor: gets QR stock and wallet balance from their distributor. The
+  distributor sets the sub's percentage and keeps the difference.
+- Withdraw: only earned commission, minimum Rs 500, paid by the admin (UTR) or
+  rejected with a reason (the money goes back). Sub-distributors cannot withdraw.
+- Referral: friend gets 10% off their first plan bought online, the referrer
+  gets 10% of the plan price in their wallet. Not for distributor activations.
+- First recharge minimum Rs 10,000 (a different amount can be set per distributor).
+
+## How to test
+
+1. Log in as the Super Admin. Open **Team and rights**, add an admin with the
+   "QR manager" role, log in as that admin: only Car QR and QR orders show, and
+   typing `/admin/users` shows "You do not have access".
+2. **Distributor wallets**: open a distributor, *Add money* Rs 10,000 with a
+   note. Open **Commission and referral** and switch the wallet system ON.
+3. Log in as that distributor. **Activate a QR** with Cash: the page shows
+   "Wallet after this activation". After the OTP the wallet shows the plan
+   debit and a Commission entry. Try a plan above the balance: it is blocked.
+4. **Sub-distributors**: add one with 12%, give 5 QR and Rs 2,000. Log in as
+   the sub, activate a QR: the sub gets 12%, the distributor gets the rest.
+5. **Wallet**, *Withdraw*: ask for the commission. As admin open **Withdraw
+   requests**, mark it paid with a UTR, or reject it and see the money return.
+6. Referral: create two customer accounts. Apply the first one's code on the
+   second, buy a plan: checkout shows "Referral discount", and the first
+   account's wallet gets the reward. Change the percentages in settings and
+   repeat with new accounts.
+7. Cashfree: in QR orders, save Sandbox keys, choose Cashfree as the active
+   gateway, buy a plan with a sandbox card. The order is marked paid only
+   after the server confirms it with Cashfree. Switch back to Razorpay: it
+   works as before.
+8. **Intruder captures**: "Share with customer". Send is disabled until the box
+   is ticked and the number is valid. Open the link from the message, then
+   switch it off from the share log and open it again.
+9. **Blog and social**: write a post, save as draft (not on /blog), publish
+   (now on /blog). Save an Instagram link and see it in the website footer.
+
+## New environment variables (all optional)
+
+| Name | Meaning |
+| - | - |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` | Cashfree keys on the server (`sandbox` or `production`). Used first if set; otherwise the keys saved in the admin panel are used. |
+| `API_PUBLIC_URL` | Public address of the API (falls back to `PUBLIC_APP_URL`). Used as the Cashfree `notify_url`. |
+| `WALLET_DRY_RUN_RECHARGE=1` | Developer machine only: lets a test gateway fill a wallet. Never set it on the live server. |
+
+In the Cashfree dashboard: whitelist `neksathi.in` and set the webhook to
+`https://api.neksathi.in/api/payments/cashfree/webhook`.
+
+## Database
+
+No existing field is renamed or removed. New collections: `wallets`,
+`wallet_ledger`, `wallet_recharges`, `withdrawals`, `intruder_shares`,
+`blog_posts`, `admin_audit`, `user_activity`. New optional fields on `users`
+(`admin_role`, `admin_perms`, `source`, `referral_used`), `vendors`
+(`parent_vendor_id`, `commission_pct`, `payout`) and orders
+(`referral_discount_paise`, `wallet_used_paise`).
+
+On the first start after the update, two safe one-time steps run:
+old "Nek Coins" become rupees in each user's wallet (10 coins = Rs 1, one
+ledger entry per user), and every customer gets a `source`.
+
+## Not tested here
+
+- A real Cashfree sandbox payment (the tests use mocked Cashfree responses).
+- WhatsApp sending through the live provider.
+- The Android app build. The published Play Store app keeps working: no API
+  field was removed, and `use_tokens` is read as "use my wallet".
+
+---
+
 # What's new in this build — QR commerce (web)
 
 Full frontend + backend. Verified: backend compiles, **frontend production build

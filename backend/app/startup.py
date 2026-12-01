@@ -295,6 +295,8 @@ async def on_startup():
     # Wallets and the money ledger. `idem_key` is unique so a payment that is
     # confirmed twice (app + webhook) can only be credited once.
     try:
+        await db.blog_posts.create_index("slug", unique=True)
+        await db.blog_posts.create_index([("status", 1), ("published_at", -1)])
         await db.intruder_shares.create_index("token", unique=True)
         await db.intruder_shares.create_index([("event_id", 1), ("created_at", -1)])
         await db.wallet_ledger.create_index([("wallet_id", 1), ("created_at", -1)])

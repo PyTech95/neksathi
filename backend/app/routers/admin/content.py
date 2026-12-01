@@ -40,7 +40,10 @@ def _vendor_out(v: dict) -> dict:
         "state": v.get("state"), "gstin": v.get("gstin"),
         "notes": v.get("notes"),
         "active": v.get("active", True),
-        "created_at": v["created_at"],
+        "created_at": v.get("created_at"),
+        # A sub-distributor was added by a distributor and sells under them.
+        "parent_vendor_id": v.get("parent_vendor_id"),
+        "commission_pct": v.get("commission_pct"),
     }
 
 
@@ -98,7 +101,8 @@ async def admin_vendors_list(_: dict = Depends(require_admin), q: Optional[str] 
         # flow hands QRs over without creating a billing order, so this, not
         # the orders' total_qty, is the real "QR given" number.
         qr_assigned = await db.qr_inventory.count_documents({"sold_to_vendor": v["name"]})
-        items.append({**_vendor_out(v), **t, "qr_assigned": qr_assigned})
+        parent = await db.vendors.find_one({"id": v["parent_vendor_id"]}, {"name": 1}) if v.get("parent_vendor_id") else None
+        items.append({**_vendor_out(v), **t, "qr_assigned": qr_assigned, "parent_name": (parent or {}).get("name")})
     return {"count": len(items), "items": items}
 
 
@@ -163,10 +167,16 @@ async def admin_vendor_detail(vendor_id: str, _: dict = Depends(require_admin)):
 
 @router.patch("/admin/vendors/{vendor_id}")
 async def admin_vendor_update(vendor_id: str, body: VendorIn, _: dict = Depends(require_admin)):
-    r = await db.vendors.update_one({"id": vendor_id}, {"$set": body.model_dump()})
-    if r.matched_count == 0:
+    before = await db.vendors.find_one({"id": vendor_id})
+    if not before:
         raise HTTPException(404, "Vendor not found")
+    await db.vendors.update_one({"id": vendor_id}, {"$set": body.model_dump()})
     v = await db.vendors.find_one({"id": vendor_id})
+    if v.get("name") != before.get("name"):
+        # QR stock also carries the distributor's name: keep it the same after a rename.
+        await db.qr_inventory.update_many({"sold_vendor_id": vendor_id}, {"$set": {"sold_to_vendor": v["name"]}})
+        await db.qr_inventory.update_many({"sold_vendor_id": None, "sold_to_vendor": before.get("name")},
+                                          {"$set": {"sold_to_vendor": v["name"], "sold_vendor_id": vendor_id}})
     return _vendor_out(v)
 
 
@@ -185,6 +195,13 @@ async def admin_vendor_delete(vendor_id: str, _: dict = Depends(require_admin)):
     n = await db.vendor_orders.count_documents({"vendor_id": vendor_id})
     if n:
         raise HTTPException(400, f"Cannot delete: vendor has {n} orders. Archive instead.")
+    # Money and people must never be lost with a delete: switch the distributor off instead.
+    if await db.wallet_ledger.count_documents({"wallet_id": f"dealer:{vendor_id}"}):
+        raise HTTPException(400, "Cannot delete: this distributor has a wallet history. Switch them off instead.")
+    if await db.vendors.count_documents({"parent_vendor_id": vendor_id}):
+        raise HTTPException(400, "Cannot delete: this distributor has sub-distributors. Switch them off instead.")
+    if await db.vehicles.count_documents({"vendor_id": vendor_id}):
+        raise HTTPException(400, "Cannot delete: this distributor has customers. Switch them off instead.")
     r = await db.vendors.delete_one({"id": vendor_id})
     if r.deleted_count == 0:
         raise HTTPException(404, "Vendor not found")
