@@ -21,11 +21,27 @@ def _zone_out(z: dict, is_admin: bool, member_count: int) -> SafeZoneOut:
     return SafeZoneOut(
         id=z["id"], name=z.get("name", "Safe zone"), zone_type=z.get("zone_type", "home"),
         latitude=z["latitude"], longitude=z["longitude"], radius_m=z["radius_m"],
-        notify=z.get("notify", True), last_inside=z.get("last_inside"),
+        notify=z.get("notify", True),
+        schedule_enabled=bool(z.get("schedule_enabled", False)),
+        schedule_days=list(z.get("schedule_days") or []),
+        schedule_start=z.get("schedule_start"), schedule_end=z.get("schedule_end"),
+        last_inside=z.get("last_inside"),
         created_at=z["created_at"],
         join_code=z.get("join_code") if is_admin else None,  # only the admin sees the code
         is_admin=is_admin, member_count=member_count,
     )
+
+
+def _schedule_fields(payload, ztype: str) -> dict:
+    """Normalise the office-zone schedule from a SafeZoneIn. Home zones never
+    carry a schedule (they stay 24/7)."""
+    enabled = bool(payload.schedule_enabled) and ztype == "office"
+    return {
+        "schedule_enabled": enabled,
+        "schedule_days": sorted({d for d in (payload.schedule_days or []) if isinstance(d, int) and 0 <= d <= 6}),
+        "schedule_start": (payload.schedule_start or "09:00"),
+        "schedule_end": (payload.schedule_end or "17:00"),
+    }
 
 
 @router.get("/me/safe-zones", response_model=List[SafeZoneOut])
@@ -60,7 +76,8 @@ async def add_safe_zone(payload: SafeZoneIn, user: dict = Depends(current_user))
         "id": new_id(), "owner_id": user["id"], "user_id": user["id"],  # user_id kept for back-compat
         "name": payload.name, "zone_type": ztype,
         "latitude": payload.latitude, "longitude": payload.longitude, "radius_m": payload.radius_m,
-        "notify": payload.notify, "join_code": _zone_code(), "last_inside": None, "created_at": now_utc(),
+        "notify": payload.notify, **_schedule_fields(payload, ztype),
+        "join_code": _zone_code(), "last_inside": None, "created_at": now_utc(),
     }
     await db.safe_zones.insert_one(dict(doc))
     # The admin is auto-added as a member so their own in/out is tracked + listed
@@ -68,6 +85,25 @@ async def add_safe_zone(payload: SafeZoneIn, user: dict = Depends(current_user))
     await db.zone_members.insert_one({"id": new_id(), "zone_id": doc["id"], "user_id": user["id"],
                                       "name": user.get("name", "You"), "last_inside": None, "joined_at": now_utc()})
     return _zone_out(doc, is_admin=True, member_count=1)
+
+
+@router.put("/me/safe-zones/{zone_id}", response_model=SafeZoneOut)
+async def update_safe_zone(zone_id: str, payload: SafeZoneIn, user: dict = Depends(current_user)):
+    """Edit a zone you administer — rename, move/resize, toggle alerts, and set an
+    office zone's day/time schedule. Home zones stay 24/7."""
+    z = await db.safe_zones.find_one({"id": zone_id, "owner_id": user["id"]})
+    if not z:
+        raise HTTPException(status_code=404, detail="Safe zone not found")
+    ztype = payload.zone_type if payload.zone_type in ("home", "office") else z.get("zone_type", "home")
+    upd = {
+        "name": payload.name, "zone_type": ztype,
+        "latitude": payload.latitude, "longitude": payload.longitude, "radius_m": payload.radius_m,
+        "notify": payload.notify, **_schedule_fields(payload, ztype),
+    }
+    await db.safe_zones.update_one({"id": zone_id}, {"$set": upd})
+    z.update(upd)
+    mc = await db.zone_members.count_documents({"zone_id": zone_id})
+    return _zone_out(z, is_admin=True, member_count=mc)
 
 
 @router.post("/me/safe-zones/join")

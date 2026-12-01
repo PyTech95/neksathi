@@ -88,6 +88,12 @@ class SafeZoneIn(BaseModel):
     longitude: float
     radius_m: int = Field(default=300, ge=50, le=20000)
     notify: bool = True
+    # Office zones can restrict alerts to chosen weekdays + a daily time window
+    # (IST). Home zones ignore these (always 24/7). Days: 0=Sun .. 6=Sat.
+    schedule_enabled: bool = False
+    schedule_days: List[int] = Field(default_factory=list)
+    schedule_start: str = "09:00"
+    schedule_end: str = "17:00"
 
 
 class SafeZoneJoinIn(BaseModel):
@@ -102,6 +108,10 @@ class SafeZoneOut(BaseModel):
     longitude: float
     radius_m: int
     notify: bool = True
+    schedule_enabled: bool = False
+    schedule_days: List[int] = Field(default_factory=list)
+    schedule_start: Optional[str] = None
+    schedule_end: Optional[str] = None
     last_inside: Optional[bool] = None
     created_at: datetime
     join_code: Optional[str] = None   # present only for zones you administer

@@ -20,6 +20,33 @@ def _in_quiet_hours(fam: dict) -> bool:
     return (qs <= h < qe) if qs < qe else (h >= qs or h < qe)
 
 
+def _parse_hhmm(s) -> "int | None":
+    try:
+        hh, mm = str(s).split(":")
+        return int(hh) * 60 + int(mm)
+    except Exception:
+        return None
+
+
+def _zone_schedule_active(z: dict) -> bool:
+    """Office zones can restrict alerts to chosen weekdays + a daily time window
+    (IST). A home zone, or an office zone without a schedule, is always active.
+    Days are 0=Sun .. 6=Sat. The window wraps past midnight (e.g. 22:00->06:00)."""
+    if not z.get("schedule_enabled"):
+        return True
+    ist = _ist_now()
+    dow = (ist.weekday() + 1) % 7          # Mon=0..Sun=6  ->  Sun=0..Sat=6
+    days = z.get("schedule_days") or []
+    if days and dow not in days:
+        return False
+    start = _parse_hhmm(z.get("schedule_start"))
+    end = _parse_hhmm(z.get("schedule_end"))
+    if start is None or end is None or start == end:
+        return True                        # no/invalid window -> all day on the chosen days
+    mins = ist.hour * 60 + ist.minute
+    return (start <= mins < end) if start < end else (mins >= start or mins < end)
+
+
 async def _evaluate_geofences(user: dict, lat: float, lng: float) -> list:
     """Membership-based geofencing. For every safe zone this user is a MEMBER of
     (home/office groups they created or joined by code), compare the current
@@ -46,7 +73,7 @@ async def _evaluate_geofences(user: dict, lat: float, lng: float) -> list:
               "type": kind, "latitude": lat, "longitude": lng, "created_at": now_utc()}
         await db.geofence_events.insert_one(dict(ev))
         transitions.append({"zone_name": ev["zone_name"], "type": kind})
-        if z.get("notify", True):
+        if z.get("notify", True) and _zone_schedule_active(z):
             await _notify_zone_admin(z, member_name, user["id"], kind, inside, lat, lng, ev)
     return transitions
 

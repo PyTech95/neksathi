@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { loadLeaflet } from "@/lib/leaflet";
 import { Radar, ArrowLeft, Plus, Trash2, MapPin, Loader2, LocateFixed, LogIn, LogOut, X,
-  Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen } from "lucide-react";
+  Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil } from "lucide-react";
 import { useT } from "@/lib/i18n";
+
+const DOW_KEYS = ["sz.sun", "sz.mon", "sz.tue", "sz.wed", "sz.thu", "sz.fri", "sz.sat"]; // 0=Sun .. 6=Sat
 
 export default function SafeZones() {
   const { t } = useT();
@@ -14,7 +16,8 @@ export default function SafeZones() {
   const [loading, setLoading] = useState(true);
   const [show, setShow] = useState(false);        // create modal
   const [joinShow, setJoinShow] = useState(false); // join modal
-  const [form, setForm] = useState({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true });
+  const [form, setForm] = useState({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true, schedule_enabled: false, schedule_days: [], schedule_start: "09:00", schedule_end: "17:00" });
+  const [editing, setEditing] = useState(null);   // zone id when editing, else null
   const [joinCode, setJoinCode] = useState("");
   const [joinErr, setJoinErr] = useState("");
   const [err, setErr] = useState("");
@@ -118,12 +121,29 @@ export default function SafeZones() {
     );
   };
 
-  const openAdd = () => { setForm({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true }); setErr(""); setShow(true); };
+  const openAdd = () => { setEditing(null); setForm({ name: "", zone_type: "home", latitude: null, longitude: null, radius_m: 300, notify: true, schedule_enabled: false, schedule_days: [], schedule_start: "09:00", schedule_end: "17:00" }); setErr(""); setShow(true); };
+  const openEdit = (z) => {
+    setEditing(z.id);
+    setForm({
+      name: z.name || "", zone_type: z.zone_type || "home",
+      latitude: z.latitude, longitude: z.longitude, radius_m: z.radius_m || 300,
+      notify: z.notify !== false,
+      schedule_enabled: !!z.schedule_enabled,
+      schedule_days: Array.isArray(z.schedule_days) ? z.schedule_days : [],
+      schedule_start: z.schedule_start || "09:00", schedule_end: z.schedule_end || "17:00",
+    });
+    setErr(""); setShow(true);
+  };
+  const toggleDay = (d) => setForm((f) => ({ ...f, schedule_days: f.schedule_days.includes(d) ? f.schedule_days.filter((x) => x !== d) : [...f.schedule_days, d].sort((a, b) => a - b) }));
   const save = async (e) => {
     e.preventDefault(); setErr("");
     if (form.latitude == null || form.longitude == null) { setErr(t("sz.pickCenter")); return; }
     setBusy(true);
-    try { await api.post("/me/safe-zones", form); setShow(false); load(); }
+    try {
+      if (editing) await api.put(`/me/safe-zones/${editing}`, form);
+      else await api.post("/me/safe-zones", form);
+      setShow(false); load();
+    }
     catch (e) { setErr(e?.response?.data?.detail || t("sz.saveErr")); } finally { setBusy(false); }
   };
   const remove = async (id) => { if (!window.confirm(t("sz.deleteConfirm"))) return; await api.delete(`/me/safe-zones/${id}`); load(); };
@@ -234,7 +254,10 @@ export default function SafeZones() {
                     </div>
                     <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                       {z.is_admin
-                        ? <button className="btn btn-ghost btn-sm" onClick={() => remove(z.id)} data-testid={`zone-delete-${z.id}`} title={t("sz.deleteConfirm")}><Trash2 size={14} /></button>
+                        ? <>
+                            <button className="btn btn-ghost btn-sm" onClick={() => openEdit(z)} data-testid={`zone-edit-${z.id}`} title={t("sz.edit")}><Pencil size={14} /></button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => remove(z.id)} data-testid={`zone-delete-${z.id}`} title={t("sz.deleteConfirm")}><Trash2 size={14} /></button>
+                          </>
                         : <button className="btn btn-ghost btn-sm" onClick={() => leave(z.id)} data-testid={`zone-leave-${z.id}`} title={t("sz.leave")}><DoorOpen size={14} /></button>}
                     </div>
                   </div>
@@ -320,7 +343,7 @@ export default function SafeZones() {
         <div className="modal-overlay" data-testid="zone-modal" onClick={() => setShow(false)} style={{ position: "fixed", inset: 0, background: "rgba(3,3,10,.7)", backdropFilter: "blur(6px)", display: "grid", placeItems: "center", zIndex: 9999, padding: 16, overflowY: "auto" }}>
           <form onClick={(e) => e.stopPropagation()} onSubmit={save} className="glass" style={{ width: "100%", maxWidth: 440, padding: 24, borderRadius: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-              <h3 style={{ margin: 0 }}>{t("sz.createTitle")}</h3>
+              <h3 style={{ margin: 0 }}>{editing ? t("sz.editTitle") : t("sz.createTitle")}</h3>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShow(false)} data-testid="zone-modal-close"><X size={16} /></button>
             </div>
             {err && <div style={{ color: "#ff7591", fontSize: 13, marginBottom: 10 }} data-testid="zone-error">{err}</div>}
@@ -355,6 +378,43 @@ export default function SafeZones() {
               <span style={{ width: 20, height: 20, borderRadius: 6, border: "1px solid var(--panel-brd)", background: form.notify ? "linear-gradient(100deg,#b3122f,#e92546)" : "transparent", display: "grid", placeItems: "center" }}>{form.notify && <Check size={12} color="#fff" />}</span>
               <span style={{ fontSize: 13.5 }}>{t("sz.notify")}</span>
             </label>
+            {form.zone_type === "office" && (
+              <div style={{ marginBottom: 18, border: "1px solid var(--panel-brd)", borderRadius: 14, padding: 14 }} data-testid="zone-schedule">
+                <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => setForm({ ...form, schedule_enabled: !form.schedule_enabled })} data-testid="zone-schedule-toggle">
+                  <span style={{ width: 20, height: 20, borderRadius: 6, border: "1px solid var(--panel-brd)", background: form.schedule_enabled ? "linear-gradient(100deg,#b3122f,#e92546)" : "transparent", display: "grid", placeItems: "center" }}>{form.schedule_enabled && <Check size={12} color="#fff" />}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}><Clock size={14} /> {t("sz.schedule")}</span>
+                </label>
+                <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{t("sz.scheduleHint")}</p>
+                {form.schedule_enabled && (
+                  <div style={{ marginTop: 12 }}>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 6 }}>{t("sz.days")}</label>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                      {DOW_KEYS.map((k, d) => {
+                        const on = form.schedule_days.includes(d);
+                        return (
+                          <button type="button" key={d} onClick={() => toggleDay(d)} data-testid={`zone-day-${d}`}
+                            style={{ cursor: "pointer", fontSize: 12, fontWeight: 700, padding: "6px 11px", borderRadius: 9,
+                              border: on ? "1.5px solid #e92546" : "1px solid var(--panel-brd)",
+                              background: on ? "linear-gradient(100deg,#b3122f,#e92546)" : "transparent", color: on ? "#fff" : "var(--muted)" }}>
+                            {t(k)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display: "flex", gap: 12 }}>
+                      <div style={{ flex: 1 }}>
+                        <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 6 }}>{t("sz.startTime")}</label>
+                        <input type="time" className="input" value={form.schedule_start} onChange={(e) => setForm({ ...form, schedule_start: e.target.value })} data-testid="zone-start-time" />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 6 }}>{t("sz.endTime")}</label>
+                        <input type="time" className="input" value={form.schedule_end} onChange={(e) => setForm({ ...form, schedule_end: e.target.value })} data-testid="zone-end-time" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <button className="btn btn-primary btn-block" disabled={busy} type="submit" data-testid="zone-save-btn">{busy ? <Loader2 className="spin" size={16} /> : t("sz.save")}</button>
           </form>
         </div>
