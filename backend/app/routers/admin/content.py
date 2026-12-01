@@ -504,8 +504,12 @@ async def admin_inbox_summary(_: dict = Depends(require_admin)):
     new_enquiries = await db.contact_enquiries.count_documents({"status": {"$in": ["new", "in_progress"]}})
     pending_withdrawals = await db.withdrawals.count_documents({"status": "pending"})
     new_partners = await db.partner_leads.count_documents({"status": "new"})
+    # QR orders the desk has to act on: paid but not printed yet, plus parcels with a delivery problem
+    to_print = await db.qr_orders.count_documents({"paid": True, "status": {"$in": ["paid", "generating"]}, "refunded": {"$ne": True}})
+    ship_attention = await db.qr_orders.count_documents({"shipment.attention": True, "status": {"$ne": "delivered"}})
     return {"open_tickets": open_tickets, "new_enquiries": new_enquiries, "total": open_tickets + new_enquiries,
-            "pending_withdrawals": pending_withdrawals, "new_partners": new_partners}
+            "pending_withdrawals": pending_withdrawals, "new_partners": new_partners,
+            "orders_to_print": to_print, "ship_attention": ship_attention, "orders_todo": to_print + ship_attention}
 
 
 @router.get("/admin/notifications")

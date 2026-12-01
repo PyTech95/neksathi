@@ -30,6 +30,11 @@ _LABELS = [
     ("POST", rf"/admin/orders/{_ID}/advance", "Moved an order to the next stage", "order"),
     ("POST", rf"/admin/orders/{_ID}/refund", "Marked an order as refunded", "order"),
     ("PATCH", rf"/admin/orders/{_ID}/tracking", "Saved courier details for an order", "order"),
+    ("POST", rf"/admin/orders/{_ID}/shipment/book", "Booked a courier pickup", "order"),
+    ("POST", rf"/admin/orders/{_ID}/shipment/cancel", "Cancelled a courier booking", "order"),
+    ("POST", rf"/admin/orders/{_ID}/shipment/refresh", None, "order"),                 # only reads the latest tracking
+    ("PUT", r"/admin/integrations/courier", "Changed the courier partner settings", None),
+    ("POST", r"/admin/integrations/courier/test", None, None),
     ("POST", rf"/admin/recharges/{_ID}/refund", "Marked a renewal as refunded", "renewal"),
     ("POST", r"/admin/plans", "Added a vehicle plan", None),
     ("PUT", rf"/admin/plans/{_ID}", "Changed a vehicle plan", "plan"),

@@ -18,6 +18,19 @@ from app.services.background import (
 )
 
 
+async def _shipment_sync_scanner() -> None:
+    """Every 30 minutes, ask the courier partner about parcels still on the way.
+    Tracking normally arrives by webhook; this catches an update that was missed."""
+    await asyncio.sleep(90)
+    while True:
+        try:
+            from app.routers.shipping import sync_active_shipments
+            await sync_active_shipments()
+        except Exception as e:      # never let the loop die
+            log.warning("shipment sync failed: %s", e)
+        await asyncio.sleep(1800)
+
+
 async def _seed_blackspots() -> None:
     """Seed a handful of demo blackspots so the family map is not empty out of the box."""
     if await db.blackspots.count_documents({}) > 0:
@@ -140,6 +153,7 @@ async def on_startup():
     # Super-admin dashboard: presence heartbeat + fast counts (best-effort, so an
     # index options conflict never aborts startup).
     try:
+        await db.qr_orders.create_index("shipment.awb", sparse=True)
         await db.users.create_index("last_seen")
         await db.users.create_index("created_at")
         await db.user_activity.create_index([("user_id", 1), ("day", 1)], unique=True)
@@ -408,6 +422,7 @@ async def on_startup():
     asyncio.create_task(_sos_escalation_scanner())
     asyncio.create_task(_checkin_nudge_scanner())
     asyncio.create_task(_subscription_reminder_scanner())
+    asyncio.create_task(_shipment_sync_scanner())
     log.info("Nek Sathi indexes ensured")
 
 

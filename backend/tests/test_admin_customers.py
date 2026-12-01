@@ -15,6 +15,7 @@ from app.routers.admin import partners as part
 from app.services import account as account_svc
 from app.services import audit as audit_svc
 from app.services import fcm
+from app.services import shipping as ship_svc
 from app.services import wallet as W
 from app.utils import now_utc
 
@@ -26,7 +27,7 @@ ACCOUNTS = {"id": "A2", "name": "Accounts", "is_admin": True, "admin_role": "sta
 @pytest.fixture
 def db(monkeypatch):
     d = AsyncMongoMockClient()["test"]
-    for mod in (cust, part, cm, W, account_svc, audit_svc, auth, content_mod, security):
+    for mod in (cust, part, cm, W, account_svc, audit_svc, auth, content_mod, security, ship_svc):
         monkeypatch.setattr(mod, "db", d)
     sent = []
 

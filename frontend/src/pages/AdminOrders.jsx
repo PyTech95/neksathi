@@ -6,7 +6,9 @@ import { useAuth } from "@/context/AuthContext";
 import { isSuper } from "@/lib/adminPerms";
 import PaymentGatewaySettings from "@/components/PaymentGatewaySettings";
 import AdminModal from "@/components/AdminModal";
-import { ArrowLeft, Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock, PackageCheck } from "lucide-react";
+import CourierPartnerSettings from "@/components/CourierPartnerSettings";
+import OrderCourier from "@/components/OrderCourier";
+import { ArrowLeft, Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
 
 // Couriers used most often in India (the admin can also type any other name).
 const COURIERS = ["India Post", "DTDC", "Delhivery", "Blue Dart", "Ekart", "Xpressbees", "Shiprocket", "Professional Couriers"];
@@ -27,9 +29,11 @@ export default function AdminOrders() {
   const superAdmin = isSuper(user);   // payment keys are Super Admin only
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
-  const [statusF, setStatusF] = useState("");
+  const [statusF, setStatusF] = useState(() => new URLSearchParams(window.location.search).get("status") || "");
   const [q, setQ] = useState("");
   const [skip, setSkip] = useState(0);
+  const [showPg, setShowPg] = useState(false);     // payment keys stay folded so the orders are on top
+  const [courier, setCourier] = useState(null);   // {provider, ready, auto_book}: is a courier partner connected?
   const LIMIT = 50;
 
   const load = useCallback(async () => {
@@ -38,7 +42,7 @@ export default function AdminOrders() {
     if (q) p.set("q", q);
     p.set("skip", skip); p.set("limit", LIMIT);
     const r = await api.get(`/admin/orders?${p.toString()}`);
-    setItems(r.data.items); setTotal(r.data.total);
+    setItems(r.data.items); setTotal(r.data.total); setCourier(r.data.courier || null);
   }, [statusF, q, skip]);
 
   useEffect(() => { load(); }, [load]);
@@ -64,7 +68,8 @@ export default function AdminOrders() {
   const advance = async (o, status) => {
     // Sending the parcel: ask for the courier details first (they can be skipped).
     if (status === "shipped" && !o.tracking_no) { openTrack(o, true); return; }
-    await api.post(`/admin/orders/${o.id}/advance`, { status });
+    const r = await api.post(`/admin/orders/${o.id}/advance`, { status });
+    if (status === "printed" && courier?.ready && courier?.auto_book && !r.data?.courier_booked) window.alert("Marked as printed, but the courier could not be booked by itself. Use “Book courier pickup” on this order.");
     load();
   };
   const shipWithoutTracking = async () => {
@@ -149,18 +154,26 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
       <div className="container-nk">
         <Link to="/admin" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Admin</Link>
         <h1 style={{ fontSize: 32, marginBottom: 6 }}><Truck size={26} style={{ verticalAlign: "-4px" }} /> QR <span className="neon">orders</span></h1>
-        <p className="muted" style={{ marginBottom: 20 }}>Vehicle & tag orders — move each through the delivery stages. From <b>Printed</b> onward you can download / print that order's unique QR sticker (re-downloadable any time). On <b>Delivered</b> the customer's plan activates.</p>
+        <p className="muted" style={{ marginBottom: 20 }}>Vehicle & tag orders — print the sticker, book the courier, and follow the parcel. From <b>Printed</b> onward you can download / print that order's unique QR sticker (re-downloadable any time). On <b>Delivered</b> the customer's plan activates.</p>
 
         {/* Payment gateway keys and the active gateway (Super Admin only) */}
-        {superAdmin && <PaymentGatewaySettings />}
+        {superAdmin && (showPg ? <PaymentGatewaySettings /> : (
+          <div className="glass card-pad" style={{ padding: 18, marginBottom: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }} data-testid="pg-collapsed">
+            <b style={{ fontSize: 16 }}>Payment gateway</b>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPg(true)} data-testid="pg-open">Keys and active gateway</button>
+          </div>
+        ))}
+        {superAdmin && <CourierPartnerSettings />}
 
         {/* filters */}
         <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
           <select className="input" style={{ maxWidth: 190 }} value={statusF} onChange={(e) => { setSkip(0); setStatusF(e.target.value); }} data-testid="order-status-filter">
             <option value="">All statuses</option>
+            <option value="to_print">To print (new orders)</option>
+            <option value="attention">Parcel needs attention</option>
             {Object.keys(LABEL).map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
           </select>
-          <input className="input" style={{ maxWidth: 200 }} placeholder="Search plate" value={q} onChange={(e) => { setSkip(0); setQ(e.target.value); }} data-testid="order-search" />
+          <input className="input" style={{ maxWidth: 250 }} placeholder="Plate, tracking number or name" value={q} onChange={(e) => { setSkip(0); setQ(e.target.value); }} data-testid="order-search" />
           <span className="muted" style={{ alignSelf: "center", fontSize: 13 }}>{total} orders</span>
         </div>
 
@@ -205,14 +218,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                       <td style={td} className="muted">{o.plan_name}</td>
                       <td style={td}>{rupee(o.amount_paise)}{o.paid && o.provider && !["dry", "free"].includes(o.provider) && <div className="muted" style={{ fontSize: 11.5, textTransform: "capitalize" }} data-testid={`gateway-${o.id}`}>{o.provider}</div>}</td>
                       <td style={td}><span className={`pill ${PILL[o.status] || "pill-info"}`}>{LABEL[o.status] || o.status}</span>
-                        {o.tracking_no && (
-                          <div className="muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.4 }} data-testid={`tracking-${o.id}`}>
-                            {o.courier}<br />{o.tracking_url ? <a href={o.tracking_url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>{o.tracking_no}</a> : o.tracking_no}
-                          </div>
-                        )}
-                        {o.paid && ["printed", "shipped", "out_for_delivery"].includes(o.status) && (
-                          <button className="btn btn-ghost btn-sm" style={{ padding: "4px 8px", fontSize: 11, marginTop: 6 }} onClick={() => openTrack(o)} data-testid={`track-edit-${o.id}`}><PackageCheck size={12} /> {o.tracking_no ? "Change courier" : "Add courier"}</button>
-                        )}
+                        <OrderCourier order={o} courier={courier} onChange={load} onManual={() => openTrack(o)} />
                       </td>
                       <td style={td}>
                         {o.sticker_ready ? (
@@ -230,8 +236,9 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                       </td>
                       <td style={td}>
                         {!o.paid && <span className="muted" style={{ fontSize: 12 }}>unpaid</span>}
+                        {o.paid && o.status !== "delivered" && ns && o.shipment && <span className="muted" style={{ fontSize: 11.5, display: "block", marginBottom: 6 }}>Moves by itself with the courier</span>}
                         {o.paid && o.status !== "delivered" && ns && (
-                          <button className="btn btn-primary btn-sm" onClick={() => advance(o, ns)} data-testid={`advance-${o.id}`}>→ {LABEL[ns]}</button>
+                          <button className={`btn btn-sm ${courier?.ready && ns === "shipped" && !o.tracking_no ? "btn-ghost" : "btn-primary"}`} onClick={() => advance(o, ns)} data-testid={`advance-${o.id}`}>→ {LABEL[ns]}</button>
                         )}
                         {o.status === "delivered" && <span className="pill pill-ok">Done</span>}
                         {o.refunded

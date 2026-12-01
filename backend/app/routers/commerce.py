@@ -628,7 +628,34 @@ async def _mark_order_paid(order: dict, payment_id: str):
                                         {"$set": {"qr_ordered": True, "qr_order_id": order["id"]}})
         doc = await _coll(product).find_one({"id": tid})
     await _settle_customer_money(claimed, "order", doc, order.get("plan_name"))
+    await _notify_order_desk(claimed)
     return True
+
+
+async def _notify_order_desk(order: dict) -> None:
+    """Tell the admins who print and send QR orders that a new paid order is waiting."""
+    try:
+        from app.security import admin_perms
+        ids = [a["id"] async for a in db.users.find({"is_admin": True, "suspended": {"$ne": True}})
+               if "orders" in admin_perms(a)]
+        if not ids:
+            return
+        addr = order.get("address") or {}
+        where = f" · {addr.get('city')}" if addr.get("city") else ""
+        await _send_push_safe(ids, {
+            "type": "new_qr_order", "title": "New QR order to print",
+            "message": f"{order.get('number_plate') or 'QR'} · {order.get('plan_name') or ''}{where}",
+            "action_url": "/admin/orders"}, "neworder-" + order["id"])
+    except Exception:
+        pass
+
+
+async def _send_push_safe(recipients, data, key=None) -> None:
+    try:
+        from app.services.fcm import send_push
+        await send_push(recipients, data, idempotency_key=key)
+    except Exception:
+        pass
 
 
 class OrderVerifyIn(BaseModel):
@@ -791,6 +818,11 @@ async def _complete_recharge(r: dict, payment_id: Optional[str]):
 
 
 # =========================================================================== USER ORDERS
+def _ship_public(o: dict, admin: bool = False):
+    from app.services.shipping import ship_public
+    return ship_public(o, admin=admin)
+
+
 def _order_out(o: dict, doc: Optional[dict] = None) -> dict:
     product, _tid = _order_target(o)
     return {
@@ -804,6 +836,8 @@ def _order_out(o: dict, doc: Optional[dict] = None) -> dict:
         "plan": plan_state(doc) if doc else None,
         # courier details the admin saved when the parcel was sent
         "courier": o.get("courier"), "tracking_no": o.get("tracking_no"), "tracking_url": o.get("tracking_url"),
+        # live tracking from the courier partner (None when the parcel was sent without one)
+        "shipment": _ship_public(o),
     }
 
 
@@ -1171,7 +1205,14 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
     if product_type:
         filt["product_type"] = product_type
     if q:
-        filt["number_plate"] = {"$regex": safe_regex(q), "$options": "i"}
+        rx = {"$regex": safe_regex(q), "$options": "i"}
+        filt["$or"] = [{"number_plate": rx}, {"tracking_no": rx}, {"sticker_code": rx}, {"address.name": rx}, {"address.phone": rx}]
+    if status == "attention":            # parcels the courier could not deliver, lost or coming back
+        filt.pop("status", None)
+        filt["shipment.attention"] = True
+    elif status == "to_print":           # paid, sticker not printed yet
+        filt["status"] = {"$in": ["paid", "generating"]}
+        filt["paid"] = True
     total = await db.qr_orders.count_documents(filt)
     items = []
     async for o in db.qr_orders.find(filt).sort("created_at", -1).skip(int(skip)).limit(min(int(limit), 100)):
@@ -1187,30 +1228,28 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
             "sticker_ready": o.get("status") in STICKER_READY,
             "sticker_code": o.get("sticker_code"),
             "courier": o.get("courier"), "tracking_no": o.get("tracking_no"), "tracking_url": o.get("tracking_url"),
-            "user_id": o.get("user_id"),
+            "shipment": _ship_public(o, admin=True), "user_id": o.get("user_id"),
             "user": u or {"name": "?", "phone": "?"},
             "created_at": _aware(o.get("created_at")).isoformat() if o.get("created_at") else None,
         })
-    return {"total": total, "items": items}
+    from app.services.shipping import courier_cfg
+    cc = await courier_cfg()
+    return {"total": total, "items": items, "courier": {"provider": cc["provider"], "ready": cc["ready"], "auto_book": cc["auto_book"]}}
 
 
 class AdvanceIn(BaseModel):
     status: str
 
 
-@router.post("/admin/orders/{oid}/advance")
-async def admin_order_advance(oid: str, body: AdvanceIn, _: dict = Depends(require_admin)):
-    if body.status not in ORDER_FLOW:
-        raise HTTPException(400, "Invalid status")
-    o = await db.qr_orders.find_one({"id": oid})
-    if not o:
-        raise HTTPException(404, "Order not found")
-    tl = o.get("timeline", []) + [{"status": body.status, "at": now_utc()}]
-    updates = {"status": body.status, "timeline": tl}
+async def advance_order(o: dict, status: str) -> dict:
+    """Move an order to a stage. Used by the admin's button and by courier
+    tracking updates. Reaching "delivered" starts the plan (only once)."""
+    tl = o.get("timeline", []) + [{"status": status, "at": now_utc()}]
+    updates = {"status": status, "timeline": tl}
     # assign a stable printed code the first time it reaches "printed"
-    if body.status == "printed" and not o.get("sticker_code"):
+    if status == "printed" and not o.get("sticker_code"):
         updates["sticker_code"] = await _unique_sticker_code()
-    if body.status == "delivered":
+    if status == "delivered" and not o.get("activated_at"):
         product, tid = _order_target(o)
         if product == "tag":
             plan = await db.tag_plans.find_one({"id": o["plan_id"]}) or {
@@ -1224,8 +1263,27 @@ async def admin_order_advance(oid: str, body: AdvanceIn, _: dict = Depends(requi
             exp = await _activate_plan(tid, plan, product=product)
             updates["activated_at"] = now_utc()
             updates["expires_at"] = exp
-    await db.qr_orders.update_one({"id": oid}, {"$set": updates})
-    return {"ok": True, "status": body.status}
+    await db.qr_orders.update_one({"id": o["id"]}, {"$set": updates})
+    return updates
+
+
+@router.post("/admin/orders/{oid}/advance")
+async def admin_order_advance(oid: str, body: AdvanceIn, admin: dict = Depends(require_admin)):
+    if body.status not in ORDER_FLOW:
+        raise HTTPException(400, "Invalid status")
+    o = await db.qr_orders.find_one({"id": oid})
+    if not o:
+        raise HTTPException(404, "Order not found")
+    await advance_order(o, body.status)
+    booked = None
+    if body.status == "printed":
+        # With "book automatically" switched on, the courier is booked as soon as the sticker is printed.
+        try:
+            from app.routers import shipping as ship_router
+            booked = await ship_router.auto_book(oid, admin)
+        except Exception:
+            booked = None
+    return {"ok": True, "status": body.status, "courier_booked": bool(booked)}
 
 
 async def _order_sticker_png(oid: str, request: Request):

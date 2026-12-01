@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import CheckoutExtras, { useQuote } from "@/components/CheckoutExtras";
 import { runCheckout, rupee } from "@/lib/pay";
+import { Timeline } from "@/components/OrderCourier";
 import { ArrowLeft, CheckCircle2, Circle, Truck, Package, Printer, Home, Clock, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
 
 const TRACK = [
@@ -95,7 +96,7 @@ export default function OrderDetail() {
                     {done ? <CheckCircle2 size={18} /> : <Ico size={16} />}
                   </div>
                   <div style={{ paddingTop: 4 }}>
-                    <div style={{ fontWeight: 700, fontSize: 15, color: done ? "#fff" : "var(--muted)" }}>{t.l}</div>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: done ? "var(--text)" : "var(--muted)" }}>{t.l}</div>
                     {current && <div className="muted" style={{ fontSize: 12 }}>In progress…</div>}
                   </div>
                 </div>
@@ -107,13 +108,21 @@ export default function OrderDetail() {
         {paid && o.tracking_no && (
           <div className="glass card-pad" style={{ padding: 18, marginBottom: 16 }} data-testid="order-courier">
             <div className="muted nk-inline" style={{ fontSize: 12, marginBottom: 6, gap: 6 }}><Truck size={13} /> Courier</div>
+            {o.shipment?.title && <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 4, color: o.shipment.attention ? "var(--danger)" : undefined }} data-testid="order-ship-title">{o.shipment.title}</div>}
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <div style={{ fontSize: 14, minWidth: 0 }}><b>{o.courier}</b><br /><span style={{ overflowWrap: "anywhere" }}>Tracking number: <b data-testid="order-tracking-no">{o.tracking_no}</b></span></div>
+              <div style={{ fontSize: 14, minWidth: 0 }}><b>{o.courier}</b><br /><span style={{ overflowWrap: "anywhere" }}>Tracking number: <b data-testid="order-tracking-no">{o.tracking_no}</b></span>
+                {o.shipment?.etd && o.status !== "delivered" && <><br /><span className="muted" style={{ fontSize: 13 }}>Expected by {new Date(o.shipment.etd).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></>}</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => { try { navigator.clipboard.writeText(o.tracking_no); } catch { /* ignore */ } }} data-testid="order-tracking-copy">Copy</button>
                 {o.tracking_url && <a className="btn btn-primary btn-sm" href={o.tracking_url} target="_blank" rel="noreferrer" data-testid="order-tracking-link">Track parcel</a>}
               </div>
             </div>
+            {o.shipment && (
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--panel-brd)" }} data-testid="order-ship-events">
+                <div className="muted" style={{ fontSize: 12, marginBottom: 10 }}>Where is my parcel</div>
+                <Timeline events={o.shipment.events} />
+              </div>
+            )}
           </div>
         )}
 
