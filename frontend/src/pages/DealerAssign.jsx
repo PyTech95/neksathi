@@ -1,14 +1,19 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { rupee } from "@/lib/pay";
-import { ArrowLeft, QrCode, Smartphone, CheckCircle2, ShieldCheck } from "lucide-react";
+import PlateInput from "@/components/PlateInput";
+import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star } from "lucide-react";
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
+const HELP = { fontSize: 11, display: "block", lineHeight: 1.45, marginTop: 5 };
+const EMPTY = { serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "" };
 
 export default function DealerAssign() {
   const [plans, setPlans] = useState([]);
-  const [form, setForm] = useState({ serial_no: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "" });
+  const [form, setForm] = useState(EMPTY);
+  // Next un-activated QR in this dealer's stock: null = not loaded, "" = no stock left.
+  const [nextSerial, setNextSerial] = useState(null);
   const [step, setStep] = useState("form");  // form | otp | done
   const [assign, setAssign] = useState(null);  // {assign_id, mobile, dev_code, channel, plan_name}
   const [code, setCode] = useState("");
@@ -16,13 +21,29 @@ export default function DealerAssign() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  // Pre-fill the serial with the next available QR from the dealer's own stock
+  // (lowest serial first) so it doesn't have to be typed. It stays editable: the
+  // serial must match the sticker that is actually handed to the customer.
+  const loadNext = useCallback(async () => {
+    try {
+      const r = await api.get("/dealer/inventory?status=sold&limit=1");
+      const next = r.data?.items?.[0]?.serial_no || "";
+      setNextSerial(next);
+      if (next) setForm((f) => (f.serial_no ? f : { ...f, serial_no: next }));
+    } catch { setNextSerial(null); /* leave the field for manual entry */ }
+  }, []);
+
   useEffect(() => { api.get("/plans").then((r) => setPlans((r.data || []).filter((p) => p.active))).catch(() => {}); }, []);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  useEffect(() => { loadNext(); }, [loadNext]);
+  const set = (k) => (e) => { const v = e.target.value; setForm((f) => ({ ...f, [k]: v })); };
+  const fillNext = () => setForm((f) => ({ ...f, serial_no: nextSerial }));
 
   const start = async (e) => {
-    e.preventDefault(); setErr(""); setBusy(true);
+    e.preventDefault(); setErr("");
+    if (!form.plan_id) { setErr("Choose the plan the customer is taking."); return; }
+    setBusy(true);
     try {
-      const r = await api.post("/dealer/assign/start", { ...form });
+      const r = await api.post("/dealer/assign/start", { ...form, customer_name: form.customer_name.trim() });
       setAssign(r.data); setStep("otp");
     } catch (e) { setErr(e?.response?.data?.detail || "Could not start assignment"); }
     finally { setBusy(false); }
@@ -37,7 +58,7 @@ export default function DealerAssign() {
     finally { setBusy(false); }
   };
 
-  const reset = () => { setForm({ serial_no: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "" }); setAssign(null); setCode(""); setResult(null); setErr(""); setStep("form"); };
+  const reset = () => { setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setStep("form"); loadNext(); };
 
   return (
     <div className="page" data-testid="dealer-assign-page">
@@ -49,18 +70,45 @@ export default function DealerAssign() {
 
         {step === "form" && (
           <form className="glass card-pad" style={{ padding: 24 }} onSubmit={start} data-testid="assign-form">
-            <div className="field"><label>QR serial number</label><input className="input" value={form.serial_no} onChange={set("serial_no")} required data-testid="assign-serial" placeholder="e.g. NS000123" /><small className="muted" style={{ fontSize: 11 }}>Printed under the QR. (Camera scan available in the mobile app.)</small></div>
+            <div className="field"><label>QR serial number</label><input className="input" value={form.serial_no} onChange={set("serial_no")} required data-testid="assign-serial" placeholder="e.g. NS000123" />
+              {nextSerial && form.serial_no === nextSerial && <small className="muted" style={HELP} data-testid="assign-serial-auto">Next QR in your stock, filled automatically. Check it matches the sticker you hand over.</small>}
+              {nextSerial && form.serial_no !== nextSerial && <small className="muted" style={HELP}>Printed under the QR. <button type="button" onClick={fillNext} data-testid="assign-serial-use-next" style={{ background: "none", border: 0, padding: 0, color: "var(--primary, #e92546)", cursor: "pointer", fontSize: 11, textDecoration: "underline" }}>Use next in stock: {nextSerial}</button></small>}
+              {nextSerial === "" && <small style={{ ...HELP, color: "var(--danger)" }} data-testid="assign-serial-empty">No unused QR left in your stock. Ask the admin for more stickers.</small>}
+              {nextSerial === null && <small className="muted" style={HELP}>Printed under the QR. (Camera scan available in the mobile app.)</small>}
+            </div>
+            <div className="field"><label>Customer name</label><input className="input" value={form.customer_name} onChange={set("customer_name")} required maxLength={80} autoCapitalize="words" data-testid="assign-name" placeholder="Full name of the customer" /></div>
             <div className="field"><label>Customer mobile ⭐</label><input className="input" value={form.customer_mobile} onChange={set("customer_mobile")} required data-testid="assign-mobile" placeholder="10-digit — this becomes the owner" /></div>
-            <div className="field"><label>Vehicle number plate</label><input className="input" value={form.number_plate} onChange={set("number_plate")} required data-testid="assign-plate" placeholder="MH12 AB 1234" /></div>
+            <PlateInput value={form.number_plate} onChange={(v) => setForm((f) => ({ ...f, number_plate: v }))} testid="assign-plate" scan />
             <div className="grid grid-2">
               <div className="field"><label>Type</label><select className="input" value={form.vehicle_type} onChange={set("vehicle_type")} data-testid="assign-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
               <div className="field"><label>Make & model</label><input className="input" value={form.make_model} onChange={set("make_model")} data-testid="assign-model" placeholder="optional" /></div>
             </div>
             <div className="field"><label>Plan customer is taking</label>
-              <select className="input" value={form.plan_id} onChange={set("plan_id")} required data-testid="assign-plan">
-                <option value="">Choose plan…</option>
-                {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {rupee(p.price_cents)} · {p.validity_days} days</option>)}
-              </select>
+              {/* One box per plan (same look as the admin's plan cards); tap a box to choose it. */}
+              <div role="radiogroup" aria-label="Plan customer is taking" data-testid="assign-plan" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+                {plans.map((p) => {
+                  const on = form.plan_id === p.id;
+                  return (
+                    <button type="button" key={p.id} role="radio" aria-checked={on} onClick={() => setForm((f) => ({ ...f, plan_id: p.id }))}
+                      className="glass card-pad" data-testid={`assign-plan-${p.code}`}
+                      style={{ textAlign: "left", cursor: "pointer", padding: 16, font: "inherit", color: "inherit", border: on ? "2px solid #e92546" : "2px solid rgba(179,18,47,.14)", boxShadow: on ? "0 0 0 3px rgba(233,37,70,.14)" : undefined }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <b style={{ fontSize: 16 }}>{p.name}</b>
+                        {on ? <CheckCircle2 size={20} color="#e92546" /> : <Circle size={20} className="muted" />}
+                      </div>
+                      {p.popular && <span className="chip" style={{ marginTop: 8, color: "#e92546" }}><Star size={12} /> Most popular</span>}
+                      <div className="stat-num neon" style={{ fontSize: 24, marginTop: 6 }}>{rupee(p.price_cents)}<span className="muted" style={{ fontSize: 13 }}> · {p.validity_days} days</span></div>
+                      {p.description && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{p.description}</p>}
+                      {(p.features || []).length > 0 && (
+                        <ul className="muted" style={{ fontSize: 12, margin: "8px 0 0", paddingLeft: 18 }}>
+                          {p.features.map((f, i) => <li key={i}>{f}</li>)}
+                        </ul>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {plans.length === 0 && <small className="muted" style={{ fontSize: 12 }}>No active plans yet. Ask the admin to add one.</small>}
             </div>
             {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="assign-error">{err}</p>}
             <button className="btn btn-primary btn-block" disabled={busy} data-testid="assign-start"><Smartphone size={16} /> {busy ? "Sending OTP…" : "Send OTP to customer"}</button>

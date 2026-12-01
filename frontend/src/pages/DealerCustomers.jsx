@@ -1,13 +1,25 @@
 import { useEffect, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import Pager from "@/components/Pager";
-import { Users, ArrowLeft, LogOut, QrCode, PackageOpen, PackageCheck, Ban, Store } from "lucide-react";
+import { formatPlate } from "@/lib/vehicleData";
+import { Users, ArrowLeft, LogOut, QrCode, PackageOpen, PackageCheck, Ban, Store, Eye, X, Phone } from "lucide-react";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 const th = { padding: "8px 10px", fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: ".04em" };
 const td = { padding: "12px 10px" };
+const PLAN_LABEL = { active: "Active", grace: "Expired (grace period)", expired: "Expired", none: "No plan" };
+
+function Row({ label, children, testid }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "9px 0", borderTop: "1px solid rgba(179,18,47,.10)" }}>
+      <span className="muted" style={{ fontSize: 13 }}>{label}</span>
+      <span style={{ fontSize: 14, fontWeight: 600, textAlign: "right", wordBreak: "break-word" }} data-testid={testid}>{children || "—"}</span>
+    </div>
+  );
+}
 
 export default function DealerCustomers() {
   const { logout } = useAuth();
@@ -18,6 +30,7 @@ export default function DealerCustomers() {
   const [skip, setSkip] = useState(0);
   const [limit, setLimit] = useState(50);
   const [deactivated, setDeactivated] = useState(false);
+  const [view, setView] = useState(null); // the customer row whose full details are open
 
   const isDeact = (e) => e?.response?.status === 403 && /deactiv/i.test(e?.response?.data?.detail || "");
 
@@ -46,6 +59,7 @@ export default function DealerCustomers() {
   );
 
   const fmt = (d) => d ? new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : "—";
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
 
   return (
     <div className="page" data-testid="dealer-customers-page">
@@ -68,10 +82,10 @@ export default function DealerCustomers() {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}>
-                <th style={th}>Vehicle</th><th style={th}>Customer</th><th style={th}>QR serial</th><th style={th}>Plan</th><th style={th}>Validity</th><th style={th}>Date</th>
+                <th style={th}>Vehicle</th><th style={th}>Customer</th><th style={th}>QR serial</th><th style={th}>Plan</th><th style={th}>Validity</th><th style={th}>Date</th><th style={th}></th>
               </tr></thead>
               <tbody>
-                {rows.length === 0 && <tr><td style={td} colSpan={6} className="muted">No customers yet. Use “Scan &amp; assign QR” to onboard one.</td></tr>}
+                {rows.length === 0 && <tr><td style={td} colSpan={7} className="muted">No customers yet. Use “Scan &amp; assign QR” to onboard one.</td></tr>}
                 {rows.map((c) => (
                   <tr key={c.vehicle_id} style={{ borderTop: "1px solid rgba(179,18,47,.12)" }} data-testid={`cust-${c.vehicle_id}`}>
                     <td style={td}><b>{c.number_plate}</b><div className="muted" style={{ fontSize: 11, textTransform: "capitalize" }}>{c.vehicle_type}{c.make_model ? ` · ${c.make_model}` : ""}{c.color ? ` · ${c.color}` : ""}</div></td>
@@ -80,6 +94,7 @@ export default function DealerCustomers() {
                     <td style={td} className="muted">{c.plan_name || "—"}</td>
                     <td style={td}><span className={`pill ${PLAN_PILL[c.plan_status] || "pill-muted"}`}>{c.plan_status === "active" ? `${c.days_left}d left` : c.plan_status}</span></td>
                     <td style={td} className="muted">{fmt(c.assigned_at)}</td>
+                    <td style={td}><button type="button" className="btn btn-ghost btn-sm" onClick={() => setView(c)} data-testid={`cust-view-${c.vehicle_id}`}><Eye size={15} /> Details</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -90,6 +105,37 @@ export default function DealerCustomers() {
             onLimit={(nl) => { setLimit(nl); setSkip(0); load(0, nl); }} />
         </div>
       </div>
+
+      {/* In <body>, above the top and bottom navigation bars. */}
+      {view && createPortal(
+        <div onClick={() => setView(null)} data-testid="cust-details" style={{ position: "fixed", inset: 0, zIndex: 4000, background: "rgba(10,10,20,.6)", display: "grid", placeItems: "center", padding: 16 }}>
+          <div className="glass card-pad" role="dialog" aria-modal="true" aria-label="Customer details" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, padding: 24, maxHeight: "90vh", overflowY: "auto" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 10 }}>
+              <h2 style={{ fontSize: 20, margin: 0 }}>Customer details</h2>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setView(null)} aria-label="Close" data-testid="cust-details-close"><X size={16} /></button>
+            </div>
+            <div className="muted" style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".05em", marginTop: 6 }}>Customer</div>
+            <Row label="Name" testid="cust-d-name">{view.customer_name}</Row>
+            <Row label="Mobile" testid="cust-d-mobile">{view.mobile}</Row>
+            <div className="muted" style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".05em", marginTop: 16 }}>Vehicle</div>
+            <Row label="Vehicle number" testid="cust-d-plate">{formatPlate(view.number_plate)}</Row>
+            <Row label="Type"><span style={{ textTransform: "capitalize" }}>{view.vehicle_type}</span></Row>
+            <Row label="Make & model">{view.make_model}</Row>
+            <Row label="Colour">{view.color}</Row>
+            <Row label="QR serial" testid="cust-d-serial">{view.serial_no}</Row>
+            <div className="muted" style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".05em", marginTop: 16 }}>Plan</div>
+            <Row label="Plan">{view.plan_name}</Row>
+            <Row label="Status"><span className={`pill ${PLAN_PILL[view.plan_status] || "pill-muted"}`}>{PLAN_LABEL[view.plan_status] || view.plan_status}</span></Row>
+            <Row label="Validity">{view.plan_validity_days ? `${view.plan_validity_days} days` : ""}</Row>
+            <Row label="Started on">{fmtDate(view.plan_activated_at)}</Row>
+            <Row label="Valid till" testid="cust-d-expiry">{fmtDate(view.expires_at)}</Row>
+            <Row label="Days left">{view.plan_status === "active" ? String(view.days_left) : "0"}</Row>
+            <Row label="Assigned on">{fmt(view.assigned_at)}</Row>
+            {view.mobile && <a className="btn btn-primary btn-block" href={`tel:${view.mobile}`} style={{ marginTop: 18, justifyContent: "center" }} data-testid="cust-d-call"><Phone size={16} /> Call customer</a>}
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
