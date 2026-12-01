@@ -37,7 +37,7 @@ export default function AdminWallets() {
         <div className="nk-kv" style={{ marginBottom: 16 }}>
           <div><b>{inr(t.balance_paise)}</b><small>Total in wallets</small></div>
           <div><b>{inr(t.recharged_paise)}</b><small>Added so far</small></div>
-          <div><b>{inr(t.sales_paise)}</b><small>Used for activations</small></div>
+          <div><b>{inr(t.sales_paise)}</b><small>Total sales value</small></div>
           <div><b>{inr(t.commission_paise)}</b><small>Commission paid</small></div>
         </div>
 
@@ -48,7 +48,7 @@ export default function AdminWallets() {
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="nk-table" data-testid="wallets-table">
-              <thead><tr><th>Distributor</th><th>Balance</th><th>Commission</th><th>Customers</th><th>Added</th><th>Activations</th><th>Earned</th><th>Last recharge</th></tr></thead>
+              <thead><tr><th>Distributor</th><th>Balance</th><th>Commission</th><th>Active customers</th><th>Added</th><th>Sales value</th><th>Earned</th><th>Last recharge</th></tr></thead>
               <tbody>
                 {rows.length === 0 && <tr><td colSpan={8} className="muted">No distributors found.</td></tr>}
                 {rows.map((r) => (
@@ -57,7 +57,7 @@ export default function AdminWallets() {
                       <div className="muted" style={{ fontSize: 12 }}>{r.is_sub ? `Sub-distributor of ${r.parent_name || "—"}` : (r.city || "Distributor")}</div></td>
                     <td><b style={{ color: r.low_balance ? "var(--danger)" : undefined }}>{inr(r.balance_paise)}</b>{r.low_balance && <div style={{ fontSize: 11.5, color: "var(--danger)" }}>Low</div>}</td>
                     <td>{r.commission_pct}%{!r.is_sub && !r.commission_custom && <div className="muted" style={{ fontSize: 11.5 }}>default</div>}</td>
-                    <td>{r.customers}</td>
+                    <td>{r.active_customers ?? r.customers}<span className="muted" style={{ fontSize: 11.5 }}> of {r.customers}</span></td>
                     <td>{inr(r.recharged_paise)}</td>
                     <td>{inr(r.sales_paise)}</td>
                     <td style={{ color: "var(--ok)" }}>{inr(r.commission_paise)}</td>

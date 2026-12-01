@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { inr } from "@/lib/money";
+import { useT } from "@/lib/i18n";
 import { Gift, Wallet } from "lucide-react";
 
 // Ask the server what this plan will cost this customer, before they pay.
@@ -29,20 +30,21 @@ export function quoteMath(quote, planRs, useWallet) {
 }
 
 export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact = false }) {
+  const { t } = useT();
   if (!quote || (!quote.referral_discount_paise && !quote.wallet_usable_paise)) return null;
   const pad = compact ? "8px 0" : 12;
   return (
     <div style={{ margin: compact ? "10px 0 0" : "6px 0 10px", display: "grid", gap: 8 }} data-testid="checkout-extras">
       {quote.referral_discount_paise > 0 && (
         <div className={compact ? "" : "glass"} style={{ padding: pad, borderRadius: 12, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 13.5 }} data-testid="referral-discount">
-          <span className="nk-inline"><Gift size={15} color="#10b981" /> Referral discount ({quote.friend_discount_pct}%)</span>
+          <span className="nk-inline"><Gift size={15} color="#10b981" /> {t("pay.referralDiscount")} ({quote.friend_discount_pct}%)</span>
           <b style={{ color: "var(--ok)" }}>−{inr(quote.referral_discount_paise)}</b>
         </div>
       )}
       {quote.wallet_usable_paise > 0 && (
         <label className={compact ? "" : "glass"} style={{ padding: pad, borderRadius: 12, display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontSize: 13.5, borderColor: useWallet ? "var(--accent)" : "var(--panel-brd)" }} data-testid="use-wallet-toggle">
           <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-          <span className="nk-inline" style={{ flex: 1 }}><Wallet size={15} /> Use my wallet balance</span>
+          <span className="nk-inline" style={{ flex: 1 }}><Wallet size={15} /> {t("pay.useWallet")}</span>
           <b>−{inr(quote.wallet_usable_paise)}</b>
         </label>
       )}

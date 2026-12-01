@@ -74,6 +74,7 @@ def test_admin_credit_then_cash_activation_deducts_price_and_pays_commission(mon
     # 10,000 - 999 + 20% commission (199.80)
     assert bal == 1000000 - 99900 + 19980
     assert done["commission_paise"] == 19980 and done["wallet_balance_paise"] == bal
+    assert asyncio.run(W.sales_total("V1")) == {"paise": 99900, "count": 1}
     assert [e["type"] for e in led["items"]] == ["commission", "plan_activation", "admin_credit"]
     assert led["items"][1]["amount_paise"] == -99900 and led["items"][1]["balance_after_paise"] == 900100
     assert led["items"][1]["ref"]["serial_no"] == "NS-0001-000001"
@@ -374,6 +375,7 @@ def test_admin_report_terms_and_manual_entries_need_super_admin_and_a_note(monke
 
     over, view, back, rep = asyncio.run(go())
     assert over == 400 and view["commission_pct"] == 15 and back["commission_pct"] == 10      # default from settings
+    assert {"sales_paise", "active_customers", "spent_paise"} <= set(rep["items"][0])
     row = next(r for r in rep["items"] if r["vendor_id"] == "V1")
     assert row["balance_paise"] == 250000 and rep["totals"]["balance_paise"] == 250000
     sub = next(r for r in rep["items"] if r["vendor_id"] == "V2")

@@ -12,7 +12,9 @@ export default function Register() {
   const { t } = useT();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const ref = (params.get("ref") || "").trim().toUpperCase();
+  const linkRef = (params.get("ref") || "").trim().toUpperCase();   // came from a friend's link
+  const [refCode, setRefCode] = useState(linkRef);
+  const ref = refCode.trim().toUpperCase();
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,7 +116,7 @@ export default function Register() {
         <div className="glass card-pad fade-up" style={{ padding: 32 }}>
           <h1 style={{ fontSize: 30, marginBottom: 6 }}>{t("auth.reg.title1")} <span className="neon">{t("auth.reg.title2")}</span></h1>
           <p className="muted" style={{ marginBottom: 22 }}>{t("auth.reg.sub")}</p>
-          {ref && <div className="glass" style={{ padding: 12, borderRadius: 12, marginBottom: 16, borderColor: "rgba(233,37,70,.4)", fontSize: 13 }} data-testid="ref-banner"><Gift size={14} style={{ verticalAlign: "-2px", color: "#ff5a74" }} /> {t("auth.reg.ref1")} <b>{ref}</b> {t("auth.reg.ref2")}</div>}
+          {linkRef && ref === linkRef && <div className="glass" style={{ padding: 12, borderRadius: 12, marginBottom: 16, borderColor: "rgba(233,37,70,.4)", fontSize: 13 }} data-testid="ref-banner"><Gift size={14} style={{ verticalAlign: "-2px", color: "#ff5a74" }} /> {t("auth.reg.ref1")} <b>{ref}</b> {t("auth.reg.ref2")}</div>}
           <form onSubmit={startSignup}>
             <div className="field">
               <label>{t("auth.reg.fullName")}</label>
@@ -131,6 +133,10 @@ export default function Register() {
             <div className="field">
               <label>{t("auth.reg.password")}</label>
               <input className="input" type="password" value={form.password} onChange={set("password")} required minLength={6} data-testid="register-password" placeholder={t("auth.reg.passwordPh")} autoComplete="new-password" />
+            </div>
+            <div className="field">
+              <label>{t("auth.reg.refLabel")}</label>
+              <input className="input" value={refCode} onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} data-testid="register-referral" placeholder={t("auth.reg.refPh")} autoCapitalize="characters" autoComplete="off" style={{ letterSpacing: 2 }} />
             </div>
             {err && <p style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12 }} data-testid="register-error">{err}</p>}
             <button className="btn btn-primary btn-block" disabled={busy} data-testid="register-submit">

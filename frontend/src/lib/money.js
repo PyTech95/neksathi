@@ -17,7 +17,7 @@ export const ENTRY_LABEL = {
   plan_activation: "Plan activation", commission: "Commission", referral: "Referral reward", refund: "Refund",
   adjustment: "Adjustment", transfer_in: "Received from distributor", transfer_out: "Given to sub-distributor",
   withdrawal: "Withdrawal", withdrawal_refund: "Withdrawal returned", reversal: "Reversal",
-  online_payment: "Paid online", cash_payment: "Paid in cash", token_conversion: "Nek Coins converted",
+  online_payment: "Paid online", cash_payment: "Paid in cash", token_conversion: "Earlier reward points converted",
   wallet_payment: "Paid from wallet",
 };
 

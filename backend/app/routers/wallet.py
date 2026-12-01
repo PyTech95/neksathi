@@ -104,6 +104,7 @@ async def _wallet_view(vendor: dict, s: Optional[dict] = None) -> dict:
         "recharged_paise": g("online_recharge") + g("admin_credit") + g("transfer_in"),
         "commission_paise": g("commission"),
         "spent_paise": -g("plan_activation"),
+        "sales_paise": (await W.sales_total(vid))["paise"],
         "withdrawn_paise": -(g("withdrawal") + g("withdrawal_refund")),
         "withdrawable_paise": 0 if parent else await W.withdrawable(vid),
         "min_withdraw_paise": int(s["min_withdraw_paise"]),
@@ -135,7 +136,7 @@ TYPE_LABEL = {
     "refund": "Refund", "adjustment": "Adjustment", "transfer_in": "Received from distributor",
     "transfer_out": "Given to sub-distributor", "withdrawal": "Withdrawal", "withdrawal_refund": "Withdrawal returned",
     "reversal": "Reversal", "online_payment": "Paid online", "cash_payment": "Paid in cash",
-    "token_conversion": "Nek Coins converted", "wallet_payment": "Paid from wallet",
+    "token_conversion": "Earlier reward points converted", "wallet_payment": "Paid from wallet",
 }
 
 
@@ -561,10 +562,12 @@ async def admin_wallets_dealers(_: dict = Depends(require_admin)):
         row = {"vendor_id": v["id"], "name": v.get("name"), "city": v.get("city"), "active": v.get("active", True),
                "parent_name": names.get(v.get("parent_vendor_id")), "is_sub": bool(v.get("parent_vendor_id")),
                "customers": await db.vehicles.count_documents({"vendor_id": v["id"]}),
+               "active_customers": await db.vehicles.count_documents({"vendor_id": v["id"], "plan_expires_at": {"$gt": now_utc()}}),
                "balance_paise": w["balance_paise"], "low_balance": w["low_balance"],
                "commission_pct": w["commission_pct"], "commission_custom": v.get("commission_pct") is not None,
                "recharged_paise": w["recharged_paise"], "commission_paise": w["commission_paise"],
-               "sales_paise": w["spent_paise"], "last_recharge_at": w["last_recharge_at"]}
+               "sales_paise": w["sales_paise"], "spent_paise": w["spent_paise"],
+               "last_recharge_at": w["last_recharge_at"]}
         rows.append(row)
         for k in tot:
             tot[k] += row[k]

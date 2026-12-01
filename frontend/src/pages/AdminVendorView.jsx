@@ -12,6 +12,8 @@ function Stat({ icon, label, value, color }) {
 
 export default function AdminVendorView() {
   const { id } = useParams();
+  const [walletBal, setWalletBal] = useState(null);
+  useEffect(() => { api.get(`/admin/wallets/dealer/${id}?limit=1`).then((r) => setWalletBal(r.data.wallet.balance_paise)).catch(() => {}); }, [id]);
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [skip, setSkip] = useState(0);
@@ -71,7 +73,7 @@ export default function AdminVendorView() {
       <div className="container-nk">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
           <Link to="/admin/dealers" className="nav-link" style={{ display: "inline-flex" }}><ArrowLeft size={16} /> Distributors</Link>
-          <Link to={`/admin/wallets/${id}`} className="btn btn-primary btn-sm" data-testid="vendor-open-wallet"><Wallet size={14} /> Wallet and commission</Link>
+          <Link to={`/admin/wallets/${id}`} className="btn btn-primary btn-sm" data-testid="vendor-open-wallet"><Wallet size={14} /> Wallet {walletBal != null ? `₹${(walletBal / 100).toLocaleString("en-IN")}` : "and commission"}</Link>
         </div>
         <h1 style={{ fontSize: 30, marginBottom: 4 }}><Store size={24} style={{ verticalAlign: "-3px" }} /> {data.vendor.name}</h1>
         <p className="muted" style={{ marginBottom: 20 }}>{data.vendor.city ? `${data.vendor.city} · ` : ""}{data.vendor.phone || ""}</p>

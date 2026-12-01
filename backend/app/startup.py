@@ -295,6 +295,8 @@ async def on_startup():
     # Wallets and the money ledger. `idem_key` is unique so a payment that is
     # confirmed twice (app + webhook) can only be credited once.
     try:
+        await db.dealer_sales.create_index("idem", unique=True)
+        await db.dealer_sales.create_index("vendor_id")
         await db.blog_posts.create_index("slug", unique=True)
         await db.blog_posts.create_index([("status", 1), ("published_at", -1)])
         await db.intruder_shares.create_index("token", unique=True)
@@ -411,7 +413,7 @@ async def _migrate_money() -> None:
             tokens = int(u.get("tokens") or 0)
             paise = tokens * 10                      # 10 tokens = Rs 1 = 100 paise
             await W.credit("customer", u["id"], paise, "token_conversion",
-                           note=f"{tokens} Nek Coins converted to rupees", ref={"tokens": tokens},
+                           note=f"{tokens} earlier reward points converted to rupees", ref={"tokens": tokens},
                            idem_key=f"tok:{u['id']}")
             await db.users.update_one({"id": u["id"]}, {"$set": {
                 "tokens": 0, "tokens_converted": tokens, "tokens_converted_at": now_utc()}})

@@ -231,6 +231,7 @@ async def pay_commission(vendor_id: Optional[str], base_paise: int, *, kind: str
     """Credit commission for one customer payment (first sale, renewal or
     upgrade). For a sub-distributor's sale the sub gets their %, and their
     distributor gets the rest of the distributor's own %."""
+    await record_sale(vendor_id, base_paise, kind=kind, ref=ref, idem=idem)
     s = await money_settings()
     if not vendor_id or not s["wallet_enforced"] or int(base_paise) <= 0:
         return {}
@@ -266,6 +267,28 @@ async def pay_commission(vendor_id: Optional[str], base_paise: int, *, kind: str
                      ref={**ref, "pct": own}, idem_key=f"{idem}:own")
         out["own_paise"] = amt
     return out
+
+
+async def record_sale(vendor_id: Optional[str], base_paise: int, *, kind: str, ref: dict, idem: str) -> None:
+    """Remember every payment by a distributor's customer (cash or online, first
+    sale, renewal or upgrade) so "total sales value" is right even when no
+    commission was paid for it. Recorded once per payment."""
+    if not vendor_id or int(base_paise) <= 0:
+        return
+    try:
+        if await db.dealer_sales.find_one({"idem": idem}):
+            return
+        await db.dealer_sales.insert_one({"id": new_id(), "vendor_id": vendor_id, "base_paise": int(base_paise),
+                                          "kind": kind, "ref": ref or {}, "idem": idem, "created_at": now_utc()})
+    except Exception:
+        pass
+
+
+async def sales_total(vendor_id: str) -> dict:
+    async for g in db.dealer_sales.aggregate([{"$match": {"vendor_id": vendor_id}},
+                                              {"$group": {"_id": None, "sum": {"$sum": "$base_paise"}, "n": {"$sum": 1}}}]):
+        return {"paise": int(g["sum"]), "count": int(g["n"])}
+    return {"paise": 0, "count": 0}
 
 
 async def withdrawable(vendor_id: str) -> int:

@@ -80,6 +80,7 @@ export default function AdminWalletDealer() {
           </div>
           <div className="nk-kv" style={{ marginTop: 16 }}>
             <div><b>{inr(w.recharged_paise)}</b><small>Added so far</small></div>
+            <div><b>{inr(w.sales_paise)}</b><small>Total sales value</small></div>
             <div><b>{inr(w.spent_paise)}</b><small>Used for activations</small></div>
             <div><b style={{ color: "var(--ok)" }}>{inr(w.commission_paise)}</b><small>Commission earned</small></div>
             <div><b>{inr(w.withdrawn_paise)}</b><small>Withdrawn</small></div>
