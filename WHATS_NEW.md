@@ -1,3 +1,61 @@
+# December 2026 (second update): courier partner and tracking, safer admin, customer page, system tools
+
+Everything here is on `main`. Deploy the same way as before (server: pull, restart backend, build frontend; then a new Android build for the app).
+
+## Orders and courier (like an online shop)
+
+1. **Customer pays** for a QR. Admins with the "QR orders" right get a push message and the menu shows a badge.
+2. **Print desk** prints the sticker, marks **Printed**, then presses **Book courier pickup**. The courier partner (Shiprocket) picks a courier, returns the tracking number and a label, and comes to collect.
+3. **Tracking comes by itself** (webhook, plus a check every 30 minutes). The order moves to Shipped, Out for delivery and Delivered without anyone touching it. Delivered starts the plan.
+4. **The customer gets a message at every step** and sees the full "Where is my parcel" list on the order page.
+5. Parcels that could not be delivered, are coming back or are lost are flagged under **Parcel needs attention**.
+
+Set-up (once, Super Admin, on the QR orders page, "Courier partner"):
+
+- In Shiprocket: Settings, API, Configure, "Create an API user" (an email different from your Shiprocket login). Add your pickup address there and note its short name.
+- Paste the API user email, password and pickup address name. Press **Save and test connection**.
+- Copy the webhook address and token shown on the page into Shiprocket's webhook settings.
+- With no partner connected, the admin types the courier name and tracking number by hand, as before.
+
+## Admin safety
+
+- Activity log of every change, sign-in history, warnings, and an optional OTP at admin login (Security and activity).
+- A new admin, or one whose password was set by someone else, must set their own password first.
+- Only the Super Admin can switch an admin off. Sticker sheets open with a short-lived ticket.
+
+## Customer page and support tools
+
+- Tap a name in Users: vehicles, tags, plans, orders, payments, wallet, phones and tickets on one page.
+- Correct name, mobile or email. Add or remove plan days with a reason. Add or remove wallet money. Mark a renewal as refunded. Delete an account when the customer asks (Super Admin; a record is kept with the number masked).
+- Partner enquiries, Helplines and blackspots, courier details on orders.
+
+## Everyday tools
+
+- One search box on every admin page (mobile, vehicle number, QR serial, tracking number, distributor).
+- CSV downloads: users, QR orders, withdrawals, money received day by day.
+- Messages to distributors about wallet money, and one low-balance alert a day.
+- The customer menu and bottom tabs are hidden inside the admin console.
+
+## System and tools (Super Admin)
+
+- **Health**: database, push, SMS, email, payment gateway, courier, unfinished payments, and whether every wallet matches its entries.
+- **App notices**: a maintenance line in the app, pause purchases, and ask old Android versions to update. None of these can stop SOS, scanning or calls.
+- **Message to users**: one push message to a group.
+- **Coupons**: percent or rupees off, dates, number of uses. One use per customer, not added on top of the referral discount, no effect on distributor commission.
+- **TDS** on withdrawals is a setting in "Commission and referral" (0 = off). Ask your CA which rate applies.
+- A sub-distributor can be moved to another distributor or made independent; each distributor can have its own limit of sub-distributors.
+
+## New environment variables (all optional)
+
+- `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`: set the courier API user on the server instead of from the admin panel.
+- `API_PUBLIC_URL`: the public address of the API, used to show the courier webhook address.
+
+## Not tested here
+
+- A real Shiprocket booking, label and webhook (no Shiprocket account was available). The flow is tested against a stand-in that returns Shiprocket's documented answers.
+- Push messages on a real phone, and the "update the app" screen inside the Android app.
+- A real Cashfree or Razorpay payment.
+
 # December 2026: admin console, admin rights, wallet, sub-distributors, referral, Cashfree, intruder share, blog
 
 This covers all eleven points of the change request (Parts A to G) plus admin

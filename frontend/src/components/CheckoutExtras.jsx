@@ -4,20 +4,24 @@ import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { inr } from "@/lib/money";
 import { useT } from "@/lib/i18n";
-import { Gift, Wallet } from "lucide-react";
+import { Gift, Wallet, TicketPercent } from "lucide-react";
 
 // Ask the server what this plan will cost this customer, before they pay.
-export function useQuote({ product_type, plan_id, vehicle_id, tag_id }) {
+// `kind` is "new" (a QR order) or "renewal". The coupon the customer typed
+// lives here too: the pages only send `quote.coupon_code` when they pay.
+export function useQuote({ product_type, plan_id, vehicle_id, tag_id, kind = "new" }) {
   const [quote, setQuote] = useState(null);
+  const [coupon, setCoupon] = useState("");
   useEffect(() => {
     if (!plan_id) { setQuote(null); return undefined; }
     let live = true;
-    const p = new URLSearchParams({ product_type, plan_id });
+    const p = new URLSearchParams({ product_type, plan_id, kind });
+    if (coupon) p.set("coupon", coupon);
     if (vehicle_id) p.set("vehicle_id", vehicle_id);
     if (tag_id) p.set("tag_id", tag_id);
-    api.get(`/me/checkout/quote?${p.toString()}`).then((r) => { if (live) setQuote(r.data); }).catch(() => { if (live) setQuote(null); });
+    api.get(`/me/checkout/quote?${p.toString()}`).then((r) => { if (live) setQuote({ ...r.data, setCoupon, coupon_tried: coupon }); }).catch(() => { if (live) setQuote(null); });
     return () => { live = false; };
-  }, [product_type, plan_id, vehicle_id, tag_id]);
+  }, [product_type, plan_id, vehicle_id, tag_id, kind, coupon]);
   return quote;
 }
 
@@ -25,14 +29,17 @@ export function useQuote({ product_type, plan_id, vehicle_id, tag_id }) {
 export function quoteMath(quote, planRs, useWallet) {
   const refDiscRs = (quote?.referral_discount_paise || 0) / 100;
   const walletRs = (quote?.wallet_usable_paise || 0) / 100;
-  const payRs = Math.max(0, Math.round((planRs - refDiscRs - (useWallet ? walletRs : 0)) * 100) / 100);
-  return { refDiscRs, walletRs, payRs };
+  const couponRs = (quote?.coupon_discount_paise || 0) / 100;
+  const payRs = Math.max(0, Math.round((planRs - refDiscRs - couponRs - (useWallet ? walletRs : 0)) * 100) / 100);
+  return { refDiscRs, walletRs, couponRs, payRs };
 }
 
 export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact = false }) {
   const { t } = useT();
-  if (!quote || (!quote.referral_discount_paise && !quote.wallet_usable_paise)) return null;
+  const [code, setCode] = useState("");
+  if (!quote || (!quote.referral_discount_paise && !quote.wallet_usable_paise && !quote.has_coupons)) return null;
   const pad = compact ? "8px 0" : 12;
+  const apply = () => quote.setCoupon && quote.setCoupon(code.trim().toUpperCase());
   return (
     <div style={{ margin: compact ? "10px 0 0" : "6px 0 10px", display: "grid", gap: 8 }} data-testid="checkout-extras">
       {quote.referral_discount_paise > 0 && (
@@ -41,6 +48,22 @@ export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact
           <b style={{ color: "var(--ok)" }}>−{inr(quote.referral_discount_paise)}</b>
         </div>
       )}
+      {quote.has_coupons && (quote.coupon_code ? (
+        <div className={compact ? "" : "glass"} style={{ padding: pad, borderRadius: 12, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 13.5 }} data-testid="coupon-applied">
+          <span className="nk-inline"><TicketPercent size={15} color="#10b981" /> {t("pay.coupon")} {quote.coupon_code}
+            <button type="button" onClick={() => { setCode(""); quote.setCoupon(""); }} style={{ border: 0, background: "none", color: "var(--muted)", textDecoration: "underline", cursor: "pointer", font: "inherit", fontSize: 12.5, marginLeft: 6 }} data-testid="coupon-remove">{t("pay.couponRemove")}</button></span>
+          <b style={{ color: "var(--ok)" }}>−{inr(quote.coupon_discount_paise)}</b>
+        </div>
+      ) : (
+        <div data-testid="coupon-box">
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))} placeholder={t("pay.couponPlaceholder")} aria-label={t("pay.couponPlaceholder")} data-testid="coupon-input"
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
+            <button type="button" className="btn btn-ghost" onClick={apply} disabled={code.trim().length < 3} data-testid="coupon-apply">{t("pay.couponApply")}</button>
+          </div>
+          {quote.coupon_error && quote.coupon_tried && <p style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }} data-testid="coupon-error">{quote.coupon_error}</p>}
+        </div>
+      ))}
       {quote.wallet_usable_paise > 0 && (
         <label className={compact ? "" : "glass"} style={{ padding: pad, borderRadius: 12, display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontSize: 13.5, borderColor: useWallet ? "var(--accent)" : "var(--panel-brd)" }} data-testid="use-wallet-toggle">
           <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />

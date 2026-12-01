@@ -60,7 +60,7 @@ export default function BuyQR() {
   const pay = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      const create = (await api.post("/orders/create", { vehicle_id: vid, plan_id: planId, address: addr, use_wallet: useTok })).data;
+      const create = (await api.post("/orders/create", { vehicle_id: vid, plan_id: planId, address: addr, use_wallet: useTok, coupon_code: quote?.coupon_code || undefined })).data;
       const res = await runCheckout(create);
       const verifyBody = { qr_order_id: create.qr_order_id, ...(res.dry ? {} : res) };
       await api.post("/orders/verify", verifyBody);

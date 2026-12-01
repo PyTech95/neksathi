@@ -109,6 +109,8 @@ async def _wallet_view(vendor: dict, s: Optional[dict] = None) -> dict:
         "withdrawable_paise": 0 if parent else await W.withdrawable(vid),
         "min_withdraw_paise": int(s["min_withdraw_paise"]),
         "tds_pct": float(s.get("tds_pct") or 0), "pan": vendor.get("pan"),
+        "max_subs": _sub_limit(vendor, s), "max_subs_own": vendor.get("max_subs"),
+        "subs_count": await db.vendors.count_documents({"parent_vendor_id": vid}),
         "last_recharge_at": _iso(max(lasts)) if lasts else None,
         "payout": _payout_out(vendor.get("payout")),
     }
@@ -385,6 +387,13 @@ class SubBalanceIn(BaseModel):
     note: Optional[str] = Field(default=None, max_length=160)
 
 
+def _sub_limit(vendor: dict, s: dict) -> int:
+    """How many sub-distributors this distributor may add: their own limit when
+    the admin set one, otherwise the limit from Settings (0 = no limit)."""
+    own = vendor.get("max_subs")
+    return int(s["max_subs_per_dealer"]) if own is None else int(own)
+
+
 async def _parent_vendor(user: dict) -> dict:
     v = await _vendor_of(user)
     if v.get("parent_vendor_id"):
@@ -417,7 +426,7 @@ async def dealer_subs(user: dict = Depends(require_dealer)):
     items = []
     async for sub in db.vendors.find({"parent_vendor_id": v["id"]}).sort("created_at", 1):
         items.append(await _sub_out(sub, s, v))
-    return {"can_manage": True, "items": items, "max": int(s["max_subs_per_dealer"]),
+    return {"can_manage": True, "items": items, "max": _sub_limit(v, s),
             "my_pct": await W.dealer_pct(v, s), "my_stock": await _stock(v),
             "my_balance_paise": await W.balance("dealer", v["id"]), "wallet_enabled": bool(s["wallet_enforced"])}
 
@@ -426,8 +435,9 @@ async def dealer_subs(user: dict = Depends(require_dealer)):
 async def dealer_sub_create(body: SubIn, user: dict = Depends(require_dealer)):
     parent = await _parent_vendor(user)
     s = await W.money_settings()
-    if await db.vendors.count_documents({"parent_vendor_id": parent["id"]}) >= int(s["max_subs_per_dealer"]):
-        raise HTTPException(400, f"You can add up to {int(s['max_subs_per_dealer'])} sub-distributors. Ask the admin to raise this limit.")
+    limit = _sub_limit(parent, s)
+    if limit and await db.vendors.count_documents({"parent_vendor_id": parent["id"]}) >= limit:
+        raise HTTPException(400, f"You can add up to {limit} sub-distributors. Ask the admin to raise this limit.")
     my_pct = await W.dealer_pct(parent, s)
     if body.commission_pct > my_pct:
         raise HTTPException(400, f"Commission cannot be more than your own {my_pct:g}%.")
@@ -561,6 +571,8 @@ class DealerTermsIn(BaseModel):
     use_default_commission: bool = False
     min_first_recharge_rupees: Optional[float] = Field(default=None, ge=0, le=10_000_000)
     use_default_min_recharge: bool = False
+    max_subs: Optional[int] = Field(default=None, ge=0, le=1000)     # this distributor's own limit of sub-distributors
+    use_default_max_subs: bool = False
 
 
 async def _admin_vendor(vendor_id: str) -> dict:
@@ -656,6 +668,10 @@ async def admin_wallet_terms(vendor_id: str, body: DealerTermsIn, admin: dict = 
         unset["min_first_recharge_paise"] = ""
     elif body.min_first_recharge_rupees is not None:
         setv["min_first_recharge_paise"] = W.rupees_to_paise(body.min_first_recharge_rupees)
+    if body.use_default_max_subs:
+        unset["max_subs"] = ""
+    elif body.max_subs is not None:
+        setv["max_subs"] = int(body.max_subs)
     op = {}
     if setv:
         op["$set"] = setv

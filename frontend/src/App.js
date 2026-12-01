@@ -94,6 +94,8 @@ import OrderDetail from "@/pages/OrderDetail";
 import AdminOrders from "@/pages/AdminOrders";
 import AdminUserDetail from "@/pages/AdminUserDetail";
 import AdminPartners from "@/pages/AdminPartners";
+import AdminSystem from "@/pages/AdminSystem";
+import AppNotice from "@/components/AppNotice";
 import AdminSafetySetup from "@/pages/AdminSafetySetup";
 import AdminTagPlans from "@/pages/AdminTagPlans";
 import DealerAssign from "@/pages/DealerAssign";
@@ -201,6 +203,7 @@ function Shell() {
         <ThemeManager />
         <BackButtonHandler />
         <Navigation />
+        <AppNotice />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/solutions" element={<WebOnly><SolutionsPage /></WebOnly>} />
@@ -279,6 +282,7 @@ function Shell() {
             <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/admin/users/:id" element={<AdminUserDetail />} />
             <Route path="/admin/partners" element={<AdminPartners />} />
+            <Route path="/admin/system" element={<AdminSystem />} />
             <Route path="/admin/safety-setup" element={<AdminSafetySetup />} />
             <Route path="/admin/team" element={<AdminTeam />} />
             <Route path="/admin/wallets" element={<AdminWallets />} />

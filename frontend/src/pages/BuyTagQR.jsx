@@ -64,7 +64,7 @@ export default function BuyTagQR() {
   const pay = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      const create = (await api.post("/tag-orders/create", { tag_id: tid, plan_id: planId, address: addr, use_wallet: useTok })).data;
+      const create = (await api.post("/tag-orders/create", { tag_id: tid, plan_id: planId, address: addr, use_wallet: useTok, coupon_code: quote?.coupon_code || undefined })).data;
       const res = await runCheckout(create);
       await api.post("/orders/verify", { qr_order_id: create.qr_order_id, ...(res.dry ? {} : res) });
       setDoneOrder(create.qr_order_id); setStep("done");

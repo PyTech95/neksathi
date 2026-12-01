@@ -17,7 +17,21 @@ export default function AdminWalletDealer() {
   const [d, setD] = useState(null);
   const [modal, setModal] = useState(null);       // "credit" | "debit" | "terms"
   const [form, setForm] = useState({ amount: "", note: "", reference_no: "" });
-  const [terms, setTerms] = useState({ pct: "", min: "" });
+  const [terms, setTerms] = useState({ pct: "", min: "", subs: "" });
+  const [move, setMove] = useState(null);         // {vendors: [...], parent_id}: move this (sub-)distributor
+  const openMove = async () => {
+    setErr(""); setMove({ vendors: null, parent_id: "" });
+    try { const r = (await api.get("/admin/vendors")).data; setMove({ vendors: (r.items || []).filter((v) => !v.parent_vendor_id && v.id !== id && v.active !== false), parent_id: "" }); }
+    catch (e) { setMove(null); setMsg(""); setErr(errText(e, "Could not load the distributors.")); }
+  };
+  const saveMove = async (e) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    try {
+      const r = (await api.patch(`/admin/vendors/${id}/parent`, { parent_id: move.parent_id || null })).data;
+      setMsg(r.parent_name ? `Moved under ${r.parent_name}. Commission from the next sale follows the new distributor.` : "This is now an independent distributor."); setMove(null); load();
+    } catch (e2) { setErr(errText(e2, "Could not move.")); }
+    finally { setBusy(false); }
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -29,7 +43,7 @@ export default function AdminWalletDealer() {
 
   const open = (kind) => {
     setErr(""); setForm({ amount: "", note: "", reference_no: "" });
-    if (kind === "terms") setTerms({ pct: String(d.wallet.commission_pct), min: d.vendor.min_recharge_custom_paise != null ? String(d.vendor.min_recharge_custom_paise / 100) : "" });
+    if (kind === "terms") setTerms({ pct: String(d.wallet.commission_pct), min: d.vendor.min_recharge_custom_paise != null ? String(d.vendor.min_recharge_custom_paise / 100) : "", subs: d.wallet.max_subs_own != null ? String(d.wallet.max_subs_own) : "" });
     setModal(kind);
   };
   const submit = async (e) => {
@@ -44,8 +58,9 @@ export default function AdminWalletDealer() {
   const saveTerms = async (e, reset = false) => {
     e?.preventDefault(); setBusy(true); setErr("");
     try {
-      const body = reset ? { use_default_commission: true, use_default_min_recharge: true }
-        : { commission_pct: d.vendor.is_sub ? null : Number(terms.pct), ...(terms.min === "" ? { use_default_min_recharge: true } : { min_first_recharge_rupees: Number(terms.min) }) };
+      const body = reset ? { use_default_commission: true, use_default_min_recharge: true, use_default_max_subs: true }
+        : { commission_pct: d.vendor.is_sub ? null : Number(terms.pct), ...(terms.min === "" ? { use_default_min_recharge: true } : { min_first_recharge_rupees: Number(terms.min) }),
+          ...(d.vendor.is_sub ? {} : terms.subs === "" ? { use_default_max_subs: true } : { max_subs: Number(terms.subs) }) };
       await api.patch(`/admin/wallets/dealer/${id}/terms`, body);
       setMsg("Saved."); setModal(null); load();
     } catch (e2) { setErr(errText(e2, "Could not save.")); }
@@ -69,6 +84,10 @@ export default function AdminWalletDealer() {
               <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Wallet balance</div>
               <div className="nk-balance" data-testid="wallet-dealer-balance">{inr(w.balance_paise)}</div>
               <span className="pill pill-info" style={{ marginTop: 8 }}><Percent size={12} /> Commission {w.commission_pct}%{!d.vendor.is_sub && !d.vendor.commission_custom ? " (default)" : ""}</span>
+              <div className="muted" style={{ fontSize: 13, marginTop: 8 }} data-testid="wallet-dealer-subs">
+                {d.vendor.is_sub ? <>Sub-distributor of <b style={{ color: "var(--text)" }}>{w.parent_name}</b></> : <>Sub-distributors: <b style={{ color: "var(--text)" }}>{w.subs_count}</b>{w.max_subs ? ` of ${w.max_subs} allowed` : " (no limit)"}</>}
+                {(d.vendor.is_sub || w.subs_count === 0) && <> · <button type="button" className="nk-toggle" style={{ fontSize: 13 }} onClick={openMove} data-testid="wallet-move-btn">{d.vendor.is_sub ? "Move to another distributor" : "Place under a distributor"}</button></>}
+              </div>
             </div>
             {superAdmin && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -118,9 +137,27 @@ export default function AdminWalletDealer() {
               : <div className="field"><label>Commission % on every sale and renewal</label><input className="input" inputMode="decimal" value={terms.pct} onChange={(e) => setTerms({ ...terms, pct: e.target.value.replace(/[^0-9.]/g, "") })} required data-testid="terms-pct" /></div>}
             <div className="field"><label>Minimum first recharge (₹), leave empty for the default</label><input className="input" inputMode="decimal" value={terms.min} onChange={(e) => setTerms({ ...terms, min: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="Default from settings" data-testid="terms-min" /></div>
             {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }}>{err}</p>}
+            {!d.vendor.is_sub && <div className="field"><label>Most sub-distributors this distributor can add, leave empty for the default</label><input className="input" inputMode="numeric" value={terms.subs} onChange={(e) => setTerms({ ...terms, subs: e.target.value.replace(/[^0-9]/g, "") })} placeholder="Default" data-testid="terms-subs" /></div>}
             <button className="btn btn-primary btn-block" disabled={busy} data-testid="terms-save">{busy ? "Saving…" : "Save"}</button>
-            <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} disabled={busy} onClick={() => saveTerms(null, true)} data-testid="terms-default">Use the default for both</button>
+            <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} disabled={busy} onClick={() => saveTerms(null, true)} data-testid="terms-default">Use the defaults</button>
           </form>
+        </AdminModal>
+      )}
+      {move && (
+        <AdminModal title={d.vendor.is_sub ? "Move to another distributor" : "Place under a distributor"} sub={`${d.vendor.name}. QR stock and wallet balance stay with it.`} onClose={() => setMove(null)} testid="move-modal" width={440}>
+          {!move.vendors ? <div className="spinner" /> : (
+            <form onSubmit={saveMove}>
+              <div className="field"><label>New distributor</label>
+                <select className="input" value={move.parent_id} onChange={(e) => setMove({ ...move, parent_id: e.target.value })} data-testid="move-parent">
+                  {d.vendor.is_sub && <option value="">No one — make it an independent distributor</option>}
+                  {!d.vendor.is_sub && <option value="" disabled>Choose a distributor…</option>}
+                  {move.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}{v.city ? ` · ${v.city}` : ""}</option>)}
+                </select></div>
+              <p className="muted" style={{ fontSize: 12.5, marginBottom: 10 }}>From the next sale, the commission share goes to the new distributor. If this one's commission is higher than the new distributor's, it is lowered to match.</p>
+              {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="move-error">{err}</p>}
+              <button className="btn btn-primary btn-block" disabled={busy || (!d.vendor.is_sub && !move.parent_id)} data-testid="move-save">{busy ? "Saving…" : "Move"}</button>
+            </form>
+          )}
         </AdminModal>
       )}
     </div>

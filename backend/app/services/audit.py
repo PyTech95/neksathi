@@ -79,6 +79,7 @@ _LABELS = [
     ("POST", r"/admin/blackspots", "Added a blackspot", None),
     ("DELETE", rf"/admin/blackspots/{_ID}", "Deleted a blackspot", "blackspot"),
     ("POST", r"/admin/broadcast", "Sent a message to users", None),
+    ("POST", r"/admin/health/recheck-payments", "Checked unfinished payments with the gateway", None),
     ("POST", r"/admin/coupons", "Added a coupon", None),
     ("PUT", rf"/admin/coupons/{_ID}", "Changed a coupon", "coupon"),
     ("DELETE", rf"/admin/coupons/{_ID}", "Deleted a coupon", "coupon"),

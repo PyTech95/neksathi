@@ -41,7 +41,7 @@ export default function OrderDetail() {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  const quote = useQuote({ product_type: o?.product_type === "tag" ? "tag" : "vehicle", plan_id: recId,
+  const quote = useQuote({ kind: "renewal", product_type: o?.product_type === "tag" ? "tag" : "vehicle", plan_id: recId,
     vehicle_id: o?.vehicle_id, tag_id: o?.tag_id });
 
   const recharge = async () => {
@@ -49,8 +49,8 @@ export default function OrderDetail() {
     setBusy(true); setMsg("");
     try {
       const body = o.product_type === "tag"
-        ? { product_type: "tag", tag_id: o.tag_id, plan_id: recId, use_wallet: useTok }
-        : { product_type: "vehicle", vehicle_id: o.vehicle_id, plan_id: recId, use_wallet: useTok };
+        ? { product_type: "tag", tag_id: o.tag_id, plan_id: recId, use_wallet: useTok, coupon_code: quote?.coupon_code || undefined }
+        : { product_type: "vehicle", vehicle_id: o.vehicle_id, plan_id: recId, use_wallet: useTok, coupon_code: quote?.coupon_code || undefined };
       const create = (await api.post("/me/recharge/create", body)).data;
       const res = await runCheckout(create);
       await api.post("/me/recharge/verify", { recharge_id: create.recharge_id, ...(res.dry ? {} : res) });
@@ -97,7 +97,7 @@ export default function OrderDetail() {
                   </div>
                   <div style={{ paddingTop: 4 }}>
                     <div style={{ fontWeight: 700, fontSize: 15, color: done ? "var(--text)" : "var(--muted)" }}>{t.l}</div>
-                    {current && <div className="muted" style={{ fontSize: 12 }}>In progress…</div>}
+                    {current && o.status !== "delivered" && <div className="muted" style={{ fontSize: 12 }}>In progress…</div>}
                   </div>
                 </div>
               );
@@ -148,6 +148,9 @@ export default function OrderDetail() {
                   <button className="btn btn-primary" disabled={!recId || busy} onClick={recharge} data-testid="recharge-btn">{busy ? "Processing…" : "Recharge"}</button>
                 </div>
                 <CheckoutExtras quote={quote} useWallet={useTok} setUseWallet={setUseTok} compact />
+                {quote && recId && (quote.coupon_discount_paise > 0 || quote.referral_discount_paise > 0 || (useTok && quote.wallet_usable_paise > 0)) && (
+                  <p style={{ fontSize: 14, marginTop: 10 }} data-testid="recharge-you-pay">You pay <b>{rupee(useTok ? quote.pay_with_wallet_paise : quote.pay_paise)}</b></p>
+                )}
                 {msg && <p style={{ fontSize: 13, marginTop: 8, color: msg.includes("active") ? "var(--ok)" : "var(--danger)" }}>{msg}</p>}
               </div>
             )}

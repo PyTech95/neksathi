@@ -115,6 +115,17 @@ def _checkout_fields(prov: dict) -> dict:
             "cf_mode": prov.get("cf_mode")}
 
 
+PURCHASES_PAUSED_MSG = "Payments are paused for a short time. Please try again a little later."
+
+
+async def _ensure_purchases_open() -> None:
+    """Before any online payment is started: the Super Admin can pause
+    purchases for a short time (System page). SOS and scanning are never paused."""
+    s = (await db.app_settings.find_one({"_id": "app"})) or {}
+    if s.get("pause_purchases"):
+        raise HTTPException(503, PURCHASES_PAUSED_MSG)
+
+
 def _api_base() -> str:
     return (os.environ.get("API_PUBLIC_URL") or os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
 
@@ -122,6 +133,7 @@ def _api_base() -> str:
 async def _create_provider_order(amount_paise: int, receipt: str, customer: Optional[dict] = None) -> dict:
     """Create the order on the active gateway. With no keys for that gateway the
     result is a dry-run order: the journey works but no money is taken."""
+    await _ensure_purchases_open()
     dry = {"provider": "dry", "order_id": "order_dry_" + new_id().replace("-", "")[:16],
            "dry_run": True, "key_id": None}
     if await PAY.active_provider() == "cashfree":
@@ -297,7 +309,20 @@ async def _supersede_pending(user_id: str, older_than_min: Optional[int] = None)
             await _release_hold(coll, rec, superseded=True)
 
 
-async def _price_for(user: dict, plan_price: int, *, use_wallet: bool, doc: Optional[dict], record_id: str):
+async def _coupon(user: dict, code: Optional[str], plan_price: int, doc: Optional[dict], kind: str):
+    """(coupon discount, coupon) for this checkout. Raises a clear error for a
+    code that cannot be used. Called before any wallet money is held."""
+    if not (code or "").strip():
+        return 0, None
+    from app.routers.admin.system import coupon_discount
+    return await coupon_discount(user, code, plan_price, kind=kind, referral_discount=await _referral_discount(user, plan_price, doc))
+
+
+def _coupon_fields(coupon: Optional[dict], disc: int) -> dict:
+    return {"coupon_id": coupon["id"], "coupon_code": coupon["code"], "coupon_discount_paise": int(disc)} if coupon else {}
+
+
+async def _price_for(user: dict, plan_price: int, *, use_wallet: bool, doc: Optional[dict], record_id: str, coupon_disc: int = 0):
     """Work out what the customer pays now.
     Returns (amount_to_pay, referral_discount, wallet_used, wallet_hold_entry_id, referral_eligible).
     Wallet money is taken out at once and held for this checkout, so it cannot
@@ -305,7 +330,7 @@ async def _price_for(user: dict, plan_price: int, *, use_wallet: bool, doc: Opti
     await _supersede_pending(user["id"])
     eligible = await _referral_eligible(user, doc)
     disc = await _referral_discount(user, plan_price, doc) if eligible else 0
-    rest = int(plan_price) - disc
+    rest = int(plan_price) - disc - int(coupon_disc or 0)
     used, hold_id = 0, None
     if use_wallet and rest > 0:
         want = min(await W.balance("customer", user["id"]), rest)
@@ -345,6 +370,9 @@ async def _reward_referral(buyer_id: str, base_paise: int, rec: dict, ref: dict)
 async def _settle_customer_money(rec: dict, kind: str, doc: Optional[dict], plan_name: Optional[str]) -> None:
     """Bookkeeping after a customer's online payment succeeded. Never raises:
     the plan is already active."""
+    if rec.get("coupon_id"):
+        from app.routers.admin.system import record_coupon_use
+        await record_coupon_use(rec)
     try:
         uid = rec["user_id"]
         ref = {f"{kind}_id": rec["id"], "plan_name": plan_name,
@@ -520,9 +548,11 @@ class OrderCreateIn(BaseModel):
     address: AddressIn
     use_tokens: int = 0            # older app builds: any value above 0 means "use my wallet"
     use_wallet: bool = False
+    coupon_code: Optional[str] = None
 
 
 async def _provider_for(amount_paise: int, receipt: str, customer: Optional[dict] = None) -> dict:
+    await _ensure_purchases_open()         # the Super Admin can pause purchases for a short time
     if int(amount_paise) <= 0:    # fully covered by the wallet -> no gateway needed
         return {"provider": "free", "order_id": "free_" + new_id().replace("-", "")[:16],
                 "dry_run": True, "key_id": None}
@@ -539,15 +569,16 @@ async def order_create(body: OrderCreateIn, user: dict = Depends(current_user)):
     plan = await _get_plan(body.plan_id, body.plan_code)
     base_amount = int(plan["price_cents"])
     oid = new_id()
+    c_disc, coupon = await _coupon(user, body.coupon_code, base_amount, v, "new")
     amount, ref_disc, wallet_used, hold_id, ref_ok = await _price_for(
-        user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=v, record_id=oid)
-    tokens_used, discount = 0, ref_disc + wallet_used
+        user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=v, record_id=oid, coupon_disc=c_disc)
+    tokens_used, discount = 0, ref_disc + wallet_used + c_disc
     prov = await _provider_for(amount, receipt=oid[:20], customer={
         "id": user["id"], "phone": body.address.phone or user.get("phone"), "name": body.address.name})
     doc = {
         "id": oid, "user_id": user["id"], "product_type": "vehicle",
         "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
-        "referral_eligible": ref_ok,
+        "referral_eligible": ref_ok, **_coupon_fields(coupon, c_disc),
         "vehicle_id": v["id"], "number_plate": v.get("number_plate"),
         "plan_id": plan["id"], "plan_code": plan["code"], "plan_name": plan["name"],
         "validity_days": plan_validity(plan), "amount_paise": amount, "base_amount_paise": base_amount,
@@ -560,7 +591,7 @@ async def order_create(body: OrderCreateIn, user: dict = Depends(current_user)):
     await db.qr_orders.insert_one(dict(doc))
     return {"qr_order_id": oid, "provider_order_id": prov["order_id"], "amount_paise": amount,
             "base_amount_paise": base_amount, "tokens_used": tokens_used, "discount_paise": discount,
-            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used,
+            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "coupon_discount_paise": c_disc,
             "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov),
             "name": "Nek Sathi QR", "description": f'{plan["name"]} · {plan_validity(plan)} days',
             "prefill": {"name": body.address.name, "contact": body.address.phone}}
@@ -572,6 +603,7 @@ class TagOrderCreateIn(BaseModel):
     address: AddressIn
     use_tokens: int = 0
     use_wallet: bool = False
+    coupon_code: Optional[str] = None
 
 
 @router.post("/tag-orders/create")
@@ -584,15 +616,16 @@ async def tag_order_create(body: TagOrderCreateIn, user: dict = Depends(current_
     plan = await _get_tag_plan(body.plan_id)
     base_amount = int(plan["price_cents"])
     oid = new_id()
+    c_disc, coupon = await _coupon(user, body.coupon_code, base_amount, t, "new")
     amount, ref_disc, wallet_used, hold_id, ref_ok = await _price_for(
-        user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=t, record_id=oid)
-    tokens_used, discount = 0, ref_disc + wallet_used
+        user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=t, record_id=oid, coupon_disc=c_disc)
+    tokens_used, discount = 0, ref_disc + wallet_used + c_disc
     prov = await _provider_for(amount, receipt=oid[:20], customer={
         "id": user["id"], "phone": body.address.phone or user.get("phone"), "name": body.address.name})
     doc = {
         "id": oid, "user_id": user["id"], "product_type": "tag",
         "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
-        "referral_eligible": ref_ok,
+        "referral_eligible": ref_ok, **_coupon_fields(coupon, c_disc),
         "tag_id": t["id"], "tag_type": t.get("tag_type"), "number_plate": t.get("name"),
         "plan_id": plan["id"], "plan_code": plan.get("code"), "plan_name": plan["name"],
         "validity_days": plan_validity(plan), "amount_paise": amount, "base_amount_paise": base_amount,
@@ -605,7 +638,7 @@ async def tag_order_create(body: TagOrderCreateIn, user: dict = Depends(current_
     await db.qr_orders.insert_one(dict(doc))
     return {"qr_order_id": oid, "provider_order_id": prov["order_id"], "amount_paise": amount,
             "base_amount_paise": base_amount, "tokens_used": tokens_used, "discount_paise": discount,
-            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used,
+            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "coupon_discount_paise": c_disc,
             "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov),
             "name": "Nek Sathi QR Tag", "description": f'{plan["name"]} · {plan_validity(plan)} days',
             "prefill": {"name": body.address.name, "contact": body.address.phone}}
@@ -1014,6 +1047,7 @@ async def my_wallet(user: dict = Depends(current_user), skip: int = 0, limit: in
 @router.get("/me/checkout/quote")
 async def checkout_quote(product_type: str = "vehicle", plan_id: Optional[str] = None, plan_code: Optional[str] = None,
                          vehicle_id: Optional[str] = None, tag_id: Optional[str] = None,
+                         coupon: Optional[str] = None, kind: str = "new",
                          user: dict = Depends(current_user)):
     """What the customer will pay for a plan, before they pay: referral
     discount and how much wallet balance can be used."""
@@ -1025,13 +1059,24 @@ async def checkout_quote(product_type: str = "vehicle", plan_id: Optional[str] =
         doc = await db.vehicles.find_one({"id": vehicle_id, "owner_id": user["id"]}) if vehicle_id else None
     price = int(plan["price_cents"])
     disc = await _referral_discount(user, price, doc)
+    c_disc, c_code, c_err = 0, None, None
+    if (coupon or "").strip():
+        try:
+            c_disc, c = await _coupon(user, coupon, price, doc, "renewal" if kind == "renewal" else "new")
+            c_code = c["code"] if c else None
+        except HTTPException as e:
+            c_err = str(e.detail)
     bal = await W.balance("customer", user["id"])
-    usable = min(bal, price - disc)
+    usable = min(bal, price - disc - c_disc)
     s = await W.money_settings()
+    now = now_utc()
+    has_coupons = (await db.coupons.count_documents({"active": True, "$or": [{"ends_at": None}, {"ends_at": {"$gt": now}}]}) > 0) and not disc
     return {"plan_price_paise": price, "referral_discount_paise": disc,
             "friend_discount_pct": float(s["friend_discount_pct"]) if disc else 0,
             "wallet_balance_paise": bal, "wallet_usable_paise": usable,
-            "pay_paise": price - disc, "pay_with_wallet_paise": price - disc - usable}
+            # coupon: shown only when a coupon exists and no referral discount applies
+            "has_coupons": has_coupons, "coupon_code": c_code, "coupon_discount_paise": c_disc, "coupon_error": c_err,
+            "pay_paise": price - disc - c_disc, "pay_with_wallet_paise": price - disc - c_disc - usable}
 
 
 # =========================================================================== RECHARGE
@@ -1043,6 +1088,7 @@ class RechargeCreateIn(BaseModel):
     plan_code: Optional[str] = None
     use_tokens: int = 0            # older app builds: any value above 0 means "use my wallet"
     use_wallet: bool = False
+    coupon_code: Optional[str] = None
 
 
 async def _recharge_target(body: RechargeCreateIn, user: dict):
@@ -1082,14 +1128,15 @@ async def recharge_create(body: RechargeCreateIn, user: dict = Depends(current_u
     product, doc, plan = await _recharge_target(body, user)
     base_amount = int(plan["price_cents"])
     rid = new_id()
+    c_disc, coupon = await _coupon(user, body.coupon_code, base_amount, doc, "renewal")
     amount, ref_disc, wallet_used, hold_id, ref_ok = await _price_for(
-        user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=doc, record_id=rid)
-    tokens_used, discount = 0, ref_disc + wallet_used
+        user, base_amount, use_wallet=bool(body.use_wallet or body.use_tokens), doc=doc, record_id=rid, coupon_disc=c_disc)
+    tokens_used, discount = 0, ref_disc + wallet_used + c_disc
     prov = await _provider_for(amount, receipt=rid[:20], customer={
         "id": user["id"], "phone": user.get("phone"), "name": user.get("name")})
     await db.recharges.insert_one({
         "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
-        "referral_eligible": ref_ok,
+        "referral_eligible": ref_ok, **_coupon_fields(coupon, c_disc),
         "id": rid, "user_id": user["id"], "product_type": product, "target_id": doc["id"],
         "vehicle_id": doc["id"] if product == "vehicle" else None,
         "tag_id": doc["id"] if product == "tag" else None,
@@ -1099,7 +1146,7 @@ async def recharge_create(body: RechargeCreateIn, user: dict = Depends(current_u
         "paid": False, "created_at": now_utc()})
     return {"recharge_id": rid, "provider_order_id": prov["order_id"], "amount_paise": amount,
             "base_amount_paise": base_amount, "tokens_used": tokens_used, "discount_paise": discount,
-            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used,
+            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "coupon_discount_paise": c_disc,
             "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **_checkout_fields(prov),
             "name": "Nek Sathi Recharge", "description": f'{plan["name"]} · {plan_validity(plan)} days'}
 
