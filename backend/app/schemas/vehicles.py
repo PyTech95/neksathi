@@ -98,6 +98,9 @@ class PublicVehicleOut(BaseModel):
     # True when the owner has paused this QR — the scan page shows a neutral
     # "temporarily unavailable" screen instead of the report form.
     qr_paused: bool = False
+    # True for the first scans of a sticker that was just delivered or sold: the
+    # scan page asks "Is this your sticker?" and offers the app to its owner.
+    first_scan: bool = False
 
 
 class ScanAlertIn(BaseModel):

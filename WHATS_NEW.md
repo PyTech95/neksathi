@@ -1,3 +1,12 @@
+# December 2026: a new sticker's first scan opens the app or the Play Store
+
+- **A new, not yet activated sticker** scanned with an Android phone's camera now shows "New Nek Sathi QR" with one red button, **Open the app**, and tries to open it by itself. If the app is on the phone it opens on "Activate my QR" with that sticker already found. If it is not, the Play Store opens; after Install and the mobile-number login, the app opens on the same sticker (the Play Store passes it along). "Activate on this website" stays as the second choice; an iPhone or a computer sees the website form as before.
+- **A sticker that was bought online or sold by a distributor** asks on its first scans: "Is this your sticker?" with "Yes, it is mine. Open the app" and "No, I want to contact the owner". The owner's answer ends the question; it also ends by itself after three showings. Stickers from before this update never ask.
+- **neksathi.in/app**: a short link for a printed "Get the app" QR. An Android phone goes to the Play Store, anything else to the download page. The download page now has "Get it on Google Play" (it had an old APK file link).
+- App build: links `neksathi://open/…` and `https://neksathi.in/claim/…` open the app (new manifest entries), and the app reads the Play Store install referrer once (new library `installreferrer`, added by `scripts/apply-native.cjs`). These two need the new app build; the web pages work as soon as the server is updated.
+- Server: `first_scan` on `GET /api/public/qr/{id}` and `/api/public/tag/{id}`; `POST /api/public/qr/{id}/first-scan` and `/api/public/tag/{id}/first-scan` with `{mine}`.
+- To open the app straight from the camera with no tap at all, the website must publish `/.well-known/assetlinks.json` with the app's signing certificate (SHA-256 from Play Console → App integrity). Not added yet: the certificate value is needed.
+
 # December 2026: reset password with mobile number or email
 
 - **Reset password** has one box: "Mobile number or email". The 6-digit code goes to what the person typed, and to the other one too when the account has it (a real email, a verified mobile number), with the same code on both. A distributor whose number was typed by the admin can reset with that number.

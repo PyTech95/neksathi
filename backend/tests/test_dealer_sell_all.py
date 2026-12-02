@@ -79,6 +79,7 @@ def test_sell_a_tag_sticker_from_the_wallet(monkeypatch):
     assert done["kind"] == "tag" and done["vehicle_id"] is None
     assert tag["name"] == "School bag" and tag["tag_type"] == "bag" and tag["qr_id"] == "Q1"
     assert tag["owner_id"] == cust["id"] and tag["plan_name"] == "Bag tag" and tag["vendor_id"] == "V1"
+    assert tag["first_scan_left"] == 3                    # its first scans ask "Is this your sticker?"
     assert inv["status"] == "assigned" and inv["product_type"] == "tag" and inv["assigned_to_user_id"] == cust["id"]
     assert cust["name"] == "Asha Verma"
     assert bal == 50000 - 4900 + done["commission_paise"]      # price out of the wallet, commission back in
@@ -165,6 +166,7 @@ def test_vehicle_sale_still_works_the_old_way(monkeypatch):
     done, v, inv = asyncio.run(go())
     assert done["kind"] == "vehicle" and v["number_plate"] == "HR26DK8337" and v["plan_name"] == "Basic"
     assert inv["product_type"] == "vehicle" and inv["status"] == "assigned"
+    assert v["first_scan_left"] == 3
 
 
 def test_admin_makes_a_batch_straight_for_a_distributor(monkeypatch):

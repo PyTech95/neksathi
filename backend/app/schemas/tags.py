@@ -68,6 +68,7 @@ class PublicTagOut(BaseModel):
     owner_first_name: str
     plan_status: str = "active"   # none | active | grace | expired
     qr_paused: bool = False
+    first_scan: bool = False      # see PublicVehicleOut.first_scan
 
 
 class TagAlertIn(BaseModel):

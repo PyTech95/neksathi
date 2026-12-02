@@ -27,6 +27,7 @@ from app.db import db
 from app.security import current_user, require_admin, require_dealer
 from app.utils import new_id, now_utc, safe_regex
 from app.services import comms
+from app.services.first_scan import FIRST_SCAN_TIMES
 from app.services import sticker
 from app.services.stock_qr import find_stock_qr
 from app.services import wallet as W
@@ -664,7 +665,8 @@ async def _mark_order_paid(order: dict, payment_id: str):
     doc = None
     if tid:
         await _coll(product).update_one({"id": tid},
-                                        {"$set": {"qr_ordered": True, "qr_order_id": order["id"]}})
+                                        {"$set": {"qr_ordered": True, "qr_order_id": order["id"],
+                                                  "first_scan_left": FIRST_SCAN_TIMES}})
         doc = await _coll(product).find_one({"id": tid})
         # The plan starts the moment the payment is complete (the sticker follows
         # by courier; until then the app shows the QR). A plan that is still
@@ -1852,6 +1854,7 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
                 "number_plate": ar["number_plate"], "vehicle_type": ar.get("vehicle_type", "car"),
                 "make_model": ar.get("make_model"), "speed_limit_kmh": 80, "lost_mode": False,
                 "qr_ordered": True, "vendor_id": vendor_id, "assigned_by": "vendor",
+                "first_scan_left": FIRST_SCAN_TIMES,
                 "paid_mode": mode, "created_at": now_utc()})
             exp = await _activate_plan(vid, plan)
         elif kind == "tag":
@@ -1860,6 +1863,7 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
                 "id": tid, "owner_id": cust["id"], "qr_id": ar["qr_id"],
                 "name": ar.get("item_name") or "My tag", "tag_type": ar.get("tag_type") or "bag",
                 "lost_mode": False, "qr_ordered": True, "vendor_id": vendor_id, "assigned_by": "vendor",
+                "first_scan_left": FIRST_SCAN_TIMES,
                 "paid_mode": mode, "created_at": now_utc()})
             exp = await _activate_plan(tid, plan, product="tag")
         else:

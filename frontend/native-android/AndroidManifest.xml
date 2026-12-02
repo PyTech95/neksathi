@@ -23,6 +23,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- "Open the Nek Sathi app" on a scan page: neksathi://open/claim/<serial>.
+                 The web page sends it with this app's package, so no other app can take it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="neksathi" android:host="open" />
+            </intent-filter>
+
+            <!-- A new sticker's own link (https://neksathi.in/claim/<serial>). It opens
+                 the app straight from the phone camera once the site publishes
+                 /.well-known/assetlinks.json with this app's signing certificate;
+                 until then Android keeps such links in the browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="neksathi.in" />
+                <data android:host="www.neksathi.in" />
+                <data android:host="api.neksathi.in" />
+                <data android:pathPrefix="/claim/" />
+            </intent-filter>
+
         </activity>
 
         <!-- Native full-screen incoming-call screen, shown over the lock screen -->

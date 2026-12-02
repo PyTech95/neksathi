@@ -873,6 +873,48 @@ public class NekNativePlugin extends Plugin {
         setTorch(false);
     }
 
+    // ------------------------------------------------------------------
+    // Play Install Referrer: what the Play Store link carried when this app
+    // was installed. A new sticker's scan page sends "claim=<serial>", so the
+    // app can open "Activate my QR" on that sticker at its first start.
+    // Resolves { referrer: "" } when there is none or Play cannot be asked.
+    // ------------------------------------------------------------------
+    @PluginMethod
+    public void installReferrer(final PluginCall call) {
+        final boolean[] answered = { false };
+        try {
+            final com.android.installreferrer.api.InstallReferrerClient client =
+                    com.android.installreferrer.api.InstallReferrerClient.newBuilder(getContext()).build();
+            client.startConnection(new com.android.installreferrer.api.InstallReferrerStateListener() {
+                @Override
+                public void onInstallReferrerSetupFinished(int responseCode) {
+                    String ref = "";
+                    try {
+                        if (responseCode == com.android.installreferrer.api.InstallReferrerClient.InstallReferrerResponse.OK) {
+                            String got = client.getInstallReferrer().getInstallReferrer();
+                            if (got != null) ref = got;
+                        }
+                    } catch (Throwable ignored) { }
+                    try { client.endConnection(); } catch (Throwable ignored) { }
+                    if (answered[0]) return;
+                    answered[0] = true;
+                    JSObject out = new JSObject();
+                    out.put("referrer", ref);
+                    call.resolve(out);
+                }
+
+                @Override
+                public void onInstallReferrerServiceDisconnected() { }
+            });
+        } catch (Throwable t) {
+            if (answered[0]) return;
+            answered[0] = true;
+            JSObject out = new JSObject();
+            out.put("referrer", "");
+            call.resolve(out);
+        }
+    }
+
     @PluginMethod
     public void torch(PluginCall call) {
         String mode = call.getString("mode", "off");

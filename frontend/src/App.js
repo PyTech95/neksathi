@@ -6,6 +6,8 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { I18nProvider } from "@/lib/i18n";
 import TopNav from "@/components/TopNav";
 import BackButtonHandler from "@/components/BackButtonHandler";
+import DeepLinks from "@/components/DeepLinks";
+import { isAndroid, playUrl } from "@/lib/appLink";
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
@@ -212,6 +214,15 @@ function Protected({ children, adminOnly, dealerOnly, orgOnly }) {
   return children;
 }
 
+// neksathi.in/app: the link for a printed "Get the app" QR. An Android phone
+// goes to the Play Store; anything else sees the download page.
+function GetApp() {
+  const android = isAndroid() && !Capacitor.isNativePlatform();
+  useEffect(() => { if (android) window.location.replace(playUrl("utm_source=qr")); }, [android]);
+  if (Capacitor.isNativePlatform()) return <Navigate to="/dashboard" replace />;
+  return android ? <div className="spinner" data-testid="get-app" /> : <Navigate to="/download" replace />;
+}
+
 // Back from the payment gateway: customers and distributors both land here.
 function PayReturnGate() {
   const { user, loading } = useAuth();
@@ -227,6 +238,7 @@ function Shell() {
         <WebsiteEffects />
         <ThemeManager />
         <BackButtonHandler />
+        <DeepLinks />
         <Navigation />
         <AppNotice />
         <Routes>
@@ -237,6 +249,7 @@ function Shell() {
           <Route path="/how-it-works" element={<WebOnly><HowItWorksPage /></WebOnly>} />
           <Route path="/help" element={<WebOnly><HelpPage /></WebOnly>} />
           <Route path="/download" element={<WebOnly><DownloadPage /></WebOnly>} />
+          <Route path="/app" element={<GetApp />} />
           <Route path="/login" element={<Login />} />
           <Route path="/otp-login" element={<OtpLogin />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

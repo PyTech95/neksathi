@@ -57,6 +57,15 @@ if (!gradle.includes('androidx.media:media')) {
   fs.writeFileSync(gradlePath, gradle);
   console.log('  app/build.gradle: added androidx.media');
 }
+// Play Install Referrer: tells a freshly installed app which new sticker was
+// scanned before the install (NekNativePlugin.installReferrer).
+gradle = fs.readFileSync(gradlePath, 'utf8');
+if (!gradle.includes('com.android.installreferrer:installreferrer')) {
+  gradle = gradle.replace(/dependencies\s*\{/, (m) => m +
+    "\n    implementation 'com.android.installreferrer:installreferrer:2.2'");
+  fs.writeFileSync(gradlePath, gradle);
+  console.log('  app/build.gradle: added installreferrer');
+}
 if (!gradle.includes('com.google.gms.google-services')) {
   console.log('  NOTE: app/build.gradle has no google-services plugin line; Capacitor adds it when google-services.json exists (try { apply plugin: ... }).');
 }

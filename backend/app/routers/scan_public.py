@@ -12,6 +12,7 @@ from app.routers.commerce import plan_blocked, plan_state
 from app.routers.blocked import is_number_blocked
 from app.schemas import BridgeOut, BridgeReqIn, ClaimIn, PublicVehicleOut, ScanAlertIn
 from app.security import current_user
+from app.services.first_scan import FirstScanIn, first_scan_answer, first_scan_open
 from app.services.fcm import send_push
 from app.services.calls import _incident_recipients, family_circle_ids
 from app.services.notify import notify_whatsapp, send_sms
@@ -41,7 +42,14 @@ async def public_qr_lookup(qr_id: str):
         plan_status=ps.get("status", "active"),
         plan_days_left=ps.get("days_left", 0),
         qr_paused=bool(v.get("qr_paused", False)),
+        first_scan=first_scan_open(v),
     )
+
+
+@router.post("/public/qr/{qr_id}/first-scan")
+@rate_limit("20/minute")
+async def public_qr_first_scan(request: Request, qr_id: str, payload: FirstScanIn):
+    return await first_scan_answer(db.vehicles, qr_id, payload.mine)
 
 
 @router.post("/public/qr/{qr_id}/alert")

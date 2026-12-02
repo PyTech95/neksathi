@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import CameraCapture from "@/components/CameraCapture";
 import InAppCall from "@/components/InAppCall";
 import { AlertStatus, PlateHeader, WINDOW_TYPES } from "@/components/ScanFlow";
+import FirstScanSheet from "@/components/FirstScanSheet";
 import { Car, ParkingCircle, Siren, ShieldAlert, Phone, BellRing, Loader2, Lock, ArrowLeft, Camera, ImagePlus, X, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package, Video } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
@@ -308,6 +309,7 @@ export default function PublicScan() {
 
   return (
     <div className="page" data-testid="public-scan-page">
+      <FirstScanSheet kind="qr" qrId={qrId} show={!!vehicle?.first_scan && screen === "choose" && !incident} />
       <div className="container-nk" style={{ maxWidth: 540 }}>
         <PlateHeader vehicle={vehicle} tag={headerTag} coords={coords} showLocation={screen !== "waiting"} />
 

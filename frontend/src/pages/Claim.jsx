@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { QrCode, CheckCircle2, LogIn, Car, Ban, Tag as TagIcon } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import { QrCode, CheckCircle2, LogIn, Car, Ban, Tag as TagIcon, Smartphone } from "lucide-react";
+import { useT } from "@/lib/i18n";
+import { isAndroid, isWebView, openAppUrl } from "@/lib/appLink";
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
 import PlateInput from "@/components/PlateInput";
 import { isValidPlate } from "@/lib/vehicleData";
@@ -13,11 +16,14 @@ const TAG_TYPES = [
   { v: "person", l: "Person" }, { v: "pet", l: "Pet" }, { v: "bag", l: "Bag" }, { v: "luggage", l: "Luggage" }, { v: "other", l: "Other" },
 ];
 const TAG_PERSON = ["kid", "patient", "staff", "person"];
+const isNative = () => { try { return Capacitor.isNativePlatform(); } catch { return false; } };
 
 export default function Claim() {
   const { serial } = useParams();
   const { user } = useAuth();
   const nav = useNavigate();
+  const { t } = useT();
+  const [useWeb, setUseWeb] = useState(false);      // "Activate on this website" was chosen
   const [preview, setPreview] = useState(null);
   const [state, setState] = useState("loading"); // loading | activate | blocked | error | done
   const [err, setErr] = useState("");
@@ -33,6 +39,8 @@ export default function Claim() {
         const d = r.data;
         if (d.status === "assigned" && d.qr_id) { nav(`/scan/${d.qr_id}`, { replace: true }); return; }
         if (d.status === "blocked") { setState("blocked"); return; }
+        // In the app a new sticker opens "Activate my QR" with it already found.
+        if (isNative() && d.intended_type !== "card") { nav(`/activate?serial=${encodeURIComponent(serial)}`, { replace: true }); return; }
         setPreview(d); setState("activate");
       })
       .catch((e) => { setErr(e?.response?.data?.detail || "Serial not found"); setState("error"); });
@@ -52,6 +60,20 @@ export default function Claim() {
     } catch (e) { setErr(e?.response?.data?.detail || "Activation failed"); } finally { setBusy(false); }
   };
 
+  // A new sticker scanned with an Android phone's camera opens here, in the
+  // browser. The app is the place to activate it: one link opens the app, or
+  // the Play Store when the app is not on the phone (the sticker rides along,
+  // so after the install the app opens on this same sticker).
+  const offerApp = state === "activate" && !user && !useWeb && !isNative() && isAndroid();
+  const appUrl = openAppUrl(`/claim/${serial}`, `claim=${serial}`);
+  useEffect(() => {
+    if (!offerApp || isWebView()) return undefined;
+    const key = `ns_claim_auto_${serial}`;
+    try { if (sessionStorage.getItem(key)) return undefined; sessionStorage.setItem(key, "1"); } catch { return undefined; }
+    const id = setTimeout(() => { window.location.href = appUrl; }, 900);      // once; the button stays if the browser does not allow it
+    return () => clearTimeout(id);
+  }, [offerApp, appUrl, serial]);
+
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const setT = (k) => (e) => setTagForm({ ...tagForm, [k]: e.target.value });
   const tagIsPerson = TAG_PERSON.includes(tagForm.tag_type);
@@ -68,7 +90,25 @@ export default function Claim() {
             <div className="center" data-testid="claim-blocked"><Ban size={48} color="#ff3b5c" /><h1 style={{ fontSize: 24, marginTop: 12 }}>QR blocked</h1><p className="muted">This QR sticker has been blocked. Contact Nek Sathi support.</p></div>
           )}
 
-          {state === "activate" && (
+          {offerApp && (
+            <div data-testid="claim-get-app" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="center"><div className="brand-badge" style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}><QrCode size={26} /></div></div>
+              <h1 className="center" style={{ fontSize: 26, margin: 0 }}>{t("clm.title1")} <span className="neon">{t("clm.title2")}</span></h1>
+              <p className="center muted" style={{ margin: 0 }}>{t("clm.sub")}</p>
+              <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+                {["clm.s1", "clm.s2", "clm.s3"].map((k, i) => (
+                  <li key={k} style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14.5 }}>
+                    <span aria-hidden="true" style={{ flex: "0 0 26px", width: 26, height: 26, borderRadius: 13, background: "#e92546", color: "#fff", fontWeight: 800, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
+                    <span>{t(k)}</span>
+                  </li>
+                ))}
+              </ol>
+              <a className="btn btn-primary btn-block" href={appUrl} data-testid="claim-open-app" style={{ minHeight: 54, fontSize: 16 }}><Smartphone size={18} /> {t("clm.open")}</a>
+              <button type="button" className="btn btn-ghost btn-block" onClick={() => setUseWeb(true)} data-testid="claim-use-web">{t("clm.web")}</button>
+            </div>
+          )}
+
+          {state === "activate" && !offerApp && (
             <div data-testid="claim-activate">
               <div className="center"><div className="brand-badge" style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>{isTag ? <TagIcon size={26} /> : <QrCode size={26} />}</div></div>
               <h1 className="center" style={{ fontSize: 26, marginTop: 14 }}>Activate your <span className="neon">{isTag ? "ID tag" : "QR"}</span></h1>
@@ -120,7 +160,7 @@ export default function Claim() {
             <div className="center" data-testid="claim-done">
               <CheckCircle2 size={60} color="#e92546" />
               <h1 style={{ fontSize: 26, marginTop: 14 }}>{isTag ? "Tag" : "QR"} Activated! 🎉</h1>
-              <p className="muted" style={{ marginTop: 6 }}>Your {isTag ? "ID tag" : "vehicle"} is now linked and this QR is <b style={{ color: "#fff" }}>Active</b>.</p>
+              <p className="muted" style={{ marginTop: 6 }}>Your {isTag ? "ID tag" : "vehicle"} is now linked and this QR is <b style={{ color: "var(--text)" }}>Active</b>.</p>
               <div style={{ display: "flex", gap: 10, marginTop: 18, justifyContent: "center" }}>
                 {isTag
                   ? <Link to={`/tag/${preview?.item_id}`} className="btn btn-primary" data-testid="go-tag"><TagIcon size={16} /> Manage tag</Link>

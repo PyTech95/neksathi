@@ -11,6 +11,7 @@ from app.security import _prefs, current_user
 from app.services.calls import _bridge_masked_call
 from app.services.alert_sound import push_sound, sound_fields, sound_out
 from app.services.fcm import send_push
+from app.services.first_scan import FirstScanIn, first_scan_answer, first_scan_open
 from app.services.notify import notify_whatsapp, send_sms
 from app.utils import _veh_plan_state, clean, new_id, now_utc
 
@@ -151,7 +152,14 @@ async def public_tag_lookup(qr_id: str):
         owner_first_name=first_name,
         plan_status=_ps,
         qr_paused=bool(t.get("qr_paused", False)),
+        first_scan=first_scan_open(t),
     )
+
+
+@router.post("/public/tag/{qr_id}/first-scan")
+@rate_limit("20/minute")
+async def public_tag_first_scan(request: Request, qr_id: str, payload: FirstScanIn):
+    return await first_scan_answer(db.tags, qr_id, payload.mine)
 
 
 @router.post("/public/tag/{qr_id}/alert")

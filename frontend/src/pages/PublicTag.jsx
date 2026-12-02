@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import api from "@/lib/api";
+import FirstScanSheet from "@/components/FirstScanSheet";
 import { TAG_META } from "@/pages/Tags";
 import InAppCall from "@/components/InAppCall";
 import { PackageSearch, Siren, Lock, AlertTriangle, MessageCircle, CheckCircle2, MapPin, HeartPulse, Phone, Video, Loader2, ShieldPlus, Bell, Baby } from "lucide-react";
@@ -91,6 +92,7 @@ export default function PublicTag() {
   const isPerson = PERSON_TYPES.includes(tag.tag_type);
   return (
     <div className="page" data-testid="public-tag-page">
+      <FirstScanSheet kind="tag" qrId={qrId} show={!!tag?.first_scan} />
       <div className="container-nk" style={{ maxWidth: 560 }}>
         <div className="glass card-pad" style={{ padding: 26, marginBottom: 22 }}>
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
