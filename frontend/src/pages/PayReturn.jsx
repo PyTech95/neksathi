@@ -24,7 +24,8 @@ export default function PayReturn() {
   useEffect(() => { check(); }, [orderId]);
 
   const home = user?.is_dealer ? "/dealer" : "/dashboard";
-  const next = state.kind === "order" ? { to: `/orders/${state.id}`, label: "See my order" }
+  const next = state.kind === "cart" ? { to: `/paid/${state.id}`, label: "See my order" }
+    : state.kind === "order" ? { to: `/orders/${state.id}`, label: "See my order" }
     : state.kind === "wallet_recharge" ? { to: "/dealer/wallet", label: "Open wallet" }
       : state.kind === "assign" ? { to: "/dealer/customers", label: "My customers" } : { to: home, label: "Go to home" };
 

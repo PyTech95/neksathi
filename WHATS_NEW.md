@@ -1,3 +1,15 @@
+# December 2026 (part 2 of the new user app): new home, Buy a QR, Activate my QR, My plans, Help
+
+- **New home screen.** Right after login the first thing is two big buttons: **Buy a QR** and **Activate my QR**. Below: an offers slider (prices come from your plans), "Get started in 3 steps" (first QR, add family, set up SOS) until done, SOS with Police 112 / Ambulance 108, "Choose what to protect" with real prices, safety tools, trust points and help (WhatsApp / call / ask). Once something is bought, the top shows "2 of 3 protected", which plan ends soon and what needs attention. The old vehicles list is still there under "Vehicles and tags" (More → Vehicles).
+- **Buy a QR (one page for everything).** Car, bike, truck/taxi, tractor, phone, laptop, child, elder, my ID, pet, bag, luggage, keys, doorbell, staff ID: tick what you want, the total adds up in the bar at the bottom. Every item has **View features** (exactly the lines admin ticked) and, when there is more than one plan, a plan chooser. A car only shows car plans. Items with no plan on sale are hidden.
+- **Checkout (one payment).** Vehicle number or tag name per item (or tap one of your own), name and mobile filled from the profile, address filled from the last order (Edit to change), coupon / wallet / referral discount, then Pay. Plans start the moment the payment is complete. "Add another …" buys two of the same.
+- **Paid screen.** "Paid. You are protected": what is active now, order status, add family, Show my QR, Track my order.
+- **Activate my QR.** Scan the sticker or type the 6-digit code, choose what it is for, enter the number, Activate now; then choose a plan and pay on the same screen (or later).
+- **My plans.** Everything you protect with days left, Renew now (new days are added after the current plan ends), Choose a plan for items without one.
+- **Help.** WhatsApp, call, write to us; ask about a recent order (order number goes with the message); quick answers; my questions.
+- The old order links (Order QR on a vehicle or tag page) now open the new Buy a QR page with that item already in it. English and Hindi, light and dark, tested at 320–430 px.
+- Admin: nothing new to set. The WhatsApp number is the one set in admin → Enquiries → Website "Chat on WhatsApp" number; "Call us" uses `supportPhone` in `frontend/src/lib/company.js` (or the WhatsApp number when that is empty).
+
 # December 2026 (part 1 of the new user app): plans by vehicle, plan starts at payment, one payment for many items
 
 - **Admin → Vehicle plans → "This plan is for"**: tick Car, Bike, Tractor, Commercial, Other (nothing ticked = every vehicle). A car only shows plans for cars, on the buy page, in checkout and on the distributor's Activate page; the server refuses a plan that is not for that vehicle. Tag plans already belong to one tag type.

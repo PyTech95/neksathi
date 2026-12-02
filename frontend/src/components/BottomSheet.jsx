@@ -35,7 +35,7 @@ export default function BottomSheet({ open, onClose, title, children }) {
         data-testid="bottom-sheet"
         style={{
           width: "100%", maxWidth: 520,
-          background: "#0f0f17",
+          background: "var(--bg-2)", color: "var(--text)",
           borderTop: "1px solid rgba(233,37,70,.35)",
           borderTopLeftRadius: 22, borderTopRightRadius: 22,
           padding: "10px 16px calc(22px + env(safe-area-inset-bottom))",
@@ -47,13 +47,13 @@ export default function BottomSheet({ open, onClose, title, children }) {
         {/* Sticky header: the drag handle, title and ✕ stay pinned at the top of
             the sheet, so the close button is always reachable even after the
             list below is scrolled. */}
-        <div style={{ position: "sticky", top: 0, zIndex: 3, background: "#0f0f17", margin: "0 -16px", padding: "2px 16px 12px" }}>
-          <div style={{ width: 42, height: 5, borderRadius: 999, background: "rgba(255,255,255,.22)", margin: "4px auto 12px" }} />
+        <div style={{ position: "sticky", top: 0, zIndex: 3, background: "var(--bg-2)", margin: "0 -16px", padding: "2px 16px 12px" }}>
+          <div style={{ width: 42, height: 5, borderRadius: 999, background: "rgba(127,127,140,.35)", margin: "4px auto 12px" }} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <h3 style={{ fontSize: 18, margin: 0 }}>{title}</h3>
             <button
               type="button" onClick={onClose} aria-label="Close"
-              style={{ background: "rgba(255,255,255,.08)", border: "none", color: "#fff", width: 32, height: 32, borderRadius: 10, display: "grid", placeItems: "center", cursor: "pointer", flexShrink: 0 }}
+              style={{ background: "rgba(127,127,140,.16)", border: "none", color: "var(--text)", width: 40, height: 40, borderRadius: 12, display: "grid", placeItems: "center", cursor: "pointer", flexShrink: 0 }}
             >
               <X size={16} />
             </button>

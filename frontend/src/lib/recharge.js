@@ -4,10 +4,12 @@
 import api from "@/lib/api";
 import { runCheckout } from "@/lib/pay";
 
-export async function renewPlan({ productType = "vehicle", vehicleId, tagId }) {
+// `planId` picks another plan (for example the first plan of a sticker that was activated without one).
+export async function renewPlan({ productType = "vehicle", vehicleId, tagId, planId }) {
   const body = productType === "tag"
     ? { product_type: "tag", tag_id: tagId }
     : { product_type: "vehicle", vehicle_id: vehicleId };
+  if (planId) body.plan_id = planId;
   const create = (await api.post("/me/recharge/create", body)).data;
   const res = await runCheckout(create);
   await api.post("/me/recharge/verify", { recharge_id: create.recharge_id, ...(res?.dry ? {} : res) });

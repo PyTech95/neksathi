@@ -77,6 +77,7 @@ def test_one_payment_for_several_items_and_plans_start_at_payment(monkeypatch):
     assert all(o["paid"] and o["status"] == "generating" and o["activated_on"] == "payment" for o in orders)
     assert [x["plan"]["status"] for x in paid["orders"]] == ["active", "active"] and again["ok"]
     assert mine["paid"] is True and mine["amount_paise"] == 59800 and len(mine["orders"]) == 2
+    assert [o["plan"]["status"] for o in mine["orders"]] == ["active", "active"]
     for doc in (car, bag):
         left = cm._aware(doc["plan_expires_at"]) - cm.now_utc()
         assert doc["plan_status"] == "active" and timedelta(days=364) < left <= timedelta(days=365)

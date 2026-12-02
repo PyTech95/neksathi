@@ -6,18 +6,18 @@ import { QrCode, CreditCard, Lock, MapPin, Bell, Users, LifeBuoy, Settings as Se
 
 // `title` stays English (used for the data-testid); tkey/dkey drive the display.
 const LINKS = [
-  { to: "/dashboard", icon: Car, title: "Vehicles", tkey: "more.vehicles", dkey: "more.vehicles.sub" },
+  { to: "/vehicles", icon: Car, title: "Vehicles", tkey: "more.vehicles", dkey: "more.vehicles.sub" },
   { to: "/tags", icon: QrCode, title: "Tags", tkey: "more.tags", dkey: "more.tags.sub" },
   { to: "/cards", icon: CreditCard, title: "Cards", tkey: "more.cards", dkey: "more.cards.sub" },
   { to: "/theft-protection", icon: Lock, title: "Anti-Theft", tkey: "more.antitheft", dkey: "more.antitheft.sub" },
   { to: "/safe-zones", icon: MapPin, title: "Safe Zones", tkey: "more.zones", dkey: "more.zones.sub" },
   { to: "/alerts", icon: Bell, title: "Alerts", tkey: "more.alerts", dkey: "more.alerts.sub" },
   { to: "/community", icon: Users, title: "Community", tkey: "more.community", dkey: "more.community.sub" },
-  { to: "/subscription", icon: QrCode, title: "Plans", tkey: "more.plans", dkey: "more.plans.sub" },
+  { to: "/my-plans", icon: QrCode, title: "Plans", tkey: "more.plans", dkey: "more.plans.sub" },
   { to: "/orders", icon: Package, title: "My orders", tkey: "more.orders", dkey: "more.orders.sub" },
   { to: "/transactions", icon: Receipt, title: "Transactions", tkey: "more.transactions", dkey: "more.transactions.sub" },
   { to: "/referral", icon: Gift, title: "Refer & earn", tkey: "more.referral", dkey: "more.referral.sub" },
-  { to: "/support", icon: LifeBuoy, title: "Support", tkey: "more.support", dkey: "more.support.sub" },
+  { to: "/get-help", icon: LifeBuoy, title: "Support", tkey: "more.support", dkey: "more.support.sub" },
   { to: "/settings", icon: SettingsIcon, title: "Settings", tkey: "more.settings", dkey: "more.settings.sub" },
 ];
 

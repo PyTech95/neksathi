@@ -1,6 +1,6 @@
 import "@/App.css";
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { getThemePref, resolveTheme, applyTheme } from "@/lib/theme";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { I18nProvider } from "@/lib/i18n";
@@ -11,6 +11,13 @@ import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import GuestHome from "@/pages/GuestHome";
 import Dashboard from "@/pages/Dashboard";
+import CustomerHome from "@/pages/Home";
+import Shop from "@/pages/Shop";
+import Checkout from "@/pages/Checkout";
+import Paid from "@/pages/Paid";
+import Activate from "@/pages/Activate";
+import MyPlans from "@/pages/MyPlans";
+import HelpCenter from "@/pages/HelpCenter";
 import VehicleDetail from "@/pages/VehicleDetail";
 import Alerts from "@/pages/Alerts";
 import Admin from "@/pages/Admin";
@@ -89,8 +96,6 @@ import BottomNav from "@/components/BottomNav";
 import Onboarding from "@/components/Onboarding";
 import CrashDetector from "@/components/CrashDetector";
 import More from "@/pages/More";
-import BuyQR from "@/pages/BuyQR";
-import BuyTagQR from "@/pages/BuyTagQR";
 import Orders from "@/pages/Orders";
 import OrderDetail from "@/pages/OrderDetail";
 import AdminOrders from "@/pages/AdminOrders";
@@ -166,6 +171,13 @@ function Home() {
   return <Landing />;
 }
 
+// Old order links (/buy-qr/:vehicleId, /buy-tag/:tagId) → the basket, with that item in it.
+function OldBuy({ kind }) {
+  const { vehicleId, tagId } = useParams();
+  const id = vehicleId || tagId;
+  return <Navigate to={id ? `/shop?${kind}=${encodeURIComponent(id)}` : kind === "vehicle" ? "/shop?add=car" : "/shop"} replace />;
+}
+
 // Bottom tab bar — shown for signed-in users inside the app (not on marketing pages).
 function AppChrome() {
   const { pathname } = useLocation();
@@ -230,7 +242,14 @@ function Shell() {
           <Route path="/invite/:token" element={<Invite />} />
           <Route path="/claim/:serial" element={<Claim />} />
           <Route path="/live/:token" element={<LiveView />} />
-          <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
+          <Route path="/dashboard" element={<Protected><CustomerHome /></Protected>} />
+          <Route path="/vehicles" element={<Protected><Dashboard /></Protected>} />
+          <Route path="/shop" element={<Protected><Shop /></Protected>} />
+          <Route path="/checkout" element={<Protected><Checkout /></Protected>} />
+          <Route path="/paid/:cartId" element={<Protected><Paid /></Protected>} />
+          <Route path="/activate" element={<Protected><Activate /></Protected>} />
+          <Route path="/my-plans" element={<Protected><MyPlans /></Protected>} />
+          <Route path="/get-help" element={<Protected><HelpCenter /></Protected>} />
           <Route path="/pay/return" element={<PayReturnGate />} />
           <Route element={<Protected dealerOnly><DealerLayout /></Protected>}>
             <Route path="/dealer" element={<DealerDashboard />} />
@@ -254,10 +273,11 @@ function Shell() {
           <Route path="/support" element={<Protected><Support /></Protected>} />
           <Route path="/settings" element={<Protected><Settings /></Protected>} />
           <Route path="/more" element={<Protected><More /></Protected>} />
-          <Route path="/buy-qr" element={<Protected><BuyQR /></Protected>} />
-          <Route path="/buy-qr/:vehicleId" element={<Protected><BuyQR /></Protected>} />
-          <Route path="/buy-tag" element={<Protected><BuyTagQR /></Protected>} />
-          <Route path="/buy-tag/:tagId" element={<Protected><BuyTagQR /></Protected>} />
+          {/* The old one-item order pages now open the "Buy a QR" basket. */}
+          <Route path="/buy-qr" element={<Protected><OldBuy kind="vehicle" /></Protected>} />
+          <Route path="/buy-qr/:vehicleId" element={<Protected><OldBuy kind="vehicle" /></Protected>} />
+          <Route path="/buy-tag" element={<Protected><OldBuy kind="tag" /></Protected>} />
+          <Route path="/buy-tag/:tagId" element={<Protected><OldBuy kind="tag" /></Protected>} />
           <Route path="/orders" element={<Protected><Orders /></Protected>} />
           <Route path="/orders/:id" element={<Protected><OrderDetail /></Protected>} />
           <Route path="/transactions" element={<Protected><Transactions /></Protected>} />

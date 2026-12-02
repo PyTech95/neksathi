@@ -155,9 +155,17 @@ async def my_cart(cart_id: str, user: dict = Depends(current_user)):
     orders = [o async for o in db.qr_orders.find({"cart_id": cart_id, "user_id": user["id"]}).sort("cart_position", 1)]
     if not orders:
         raise HTTPException(404, "Order not found")
+    out = []
+    for o in orders:
+        product, tid = C._order_target(o)
+        doc = await C._coll(product).find_one({"id": tid}) if tid else None
+        row = C._order_out(o, doc)
+        if product == "vehicle":
+            row["vehicle_type"] = (doc or {}).get("vehicle_type") or "car"
+        out.append(row)
     return {"cart_id": cart_id, "paid": all(o.get("paid") for o in orders),
             "amount_paise": sum(int(o.get("amount_paise") or 0) for o in orders),
-            "orders": [C._order_out(o) for o in orders]}
+            "provider": orders[0].get("provider"), "orders": out}
 
 
 # ----------------------------------------------------------- "Activate my QR"
@@ -193,5 +201,6 @@ async def qr_find(value: str = "", user: dict = Depends(current_user)):
         return {"ok": False, "reason": status, "message": FIND_MSG[status], "serial_no": inv.get("serial_no")}
     vendor = await db.vendors.find_one({"id": inv.get("sold_vendor_id")}, {"name": 1}) if inv.get("sold_vendor_id") else None
     return {"ok": True, "serial_no": inv.get("serial_no"), "status": status,
-            "intended_type": inv.get("intended_type"), "shop": (vendor or {}).get("name"),
+            "intended_type": inv.get("intended_type"), "intended_subtype": inv.get("intended_subtype"),
+            "shop": (vendor or {}).get("name"),
             "org_name": inv.get("org_name")}
