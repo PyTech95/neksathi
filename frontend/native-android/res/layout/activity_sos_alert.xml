@@ -8,6 +8,7 @@
     android:padding="24dp">
 
     <View
+        android:id="@+id/sos_spacer_top"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_weight="1" />
@@ -41,16 +42,22 @@
         android:gravity="center"
         android:layout_marginTop="10dp" />
 
+    <!-- The whole photo, never cropped: it takes all the free space between the
+         text and the buttons (the two spacers are hidden once it is shown). -->
     <ImageView
         android:id="@+id/sos_photo"
         android:layout_width="match_parent"
-        android:layout_height="150dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_marginTop="14dp"
-        android:scaleType="centerCrop"
+        android:layout_marginBottom="14dp"
+        android:adjustViewBounds="true"
+        android:scaleType="fitCenter"
         android:visibility="gone"
         android:contentDescription="SOS capture" />
 
     <View
+        android:id="@+id/sos_spacer_mid"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_weight="1" />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ParkingCircle, Siren, ShieldAlert, Check, X, CheckCircle2, Clock, MapPin, Phone, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package, ChevronDown, Send, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import PhotoView from "@/components/PhotoView";
 
 // `label` is the English fallback; `lkey` is the translation key (rtype.*).
 export const INCIDENT_META = {
@@ -149,18 +150,18 @@ export default function IncidentCard({ incident: it, isOpen, onToggle, onRespond
       {isOpen && (
         <div style={{ padding: "2px 14px 16px", borderTop: "1px solid var(--panel-brd)" }}>
           {(it.evidence_photo_base64 || it.reporter_photo_base64) && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }} data-testid={`incident-photos-${it.id}`}>
+            <div style={{ display: "grid", gridTemplateColumns: it.evidence_photo_base64 && it.reporter_photo_base64 ? "1fr 1fr" : "1fr", gap: 10, marginTop: 12, alignItems: "start" }} data-testid={`incident-photos-${it.id}`}>
               {it.evidence_photo_base64 && (
-                <a href={it.evidence_photo_base64} target="_blank" rel="noreferrer" data-testid={`incident-evidence-${it.id}`}>
-                  <img src={it.evidence_photo_base64} alt="Vehicle" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 12, border: "1px solid rgba(233,37,70,.4)" }} />
+                <div>
+                  <PhotoView src={it.evidence_photo_base64} alt={t("inc.vehiclePhoto")} testid={`incident-evidence-${it.id}`} border="rgba(233,37,70,.4)" maxHeight={360} />
                   <span className="muted" style={{ display: "block", fontSize: 11.5, marginTop: 4, textAlign: "center" }}>{t("inc.vehiclePhoto")}</span>
-                </a>
+                </div>
               )}
               {it.reporter_photo_base64 && (
-                <a href={it.reporter_photo_base64} target="_blank" rel="noreferrer" data-testid={`incident-reporter-${it.id}`}>
-                  <img src={it.reporter_photo_base64} alt="Reporter" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 12, border: "1px solid rgba(245,165,36,.5)" }} />
+                <div>
+                  <PhotoView src={it.reporter_photo_base64} alt={t("inc.reporterPhoto")} testid={`incident-reporter-${it.id}`} border="rgba(245,165,36,.5)" maxHeight={360} />
                   <span className="muted" style={{ display: "block", fontSize: 11.5, marginTop: 4, textAlign: "center" }}>{t("inc.reporterPhoto")}</span>
-                </a>
+                </div>
               )}
             </div>
           )}

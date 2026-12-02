@@ -1,3 +1,10 @@
+# December 2026 (fix): whole photos everywhere; open a notification right in the bell
+
+- **Photos are never cut any more.** The SOS photo on the lock-screen alert now fills the space between the text and the buttons and shows the whole picture (it was a thin strip). In the app the SOS photo, the scan photos (vehicle + person who scanned), your own SOS photo and intruder photos show the whole picture; tap any of them to open it full screen.
+- **The SOS photo is taken in better quality** (up to 1280 × 960).
+- **Bell (notifications):** tap a notification to open it right there: the full message, the photo, the location, and for wrong parking / blocking the reply buttons (I'm coming in N min, Take more time, messages, mark as solved). No need to go to the alert feed page. The panel also stays inside the screen on small phones.
+- Needs a new APK / AAB (the lock-screen change is native Android code).
+
 # December 2026 (fix): SOS photo reaches the family; no black photos
 
 - **Why the family saw "Photo not available":** the SOS went out first and the photo was added a moment later. The photo was saved on the SOS, but the alert-feed entries (written when the SOS went out) were never updated, so the feed kept saying "Photo not available" even when the sender's own screen showed the photo.

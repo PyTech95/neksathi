@@ -163,7 +163,7 @@ function PhotoThumb({ eventId, onOpen }) {
   const [src, setSrc] = useState(null);
   useEffect(() => { let m = true; api.get(`/intruder-events/${eventId}/photo`).then((r) => m && setSrc(r.data.photo_base64)).catch(() => {}); return () => { m = false; }; }, [eventId]);
   if (!src) return <div style={{ width: 112, height: 112, borderRadius: 12, background: "#0c0c14", display: "grid", placeItems: "center", border: "1px solid var(--panel-brd)", flexShrink: 0 }}><Camera size={22} className="muted" /></div>;
-  return <img src={src} alt="intruder" onClick={() => onOpen(src)} data-testid={`intruder-photo-${eventId}`} style={{ width: 112, height: 112, aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 12, cursor: "pointer", background: "#0c0c14", border: "1px solid var(--panel-brd)", flexShrink: 0 }} />;
+  return <img src={src} alt="intruder" onClick={() => onOpen(src)} data-testid={`intruder-photo-${eventId}`} style={{ width: 112, height: 112, aspectRatio: "1 / 1", objectFit: "contain", borderRadius: 12, cursor: "zoom-in", background: "#0c0c14", border: "1px solid var(--panel-brd)", flexShrink: 0 }} />;
 }
 
 export default function TheftProtection() {

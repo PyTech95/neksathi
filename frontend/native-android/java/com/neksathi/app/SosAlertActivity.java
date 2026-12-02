@@ -200,14 +200,25 @@ public class SosAlertActivity extends Activity {
                     int comma = dataUrl.indexOf(',');
                     String b64 = comma >= 0 ? dataUrl.substring(comma + 1) : dataUrl;
                     byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                    // Full picture: only very large photos are scaled down (avoids running out of memory).
+                    BitmapFactory.Options b = new BitmapFactory.Options();
+                    b.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.length, b);
                     BitmapFactory.Options o = new BitmapFactory.Options();
-                    o.inSampleSize = 2;   // downsample — avoid OOM on large selfies
+                    o.inSampleSize = Math.max(b.outWidth, b.outHeight) > 2000 ? 2 : 1;
                     final Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
                     if (bmp == null) return;
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             ImageView iv = (ImageView) findViewById(R.id.sos_photo);
-                            if (iv != null) { iv.setImageBitmap(bmp); iv.setVisibility(View.VISIBLE); }
+                            if (iv == null) return;
+                            iv.setImageBitmap(bmp);
+                            iv.setVisibility(View.VISIBLE);
+                            // The photo now fills the space between the text and the buttons.
+                            View top = findViewById(R.id.sos_spacer_top);
+                            View mid = findViewById(R.id.sos_spacer_mid);
+                            if (top != null) top.setVisibility(View.GONE);
+                            if (mid != null) mid.setVisibility(View.GONE);
                         }
                     });
                 } catch (Exception ignored) {

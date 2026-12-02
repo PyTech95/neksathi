@@ -738,3 +738,11 @@ html[data-theme="light"] .ps-chip-on { color: #b0122f; }
 .ps-chip:disabled { opacity: .55; cursor: default; }
 .ps-iconline { display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center; }
 .ps-iconline svg { flex: 0 0 auto; }
+
+/* Captured photos: always the whole picture (PhotoView) */
+.photo-view { display: block; width: 100%; padding: 0; margin: 0; border: 1px solid var(--panel-brd); border-radius: 12px; overflow: hidden; background: #0c0c14; cursor: zoom-in; position: relative; }
+.photo-view img { display: block; width: 100%; height: auto; object-fit: contain; margin: 0 auto; }
+.photo-view-badge { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.62); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.photo-full { position: fixed; inset: 0; z-index: 6000; background: rgba(0,0,0,.94); display: grid; place-items: center; padding: 16px; cursor: zoom-out; }
+.photo-full img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+.photo-full-x { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; cursor: pointer; }

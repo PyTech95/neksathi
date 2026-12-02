@@ -5,6 +5,7 @@ import { loadLeaflet } from "@/lib/leaflet";
 import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
 import SosActions from "@/components/SosActions";
+import PhotoView from "@/components/PhotoView";
 import { API } from "@/lib/api";
 import { setCallAuth } from "@/lib/callsetup";
 import { isNativeApp, volumeSosStatus, setVolumeSos, testVolumeSos, requestSosPermissions } from "@/lib/volumesos";
@@ -276,7 +277,7 @@ function Sos({ recipientCount, inFamily, onSent }) {
       {result && !result.error && (
         <div data-testid="sos-result" className="glass" style={{ marginTop: 16, padding: "12px 14px", borderRadius: 12, borderColor: "rgba(52,211,153,.4)", color: "#34d399", fontWeight: 700 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><CheckCircle2 size={18} /> {t("sf.sosSentTo", { n: result.notified })}{(result.channels || []).length ? ` · ${result.channels.map((c) => t(`sf.ch.${c}`)).join(", ")}` : ""}</div>
-          {result._photo && <img src={result._photo} alt="evidence" data-testid="sos-result-photo" style={{ marginTop: 10, width: 120, height: 90, objectFit: "cover", borderRadius: 8 }} />}
+          {result._photo && <div style={{ marginTop: 10, maxWidth: 260, marginLeft: "auto", marginRight: "auto" }}><PhotoView src={result._photo} alt={t("sf.sosPhoto")} testid="sos-result-photo" maxHeight={320} /></div>}
           {/* The person in trouble can call for help themselves, too. */}
           <div style={{ marginTop: 12 }}><SosActions sos={result} compact testPrefix="sos-own" /></div>
           <div style={{ marginTop: 12, fontWeight: 500, color: "var(--text)", fontSize: 12.5 }}>

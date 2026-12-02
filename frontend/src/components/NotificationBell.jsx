@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, MapPin, Phone, Loader2 } from "lucide-react";
+import { Bell, Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, MapPin, Phone, Loader2, ChevronDown } from "lucide-react";
 import api from "@/lib/api";
+import PhotoView from "@/components/PhotoView";
+import SosPhoto from "@/components/SosPhoto";
+import IncidentCard from "@/components/IncidentCard";
 
 // All of the user's notifications live behind this one bell. We load just 6 at a
 // time and let the user tap "View more" to pull the next 6, so a user with
@@ -39,6 +42,32 @@ export default function NotificationBell() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [unread, setUnread] = useState(0);
+  // Tapping a notification opens its details right here (photo, location,
+  // reply buttons) instead of sending the user to the alert feed page.
+  const [openId, setOpenId] = useState(null);
+  const [incMap, setIncMap] = useState(null);       // incident id -> incident (loaded on first need)
+  const [incLoading, setIncLoading] = useState(false);
+  const [incOpen, setIncOpen] = useState(true);
+
+  const loadIncidents = useCallback(async () => {
+    setIncLoading(true);
+    try {
+      const r = await api.get("/incidents");
+      const map = {};
+      (r.data?.results || []).forEach((i) => { map[i.id] = i; });
+      setIncMap(map);
+    } catch (_) { setIncMap((m) => m || {}); } finally { setIncLoading(false); }
+  }, []);
+  const toggleItem = (a) => {
+    const next = openId === a.id ? null : a.id;
+    setOpenId(next);
+    setIncOpen(true);
+    if (next && a.incident_id && !incMap && !incLoading) loadIncidents();
+  };
+  const respond = async (id, response, minutes) => { await api.post(`/incidents/${id}/respond`, minutes ? { response, minutes } : { response }); loadIncidents(); };
+  const resolve = async (id) => { await api.post(`/incidents/${id}/resolve`); loadIncidents(); };
+  const extend = async (id, minutes) => { await api.post(`/incidents/${id}/extend`, minutes ? { minutes } : undefined); loadIncidents(); };
+  const message = async (id, text) => { await api.post(`/incidents/${id}/message`, { text }); loadIncidents(); };
 
   // Badge: how many alerts arrived since the user last opened the bell.
   const refreshBadge = useCallback(async () => {
@@ -67,8 +96,11 @@ export default function NotificationBell() {
     }
   }, []);
 
+  const [panelTop, setPanelTop] = useState(64);
   const toggle = async () => {
     const next = !open;
+    // The panel is placed against the screen (not the bell), so it never runs off a small phone's edge.
+    if (next && wrapRef.current) setPanelTop(Math.round(wrapRef.current.getBoundingClientRect().bottom + 8));
     setOpen(next);
     if (next) {
       await Promise.all([loadPage(0), refreshBadge()]);
@@ -80,7 +112,11 @@ export default function NotificationBell() {
   // Close when tapping outside the bell.
   useEffect(() => {
     if (!open) return;
-    const h = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    const h = (e) => {
+      // A photo opened full screen sits outside the panel: closing it must not close the panel.
+      if (e.target && e.target.closest && e.target.closest(".photo-full")) return;
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
     document.addEventListener("mousedown", h);
     document.addEventListener("touchstart", h);
     return () => { document.removeEventListener("mousedown", h); document.removeEventListener("touchstart", h); };
@@ -113,7 +149,7 @@ export default function NotificationBell() {
       {open && (
         <div
           data-testid="notif-panel"
-          style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, width: 340, maxWidth: "calc(100vw - 24px)", zIndex: 1000, borderRadius: 16, overflow: "hidden",
+          style={{ position: "fixed", top: panelTop, right: 12, width: "min(380px, calc(100vw - 24px))", zIndex: 1000, borderRadius: 16, overflow: "hidden",
             background: "var(--bg-2)", border: "1px solid var(--panel-brd)", boxShadow: "0 24px 60px rgba(0,0,0,.55)" }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 14px", borderBottom: "1px solid var(--panel-brd)" }}>
@@ -121,7 +157,7 @@ export default function NotificationBell() {
             {total > 0 && <span className="muted" style={{ fontSize: 12 }}>{total} total</span>}
           </div>
 
-          <div style={{ maxHeight: 360, overflowY: "auto" }} data-testid="notif-list">
+          <div style={{ maxHeight: "min(68vh, 560px)", overflowY: "auto" }} data-testid="notif-list">
             {items.length === 0 && !loading ? (
               <div className="center" style={{ padding: "34px 16px" }} data-testid="notif-empty">
                 <Bell size={30} color="var(--muted)" />
@@ -130,24 +166,57 @@ export default function NotificationBell() {
             ) : (
               items.map((a) => {
                 const m = META[a.type] || { icon: <Bell size={16} />, color: "#ff4d67", label: a.type };
+                const isOpen = openId === a.id;
+                const inc = a.incident_id && incMap ? incMap[a.incident_id] : null;
                 return (
-                  <div key={a.id} data-testid={`notif-item-${a.id}`} style={{ display: "flex", gap: 11, padding: "11px 14px", borderBottom: "1px solid var(--panel-brd)" }}>
-                    <span style={{ width: 32, height: 32, borderRadius: 9, flexShrink: 0, display: "grid", placeItems: "center", background: `${m.color}22`, color: m.color }}>{m.icon}</span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                        <span style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.label}{a.number_plate ? ` · ${a.number_plate}` : ""}</span>
-                        <span className="muted" style={{ fontSize: 11, flexShrink: 0 }}>{fmt(a.created_at)}</span>
+                  <div key={a.id} data-testid={`notif-item-${a.id}`} style={{ borderBottom: "1px solid var(--panel-brd)", background: isOpen ? "rgba(233,37,70,.05)" : undefined }}>
+                    <button type="button" onClick={() => toggleItem(a)} aria-expanded={isOpen} data-testid={`notif-open-${a.id}`}
+                      style={{ width: "100%", display: "flex", gap: 11, padding: "11px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--text)", textAlign: "left", font: "inherit" }}>
+                      <span style={{ width: 32, height: 32, borderRadius: 9, flexShrink: 0, display: "grid", placeItems: "center", background: `${m.color}22`, color: m.color }}>{m.icon}</span>
+                      <span style={{ flex: 1, minWidth: 0, display: "block" }}>
+                        <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                          <span style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: isOpen ? "normal" : "nowrap" }}>{m.label}{a.number_plate ? ` · ${a.number_plate}` : ""}</span>
+                          <span className="muted" style={{ fontSize: 11, flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 3 }}>{fmt(a.created_at)} <ChevronDown size={13} style={{ transform: isOpen ? "rotate(180deg)" : "none", transition: "transform .2s" }} /></span>
+                        </span>
+                        {a.scanner_note && (
+                          <span className="muted" style={isOpen
+                            ? { display: "block", fontSize: 13, margin: "4px 0 0", whiteSpace: "pre-wrap", wordBreak: "break-word" }
+                            : { fontSize: 12.5, margin: "3px 0 0", overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{a.scanner_note}</span>
+                        )}
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <div style={{ padding: "0 14px 12px 57px", display: "grid", gap: 10 }} data-testid={`notif-details-${a.id}`}>
+                        {a.sos_id && a.has_photo && <SosPhoto sosId={a.sos_id} testPrefix={`notif-sos-${a.id}`} />}
+                        {!a.incident_id && a.evidence_photo_base64 && <PhotoView src={a.evidence_photo_base64} alt="Photo" testid={`notif-photo-${a.id}`} maxHeight={360} />}
+                        {!inc && <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                          {a.scanner_phone && (
+                            <a href={`tel:${a.scanner_phone}`} className="neon" style={{ fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, minHeight: 32 }}><Phone size={13} /> {a.scanner_phone}</a>
+                          )}
+                          {a.scanner_lat != null && a.scanner_lng != null && (
+                            <a href={`https://maps.google.com/?q=${a.scanner_lat},${a.scanner_lng}`} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, minHeight: 32, color: "var(--accent)" }}><MapPin size={13} /> See location on map</a>
+                          )}
+                        </div>}
+                        {a.incident_id && (
+                          inc ? (
+                            <IncidentCard incident={inc} isOpen={incOpen} onToggle={() => setIncOpen((v) => !v)}
+                              onRespond={respond} onResolve={resolve} onExtend={extend} onMessage={message} />
+                          ) : incLoading ? (
+                            <div className="muted" style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}><Loader2 size={14} className="spin" /> Loading…</div>
+                          ) : a.evidence_photo_base64 ? <PhotoView src={a.evidence_photo_base64} alt="Photo" testid={`notif-photo-${a.id}`} maxHeight={360} /> : null
+                        )}
                       </div>
-                      {a.scanner_note && <p className="muted" style={{ fontSize: 12.5, margin: "3px 0 0", overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{a.scanner_note}</p>}
-                      <div style={{ display: "flex", gap: 12, marginTop: 5, flexWrap: "wrap" }}>
+                    )}
+                    {!isOpen && (a.scanner_phone || (a.scanner_lat != null && a.scanner_lng != null)) && (
+                      <div style={{ display: "flex", gap: 12, padding: "0 14px 10px 57px", marginTop: -4, flexWrap: "wrap" }}>
                         {a.scanner_phone && (
                           <a href={`tel:${a.scanner_phone}`} className="neon" style={{ fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 3 }}><Phone size={12} /> {a.scanner_phone}</a>
                         )}
                         {a.scanner_lat != null && a.scanner_lng != null && (
-                          <a href={`https://www.openstreetmap.org/?mlat=${a.scanner_lat}&mlon=${a.scanner_lng}#map=17/${a.scanner_lat}/${a.scanner_lng}`} target="_blank" rel="noreferrer" className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 3 }}><MapPin size={12} /> Map</a>
+                          <a href={`https://maps.google.com/?q=${a.scanner_lat},${a.scanner_lng}`} target="_blank" rel="noreferrer" className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 3 }}><MapPin size={12} /> Map</a>
                         )}
                       </div>
-                    </div>
+                    )}
                   </div>
                 );
               })

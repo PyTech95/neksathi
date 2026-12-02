@@ -116,7 +116,7 @@ export async function captureFrontPhoto({ timeoutMs = 8000 } = {}) {
   let stream = null;
   try {
     const grab = navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } },   // a clear, full photo
       audio: false,
     });
     try {
@@ -141,7 +141,7 @@ export async function captureFrontPhoto({ timeoutMs = 8000 } = {}) {
         sawFrame = true;
         canvas.width = video.videoWidth; canvas.height = video.videoHeight;
         canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-        if (!isBlankFrame(canvas)) return { photo: canvas.toDataURL("image/jpeg", 0.7) || null, reason: "" };
+        if (!isBlankFrame(canvas)) return { photo: canvas.toDataURL("image/jpeg", 0.78) || null, reason: "" };
       }
       await wait(250);
     }
