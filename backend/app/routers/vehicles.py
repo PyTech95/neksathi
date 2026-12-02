@@ -260,7 +260,11 @@ async def get_track(vehicle_id: str, user: dict = Depends(current_user), limit: 
         raise HTTPException(status_code=404, detail="Vehicle not found")
     items = []
     async for loc in db.locations.find({"vehicle_id": vehicle_id}).sort("recorded_at", -1).limit(limit):
-        items.append(LocationOut(**clean(loc)))
+        row = clean(loc)
+        # points saved without a speed (older rows) read as 0, so one such row
+        # cannot make the whole track fail
+        row["speed_kmh"] = row.get("speed_kmh") or 0.0
+        items.append(LocationOut(**row))
     return items
 
 

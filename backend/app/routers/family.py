@@ -223,7 +223,9 @@ async def _record_vehicle_track(user_id: str, lat: float, lng: float, speed_kmh:
     await db.locations.insert_one({
         "id": new_id(), "vehicle_id": v["id"], "recorded_at": now_utc(),
         "latitude": lat, "longitude": lng,
-        "speed_kmh": round(sp, 1) if sp is not None else None, "heading": None,
+        # 0.0 when it cannot be known (the first point of a vehicle, with a fix that
+        # carries no speed): the track's reader needs a number, never None
+        "speed_kmh": round(sp, 1) if sp is not None else 0.0, "heading": None,
     })
 
 

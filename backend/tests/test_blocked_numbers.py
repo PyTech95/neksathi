@@ -100,6 +100,9 @@ def test_public_alert_goes_through_for_unblocked(monkeypatch):
     db = AsyncMongoMockClient()["test"]
     monkeypatch.setattr(sp, "db", db)
     monkeypatch.setattr(bl, "db", db)
+    # the alert also looks up the owner's family circle: that helper must use the test database too
+    from app.services import calls as _calls
+    monkeypatch.setattr(_calls, "db", db)
 
     async def run():
         await db.vehicles.insert_one(_vehicle())

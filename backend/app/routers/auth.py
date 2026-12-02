@@ -15,6 +15,7 @@ from app.db import db
 from app.ratelimit import rate_limit
 from app.schemas import AccountDeleteIn, ChangePasswordIn, EmailOtpConfirmIn, EmailOtpRequestIn, ForgotPasswordIn, ForgotVerifyIn, LoginIn, OtpRequestIn, OtpVerifyIn, PhoneOtpConfirmIn, PhoneOtpRequestIn, ProfileUpdate, RegisterIn, ResetPasswordIn, TokenOut, UserOut
 from app.security import canon_phone, create_access_token, current_user, hash_password, is_placeholder_email, to_user_out, verify_password
+from app.services.phone_accounts import find_user_by_phone, merge_phone_duplicates
 from app.services.otp import OTP_TTL_MIN, _consume_email_otp, _consume_phone_otp, _issue_email_otp, _issue_phone_otp, _norm_phone, _otp_live, _otp_provider_mock
 from app.utils import clean, new_id, now_utc
 
@@ -612,7 +613,7 @@ async def otp_verify(request: Request, payload: OtpVerifyIn):
     # up by email+phone or earlier by OTP) lands on their SAME account with all
     # their past data — no duplicate empty account. Fall back to legacy raw-phone
     # match for any pre-migration doc that still lacks phone_norm.
-    user = await db.users.find_one({"phone_norm": phone}) or await db.users.find_one({"phone": phone})
+    user = await find_user_by_phone(phone, db)      # whatever spelling the number was saved in
     is_new = user is None
     if not user:
         # Store the number in +91XXXXXXXXXX form; keep phone_norm (digits) as the
@@ -638,6 +639,13 @@ async def otp_verify(request: Request, payload: OtpVerifyIn):
         user["phone_verified"] = True
     if user.get("suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
+    if not is_new:
+        # A second phone-only account of this number (made by an older
+        # distributor sale): its stickers and plans come to this account.
+        try:
+            await merge_phone_duplicates(user, db)
+        except Exception as _e:
+            log.warning("merging duplicate phone accounts failed: %s", _e)
     token = create_access_token(user["id"])
     return TokenOut(access_token=token, user=to_user_out(user), is_new=is_new)
 

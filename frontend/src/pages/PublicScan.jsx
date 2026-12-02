@@ -342,6 +342,9 @@ export default function PublicScan() {
           const r = REASONS.find((x) => x.key === screen);
           if (!r) return null;
           const windowed = WINDOW_TYPES.includes(r.key);
+          // An emergency must never wait for a photo (the camera may be refused,
+          // or there is no time): the photo is asked for, but the alert goes without it.
+          const needPhoto = !r.photoOptional;
           return (
             <div data-testid={`scan-${r.key}`}>
               {!r.urgent && (
@@ -363,7 +366,7 @@ export default function PublicScan() {
                 </div>
               ) : null}
               {r.urgent && <EmergencyHelp bloodGroup={vehicle?.blood_group} />}
-              {photoBlock(true)}
+              {photoBlock(needPhoto)}
               <div className="glass card-pad" style={{ padding: 18, marginTop: 14 }} data-testid="scan-note-block">
                 <label htmlFor="scan-note" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 700 }}>{t("ps.msgOwner")}</label>
                 <textarea
@@ -389,7 +392,7 @@ export default function PublicScan() {
                 />
               </div>
               <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-                <button className="big-action" style={{ background: r.grad, opacity: !carPhoto ? 0.55 : 1 }} disabled={busy || !carPhoto} onClick={() => createIncident(r.key)} data-testid={`alert-${r.key}-btn`}>
+                <button className="big-action" style={{ background: r.grad, opacity: needPhoto && !carPhoto ? 0.55 : 1 }} disabled={busy || (needPhoto && !carPhoto)} onClick={() => createIncident(r.key)} data-testid={`alert-${r.key}-btn`}>
                   {busy ? <Loader2 size={24} className="spin" /> : (r.urgent ? <Siren size={26} /> : <BellRing size={26} />)}
                   {r.urgent ? ` ${t("ps.sendEmergency")}` : ` ${t("ps.alertOwner")}`}
                 </button>
@@ -405,7 +408,7 @@ export default function PublicScan() {
                   </>
                 )}
               </div>
-              {!carPhoto && <p className="center muted" style={{ fontSize: 12, marginTop: 8 }}>{windowed ? t("ps.takePhotoFirstShort") : t("ps.takePhotoFirst")}</p>}
+              {needPhoto && !carPhoto && <p className="center muted" style={{ fontSize: 12, marginTop: 8 }}>{windowed ? t("ps.takePhotoFirstShort") : t("ps.takePhotoFirst")}</p>}
               {windowed && <p className="muted ps-iconline" style={{ fontSize: 12, marginTop: 8 }}><Lock size={12} /> <span>{t("ps.ownerPrivate")}</span></p>}
             </div>
           );

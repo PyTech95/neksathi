@@ -24,7 +24,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.db import db
-from app.security import current_user, require_admin, require_dealer
+from app.security import canon_phone, current_user, require_admin, require_dealer
+from app.services.phone_accounts import find_user_by_phone
 from app.utils import new_id, now_utc, safe_regex
 from app.services import comms
 from app.services.first_scan import FIRST_SCAN_TIMES
@@ -1834,12 +1835,15 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
             if inv is None:
                 raise HTTPException(409, "This QR is already activated")
             prev_status = inv["status"]
-        cust = await db.users.find_one({"phone": ar["mobile"]})
+        cust = await find_user_by_phone(ar["mobile"], db)       # the customer's own account, if they have one
         given_name = ar.get("customer_name")
         if not cust:
             digits = "".join(ch for ch in ar["mobile"] if ch.isdigit()) or new_id()[:10]
             cust = {"id": new_id(), "email": f"{digits}@phone.neksaathi.app",
                     "name": given_name or DEFAULT_CUSTOMER_NAME, "phone": ar["mobile"], "password_hash": "",
+                    # the customer gave the OTP sent to this number, so it is theirs;
+                    # phone_norm is what the OTP login looks the account up by
+                    "phone_norm": canon_phone(ar["mobile"]), "phone_verified": True,
                     "is_admin": False, "suspended": False, "auth": "otp", "created_at": now_utc(),
                     "source": "dealer", "source_vendor_id": vendor_id}
             await db.users.insert_one(dict(cust))

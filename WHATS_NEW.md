@@ -1,3 +1,14 @@
+# December 2026: whole-app test with a real server, and four fixes it found
+
+The real backend was run on an in-memory database and the real app was driven in a phone-size browser: every GET endpoint (153), every screen for customer (39), admin (29), distributor (6), organisation (2) and public pages (23), and the main journeys end to end (OTP login → Buy a QR → pay → scan → emergency alert → owner's Alerts; activate a shop sticker; distributor sale; reset password; school tag). The scripts are in `tools/e2e/` (see its README).
+
+Fixed:
+- **One mobile number could become two accounts.** A distributor sale saved the customer's number in a different spelling from the OTP login, so (a) a customer who bought from a distributor and then logged in got a new, empty account, and (b) an app user who bought from a distributor did not see the new sticker. Now both find the same account whatever the spelling. Pairs that already exist are joined at the customer's next OTP login: the stickers, plans, papers and orders of the second phone-only account move to the account being used (an account with a password, a real email or a family circle is never touched).
+- **Emergency alert needed a photo.** On the scan page the "Send emergency alert" button stayed off until a photo was taken, also when the camera was refused. Now an emergency alert goes without a photo (the photo is still asked for). Other reasons still need a photo, as before.
+- **Live tracking page failed with a server error** when a location point had no speed (the first point of a vehicle, or a phone that reports no speed). Such points are saved and read as 0 km/h now.
+- **Maps stayed empty until the app was restarted** if the map code failed to load once (a moment without internet). It is tried again by itself, also from a second CDN, and at once when the phone is back online.
+- The old failing backend test (`test_blocked_numbers`) used the real database by mistake; it is fixed, so the whole suite passes.
+
 # December 2026: safe-trip timer, fake call, sticker note, parked spot, accident help, missing poster, six more scan languages
 
 **Safety page**
