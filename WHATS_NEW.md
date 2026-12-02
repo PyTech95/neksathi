@@ -1,3 +1,10 @@
+# December 2026 (part 1 of the new user app): plans by vehicle, plan starts at payment, one payment for many items
+
+- **Admin → Vehicle plans → "This plan is for"**: tick Car, Bike, Tractor, Commercial, Other (nothing ticked = every vehicle). A car only shows plans for cars, on the buy page, in checkout and on the distributor's Activate page; the server refuses a plan that is not for that vehicle. Tag plans already belong to one tag type.
+- **The plan starts the moment the payment is complete** (it used to start on delivery). The sticker follows by courier; until then the QR is in the app. A plan that is still running is extended, so no paid day is lost. A refund before delivery takes the plan back (and puts an earlier plan back as it was).
+- **One payment for several items** (server part of the new "Buy a QR" page): `POST /api/cart/checkout`, `POST /api/cart/verify`, `GET /api/me/cart/{id}`. Each item is still its own QR order (printing, courier, tracking and refunds work as before); the referral discount, a coupon and the wallet are used once, on the most expensive item. Gateway webhooks and the return page finish every order of the cart.
+- **Find a sticker to activate** (server part of "Activate my QR"): `GET /api/qr/find?value=` takes the scanned QR, the serial (NS-…) or the 6-digit code. A sticker from a distributor's stock links the customer to that distributor.
+
 # December 2026 (fix): every permission asked at app open
 
 - **"Allow Nek Sathi to protect you"** (was "Call setup") opens at the first app open and again at every app open while any permission is off: notifications, location, location all the time, camera and microphone, full-screen alerts (Android 14+), display over other apps, battery not restricted, auto-start (Xiaomi, Oppo, Vivo, Samsung…). Once everything is on it does not show any more.

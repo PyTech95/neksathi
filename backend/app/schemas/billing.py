@@ -18,6 +18,11 @@ class PlanOut(BaseModel):
     features: List[str] = []
     active: bool = True
     popular: bool = False
+    # Which vehicle types this plan is for (car, bike…). Empty = every type.
+    applies_to: List[str] = []
+
+
+VEHICLE_TYPES = ("car", "bike", "tractor", "commercial", "other")
 
 
 class PlanIn(BaseModel):
@@ -32,6 +37,7 @@ class PlanIn(BaseModel):
     features: List[str] = []
     active: bool = True
     popular: bool = False
+    applies_to: List[Literal["car", "bike", "tractor", "commercial", "other"]] = []
 
 
 class CheckoutIn(BaseModel):

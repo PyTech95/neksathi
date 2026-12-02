@@ -8,6 +8,7 @@ import { Car, QrCode, CheckCircle2, MapPin, CreditCard, ChevronRight, Plus, Shie
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
 import PlateInput from "@/components/PlateInput";
 import { formatPlate, isValidPlate } from "@/lib/vehicleData";
+import { plansFor } from "@/lib/planFeatures";
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
 const emptyAddr = { name: "", phone: "", line1: "", line2: "", city: "", pincode: "", landmark: "" };
@@ -132,9 +133,9 @@ export default function BuyQR() {
           <div className="glass card-pad" style={{ padding: 24 }} data-testid="buyqr-plan">
             <h2 style={{ fontSize: 20, marginBottom: 4 }}>Choose a plan</h2>
             <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>For {chosenV ? formatPlate(chosenV.number_plate) : "your vehicle"} · your QR stays active for the plan's validity, then you can recharge.</p>
-            {plans.length === 0 && <p className="muted">No plans available yet. Ask admin to create plans.</p>}
+            {plansFor(plans, chosenV?.vehicle_type).length === 0 && <p className="muted">No plans available yet. Ask admin to create plans.</p>}
             <div className="grid grid-2">
-              {plans.map((p) => (
+              {plansFor(plans, chosenV?.vehicle_type).map((p) => (
                 <button key={p.id} onClick={() => setPlanId(p.id)} data-testid={`pick-plan-${p.code}`}
                   className="glass glass-hover card-pad" style={{ textAlign: "left", cursor: "pointer", color: "inherit", border: planId === p.id ? "2px solid var(--accent)" : "1px solid var(--panel-brd)" }}>
                   {p.popular && <span className="pill pill-danger" style={{ marginBottom: 6 }}>Most popular</span>}

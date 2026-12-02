@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { plansFor } from "@/lib/planFeatures";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { rupee, runCheckout } from "@/lib/pay";
@@ -159,7 +160,7 @@ export default function DealerAssign() {
             <div className="field"><label>Plan customer is taking</label>
               {/* One box per plan (same look as the admin's plan cards); tap a box to choose it. */}
               <div role="radiogroup" aria-label="Plan customer is taking" data-testid="assign-plan" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-                {plans.map((p) => {
+                {plansFor(plans, form.vehicle_type).map((p) => {
                   const on = form.plan_id === p.id;
                   return (
                     <button type="button" key={p.id} role="radio" aria-checked={on} onClick={() => setForm((f) => ({ ...f, plan_id: p.id }))}

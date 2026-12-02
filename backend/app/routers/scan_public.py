@@ -244,6 +244,8 @@ async def qr_claim(body: ClaimIn, user: dict = Depends(current_user)):
         raise HTTPException(status_code=404, detail="Serial not found")
     if d["status"] == "assigned":
         raise HTTPException(status_code=409, detail="This QR is already claimed")
+    if d["status"] == "blocked":
+        raise HTTPException(status_code=409, detail="This sticker is blocked. Please contact the shop or Nek Sathi support.")
     if d.get("org_id"):
         org = await db.organizations.find_one({"id": d["org_id"]})
         if org is not None and org.get("active") is False:
@@ -264,6 +266,8 @@ async def qr_claim(body: ClaimIn, user: dict = Depends(current_user)):
             "color": (p.get("color") or "").strip() or None,
             "speed_limit_kmh": int(p.get("speed_limit_kmh", 80)),
             "lost_mode": False, "created_at": now,
+            # A sticker from a distributor's stock: the customer stays linked to that distributor.
+            **({"vendor_id": d["sold_vendor_id"]} if d.get("sold_vendor_id") else {}),
         })
     elif body.product_type == "tag":
         await db.tags.insert_one({

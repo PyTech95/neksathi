@@ -5,7 +5,10 @@ import FeaturePicker from "@/components/FeaturePicker";
 import { VEHICLE_FEATURES, uniqueFeatures, vehicleLine, isVehicleLine } from "@/lib/planFeatures";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString()}`;
-const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, features: [], vehicle_line: true, active: true, popular: false };
+const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, features: [], vehicle_line: true, active: true, popular: false, applies_to: [] };
+// Which vehicles a plan is for. None ticked = every vehicle type.
+const FOR_TYPES = [["car", "Car"], ["bike", "Bike"], ["tractor", "Tractor"], ["commercial", "Commercial"], ["other", "Other"]];
+const forText = (list) => (list && list.length ? list.map((k) => (FOR_TYPES.find(([v]) => v === k) || [k, k])[1]).join(", ") : "All vehicles");
 
 export default function AdminPlans() {
   const [plans, setPlans] = useState([]);
@@ -29,7 +32,7 @@ export default function AdminPlans() {
       // The "1 vehicle / Up to 5 vehicles" line is kept apart: it follows the vehicle limit.
       features: (p.features || []).filter((f) => !isVehicleLine(f)),
       vehicle_line: (p.features || []).some(isVehicleLine) || (p.features || []).length === 0,
-      active: p.active, popular: !!p.popular,
+      active: p.active, popular: !!p.popular, applies_to: p.applies_to || [],
     });
     setErr(""); setShow(true);
   };
@@ -43,6 +46,7 @@ export default function AdminPlans() {
       validity_days: Number(form.validity_days) || 30,
       interval: form.interval, vehicle_limit: Number(form.vehicle_limit) || 1,
       features: [...(form.vehicle_line ? [vehicleLine(form.vehicle_limit)] : []), ...form.features], active: form.active, popular: form.popular,
+      applies_to: form.applies_to,
     };
     try {
       if (editing) await api.put(`/admin/plans/${editing.id}`, payload);
@@ -59,6 +63,7 @@ export default function AdminPlans() {
   const reactivate = async (p) => { await api.put(`/admin/plans/${p.id}`, {
     code: p.code, name: p.name, description: p.description || null, price_cents: p.price_cents,
     currency: p.currency, validity_days: p.validity_days || 30, interval: p.interval, vehicle_limit: p.vehicle_limit, features: p.features || [], active: true, popular: !!p.popular,
+    applies_to: p.applies_to || [],
   }); load(); };
 
   return (
@@ -82,6 +87,7 @@ export default function AdminPlans() {
               <div className="stat-num neon" style={{ fontSize: 28 }}>{rupee(p.price_cents)}<span className="muted" style={{ fontSize: 14 }}> · {p.validity_days || 30} days</span></div>
               {p.description && <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>{p.description}</p>}
               <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>Up to {p.vehicle_limit} vehicle{p.vehicle_limit > 1 ? "s" : ""}</p>
+              <p style={{ fontSize: 13, marginTop: 4 }} data-testid={`plan-for-${p.code}`}><b>For:</b> {forText(p.applies_to)}</p>
               <ul className="muted" style={{ fontSize: 13, margin: "10px 0 14px", paddingLeft: 18 }}>
                 {(p.features || []).map((f, i) => <li key={i}>{f}</li>)}
               </ul>
@@ -115,6 +121,22 @@ export default function AdminPlans() {
               </div>
               <div className="field"><label>Vehicle limit</label><input className="input" type="number" min="1" max="999" value={form.vehicle_limit} onChange={set("vehicle_limit")} required data-testid="plan-vehicle-limit" /></div>
               <p className="muted" style={{ fontSize: 12, marginTop: -4, marginBottom: 12 }}>All Nek Sathi plans are <b>yearly</b> — set the validity above (e.g. 365 days).</p>
+              <div className="field" data-testid="plan-for">
+                <label>This plan is for</label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {FOR_TYPES.map(([k, label]) => {
+                    const on = form.applies_to.includes(k);
+                    return (
+                      <label key={k} className="chip" style={{ cursor: "pointer", gap: 6, textTransform: "none", letterSpacing: 0, background: on ? "rgba(233,37,70,.14)" : undefined }}>
+                        <input type="checkbox" checked={on} data-testid={`plan-for-${k}`}
+                          onChange={() => setForm({ ...form, applies_to: on ? form.applies_to.filter((x) => x !== k) : [...form.applies_to, k] })} />
+                        {label}
+                      </label>
+                    );
+                  })}
+                </div>
+                <small className="muted" style={{ fontSize: 11.5 }}>Nothing ticked = every vehicle. A car only shows plans ticked for Car (or for all).</small>
+              </div>
               <div className="field"><label>Currency</label><input className="input" value={form.currency} onChange={set("currency")} data-testid="plan-currency" /></div>
               <FeaturePicker testid="plan-features" value={form.features} onChange={(features) => setForm({ ...form, features })}
                 options={uniqueFeatures(VEHICLE_FEATURES, plans.filter((p) => p.id !== editing?.id).flatMap((p) => p.features || []).filter((f) => !isVehicleLine(f)))}

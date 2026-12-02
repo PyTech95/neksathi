@@ -323,12 +323,15 @@ def _coupon_fields(coupon: Optional[dict], disc: int) -> dict:
     return {"coupon_id": coupon["id"], "coupon_code": coupon["code"], "coupon_discount_paise": int(disc)} if coupon else {}
 
 
-async def _price_for(user: dict, plan_price: int, *, use_wallet: bool, doc: Optional[dict], record_id: str, coupon_disc: int = 0):
+async def _price_for(user: dict, plan_price: int, *, use_wallet: bool, doc: Optional[dict], record_id: str, coupon_disc: int = 0,
+                     supersede: bool = True):
     """Work out what the customer pays now.
     Returns (amount_to_pay, referral_discount, wallet_used, wallet_hold_entry_id, referral_eligible).
     Wallet money is taken out at once and held for this checkout, so it cannot
-    be spent twice; it is returned if the checkout is not paid."""
-    await _supersede_pending(user["id"])
+    be spent twice; it is returned if the checkout is not paid.
+    `supersede=False`: the caller (a cart) already replaced older checkouts."""
+    if supersede:
+        await _supersede_pending(user["id"])
     eligible = await _referral_eligible(user, doc)
     disc = await _referral_discount(user, plan_price, doc) if eligible else 0
     rest = int(plan_price) - disc - int(coupon_disc or 0)
@@ -661,9 +664,37 @@ async def _mark_order_paid(order: dict, payment_id: str):
         await _coll(product).update_one({"id": tid},
                                         {"$set": {"qr_ordered": True, "qr_order_id": order["id"]}})
         doc = await _coll(product).find_one({"id": tid})
+        # The plan starts the moment the payment is complete (the sticker follows
+        # by courier; until then the app shows the QR). A plan that is still
+        # running is extended, so no paid days are lost.
+        await _start_order_plan(order, doc, product, now)
+        doc = await _coll(product).find_one({"id": tid})
     await _settle_customer_money(claimed, "order", doc, order.get("plan_name"))
     await _notify_order_desk(claimed)
     return True
+
+
+async def _order_plan(order: dict, product: str) -> dict:
+    coll = db.tag_plans if product == "tag" else db.plans
+    return (await coll.find_one({"id": order.get("plan_id")})) or {
+        "id": order.get("plan_id"), "code": order.get("plan_code"), "name": order.get("plan_name"),
+        "validity_days": order.get("validity_days", 30)}
+
+
+async def _start_order_plan(order: dict, doc: Optional[dict], product: str, when=None) -> None:
+    """Start (or extend) the plan of a paid QR order, once."""
+    if not doc or order.get("activated_at"):
+        return
+    plan = await _order_plan(order, product)
+    prev = _aware(doc.get("plan_expires_at"))
+    running = bool(prev and prev > now_utc())
+    exp = await (_extend_plan(doc, plan, product=product) if running
+                 else _activate_plan(doc["id"], plan, start=when, product=product))
+    await db.qr_orders.update_one({"id": order["id"], "activated_at": None}, {"$set": {
+        "activated_at": when or now_utc(), "expires_at": exp, "activated_on": "payment",
+        "prev_plan_expires_at": doc.get("plan_expires_at"), "prev_plan": {
+            k: doc.get(k) for k in ("plan_id", "plan_code", "plan_name", "plan_validity_days",
+                                    "plan_activated_at", "plan_status")}}})
 
 
 async def _notify_order_desk(order: dict) -> None:
@@ -738,9 +769,10 @@ async def _complete_by_gateway_order(oid: Optional[str], pid: Optional[str]) -> 
     if not oid:
         return False
     done = False
-    order = await db.qr_orders.find_one({"provider_order_id": oid})
-    if order and not order.get("paid"):
-        done = bool(await _mark_order_paid(order, pid)) or done
+    # One gateway order can pay several QR orders (a cart): finish them all.
+    async for order in db.qr_orders.find({"provider_order_id": oid}):
+        if not order.get("paid"):
+            done = bool(await _mark_order_paid(order, pid)) or done
     rec = await db.recharges.find_one({"provider_order_id": oid})
     if rec and not rec.get("paid"):
         try:
@@ -792,11 +824,18 @@ async def payments_confirm(body: PayConfirmIn, user: dict = Depends(current_user
     """After a checkout that left the page (redirect), the return page calls
     this: the server asks the gateway and finishes the order if it is paid."""
     oid = body.provider_order_id
-    order = await db.qr_orders.find_one({"provider_order_id": oid, "user_id": user["id"]})
-    if order:
-        if not order.get("paid"):
-            await _mark_order_paid(order, await _confirm_payment(order, body))
-        return {"ok": True, "kind": "order", "id": order["id"]}
+    orders = [o async for o in db.qr_orders.find({"provider_order_id": oid, "user_id": user["id"]})]
+    if orders:
+        unpaid = [o for o in orders if not o.get("paid")]
+        if unpaid:
+            # A cart: the gateway order is for the total of all its QR orders.
+            total = sum(int(o.get("amount_paise") or 0) for o in orders)
+            pid = await _confirm_payment(orders[0], body, amount_paise=total if len(orders) > 1 else None)
+            for o in unpaid:
+                await _mark_order_paid(o, pid)
+        if orders[0].get("cart_id"):
+            return {"ok": True, "kind": "cart", "id": orders[0]["cart_id"]}
+        return {"ok": True, "kind": "order", "id": orders[0]["id"]}
     rec = await db.recharges.find_one({"provider_order_id": oid, "user_id": user["id"]})
     if rec:
         if not rec.get("paid"):
@@ -1291,7 +1330,8 @@ class AdvanceIn(BaseModel):
 
 async def advance_order(o: dict, status: str) -> dict:
     """Move an order to a stage. Used by the admin's button and by courier
-    tracking updates. Reaching "delivered" starts the plan (only once)."""
+    tracking updates. The plan starts at payment; an older order paid before
+    that rule still starts its plan when it reaches "delivered" (only once)."""
     tl = o.get("timeline", []) + [{"status": status, "at": now_utc()}]
     updates = {"status": status, "timeline": tl}
     # assign a stable printed code the first time it reaches "printed"
@@ -1619,6 +1659,9 @@ async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_
     if problem:
         raise HTTPException(problem[0], problem[1])
     plan = await _get_plan(body.plan_id, body.plan_code)
+    allowed = [t for t in (plan.get("applies_to") or []) if t]
+    if allowed and (body.vehicle_type or "car") not in allowed:
+        raise HTTPException(422, f'The plan "{plan.get("name")}" is not for a {body.vehicle_type or "vehicle"}. Pick a plan for this vehicle.')
     price = int(plan.get("price_cents") or 0)
     mode = "online" if (body.payment_mode or "").strip().lower() == "online" else "cash"
     s = await W.money_settings()

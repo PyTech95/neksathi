@@ -99,15 +99,25 @@ async def admin_order_mark_refunded(oid: str, admin: dict = Depends(require_admi
     if r.modified_count == 0:
         raise HTTPException(409, "This order is already marked as refunded.")
     out = {"ok": True, "reward_reversed_paise": 0, "wallet_returned_paise": 0, "released": False}
-    # The sticker was never delivered, so the plan never started: the vehicle or
-    # tag goes back to "Set up QR" (the customer can order again or remove it).
-    if not order.get("activated_at"):
+    # Refunded before delivery: the vehicle or tag goes back to "Set up QR" (the
+    # customer can order again or remove it). A plan this order started at
+    # payment is taken back (an earlier plan it extended is put back as it was).
+    if order.get("status") != "delivered" and (not order.get("activated_at") or order.get("activated_on") == "payment"):
         from app.routers.commerce import _order_target
         product, tid = _order_target(order)
         coll = db.tags if product == "tag" else db.vehicles
         if tid:
             done = await coll.update_one({"id": tid, "qr_order_id": oid}, {"$set": {"qr_ordered": False}, "$unset": {"qr_order_id": ""}})
             out["released"] = done.modified_count > 0
+            if order.get("activated_on") == "payment":
+                prev = order.get("prev_plan") or {}
+                if order.get("prev_plan_expires_at"):
+                    await coll.update_one({"id": tid}, {"$set": {**prev, "plan_expires_at": order["prev_plan_expires_at"]}})
+                else:
+                    await coll.update_one({"id": tid}, {"$set": {"plan_status": "none"}, "$unset": {
+                        "plan_id": "", "plan_code": "", "plan_name": "", "plan_validity_days": "",
+                        "plan_activated_at": "", "plan_expires_at": ""}})
+                out["plan_taken_back"] = True
     reward = await db.wallet_ledger.find_one({"idem_key": f"ref:{order['user_id']}", "ref.order_id": oid})
     if reward:
         back = await W.reverse(reward, note="Order refunded, referral reward taken back", actor=admin, role="admin")

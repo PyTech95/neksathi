@@ -204,6 +204,7 @@ def test_admin_report_chain_and_source_filter(monkeypatch):
 
 
 def test_refund_before_delivery_frees_the_vehicle_and_after_delivery_does_not(monkeypatch):
+    # The plan starts at payment; refunded before delivery = vehicle free again and the plan taken back.
     db = _db(monkeypatch)
 
     async def go():
@@ -224,6 +225,7 @@ def test_refund_before_delivery_frees_the_vehicle_and_after_delivery_does_not(mo
         kept = await db.vehicles.find_one({"id": vid})
         return waiting, state, res, freed, res2, kept
     waiting, state, res, freed, res2, kept = asyncio.run(go())
-    assert waiting["qr_ordered"] is True and state == "none"           # "Order placed", never "Expired"
+    assert waiting["qr_ordered"] is True and state == "active"         # the plan starts at payment (Dec 2026)
     assert res["released"] is True and freed["qr_ordered"] is False and "qr_order_id" not in freed
+    assert res.get("plan_taken_back") is True and cm.plan_state(freed)["status"] == "none"
     assert res2["released"] is False and kept["qr_ordered"] is True and cm.plan_state(kept)["status"] == "active"

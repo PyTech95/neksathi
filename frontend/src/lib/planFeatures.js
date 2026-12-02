@@ -49,3 +49,9 @@ export const uniqueFeatures = (...lists) => {
 // The "how many vehicles" line always follows the plan's vehicle limit.
 export const vehicleLine = (limit) => (Number(limit) > 1 ? `Up to ${Number(limit)} vehicles` : "1 vehicle");
 export const isVehicleLine = (s) => /^\s*(up\s*to\s+)?\d+\s+vehicles?\s*$/i.test(String(s || ""));
+
+
+// The vehicle plans that fit a vehicle type: a plan with no "for" list fits every vehicle.
+export function plansFor(plans, vehicleType) {
+  return (plans || []).filter((p) => !(p.applies_to && p.applies_to.length) || !vehicleType || p.applies_to.includes(vehicleType));
+}
