@@ -94,8 +94,10 @@ class SafeZoneIn(BaseModel):
     schedule_days: List[int] = Field(default_factory=list)
     schedule_start: str = "09:00"
     schedule_end: str = "17:00"
-    # Alert ringtone preset: default | siren | chime | bell | alert
+    # Alert ringtone preset: default | siren | chime | bell | alert | custom (own sound)
     ringtone: str = "default"
+    ringtone_channel: Optional[str] = Field(default=None, max_length=40)
+    ringtone_name: Optional[str] = Field(default=None, max_length=80)
 
 
 class SafeZoneJoinIn(BaseModel):
@@ -115,6 +117,8 @@ class SafeZoneOut(BaseModel):
     schedule_start: Optional[str] = None
     schedule_end: Optional[str] = None
     ringtone: str = "default"
+    ringtone_channel: Optional[str] = None
+    ringtone_name: Optional[str] = None
     last_inside: Optional[bool] = None
     created_at: datetime
     join_code: Optional[str] = None   # present only for zones you administer

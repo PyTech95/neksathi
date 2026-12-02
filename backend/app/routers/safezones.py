@@ -7,6 +7,7 @@ from app.db import db
 from app.routers.commerce import has_active_service
 from app.schemas import GeofenceEventOut, SafeZoneIn, SafeZoneJoinIn, SafeZoneOut, ZoneMemberOut
 from app.security import current_user
+from app.services.alert_sound import sound_fields, sound_out
 from app.utils import clean, new_id, now_utc
 
 router = APIRouter()
@@ -25,7 +26,7 @@ def _zone_out(z: dict, is_admin: bool, member_count: int) -> SafeZoneOut:
         schedule_enabled=bool(z.get("schedule_enabled", False)),
         schedule_days=list(z.get("schedule_days") or []),
         schedule_start=z.get("schedule_start"), schedule_end=z.get("schedule_end"),
-        ringtone=z.get("ringtone", "default"),
+        **sound_out(z),
         last_inside=z.get("last_inside"),
         created_at=z["created_at"],
         join_code=z.get("join_code") if is_admin else None,  # only the admin sees the code
@@ -37,13 +38,12 @@ def _schedule_fields(payload, ztype: str) -> dict:
     """Normalise the office-zone schedule from a SafeZoneIn. Home zones never
     carry a schedule (they stay 24/7)."""
     enabled = bool(payload.schedule_enabled) and ztype == "office"
-    rt = payload.ringtone if payload.ringtone in ("default", "siren", "chime", "bell", "alert") else "default"
     return {
         "schedule_enabled": enabled,
         "schedule_days": sorted({d for d in (payload.schedule_days or []) if isinstance(d, int) and 0 <= d <= 6}),
         "schedule_start": (payload.schedule_start or "09:00"),
         "schedule_end": (payload.schedule_end or "17:00"),
-        "ringtone": rt,
+        **sound_fields(payload.ringtone, payload.ringtone_channel, payload.ringtone_name),
     }
 
 

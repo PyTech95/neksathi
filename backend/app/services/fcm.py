@@ -83,10 +83,9 @@ async def fcm_send_to_user(owner_id, title, body, data=None, data_only=False, co
             # Per-zone / per-tag ringtone: route to a channel whose sound is that
             # preset (channels are created natively on start). Falls back to the
             # default alert channel + the system sound.
-            _rt = (data or {}).get("ringtone")
-            _rt = _rt if _rt in ("siren", "chime", "bell", "alert") else None
-            _chan = f"nek_ring_{_rt}" if _rt else ALERT_CHANNEL_ID
-            _sound = _rt if _rt else "default"
+            # A sound the owner picked from their phone: its own channel, on the owner's phone only.
+            from app.services.alert_sound import channel_for
+            _chan, _sound = channel_for(data or {}, owner_id, ALERT_CHANNEL_ID)
             msg = messaging.MulticastMessage(
                 tokens=tokens,
                 notification=messaging.Notification(title=title, body=body),

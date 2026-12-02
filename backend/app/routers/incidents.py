@@ -16,6 +16,7 @@ from app.schemas.incidents import (ETA_CHOICES, IncidentExtendIn, IncidentFeedba
                                    IncidentPhoneIn, IncidentPublicResolveIn)
 from app.security import _prefs, current_user
 from app.services.calls import _bridge_masked_call, _call_callee_ids, _incident_recipients
+from app.services.alert_sound import push_sound
 from app.services.fcm import send_push
 from app.services.notify import notify_whatsapp
 from app.utils import _aware, _visible_vehicle_ids, new_id, now_utc
@@ -225,6 +226,7 @@ async def create_incident(request: Request, qr_id: str, payload: IncidentCreateI
             await send_push(recipients=push_to, data={
                 "title": title, "message": f"{v['number_plate']} — tap to respond",
                 "type": "incident", "incident_id": inc_id, "action_url": "/incidents",
+                **push_sound(v, v["owner_id"]),
             }, idempotency_key=inc_id)
     except Exception as _e:
         log.warning("push (incident) failed: %s", _e)
@@ -570,6 +572,7 @@ async def public_incident_realert(request: Request, incident_id: str, payload: I
                     "title": f"Still waiting: {INCIDENT_TITLES.get(inc['type'], 'Vehicle alert')}",
                     "message": f"{plate} — tap to respond ({used + 1}/{MAX_REALERTS})",
                     "type": "incident", "incident_id": incident_id, "action_url": "/incidents",
+                    **push_sound(v, v["owner_id"]),
                 }, idempotency_key=f"realert-{incident_id}-{used + 1}")
         except Exception as _e:
             log.warning("push (re-alert) failed: %s", _e)

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import math
 from app.config import log
 from app.db import db
+from app.services.alert_sound import push_sound
 from app.services.fcm import send_push
 from app.utils import new_id, now_utc
 
@@ -113,7 +114,7 @@ async def _notify_zone_admin(z: dict, member_name: str, member_id: str, kind: st
         await send_push(recipients=[admin_id], data={
             "type": "geofence", "title": f"\U0001F4CD {member_name} {verb} {zone_name}",
             "message": msg, "sender_name": member_name, "location": f"{lat},{lng}",
-            "ringtone": z.get("ringtone") or "default",
+            **push_sound(z, admin_id),
             "action_url": "/safe-zones"}, idempotency_key=ev["id"] + "-adm")
     except Exception as _e:
         log.warning("geofence admin push failed: %s", _e)

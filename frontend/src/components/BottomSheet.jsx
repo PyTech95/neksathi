@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 // Reusable bottom-sheet drawer that slides up from the bottom of the screen.
@@ -19,12 +20,14 @@ export default function BottomSheet({ open, onClose, title, children }) {
 
   if (!open) return null;
 
-  return (
+  // Rendered at the end of <body>: inside a card with a blur effect (or a modal)
+  // a fixed sheet would otherwise be placed and clipped relative to that card.
+  return createPortal((
     <div
       onClick={onClose}
       data-testid="bottom-sheet-backdrop"
       style={{
-        position: "fixed", inset: 0, zIndex: 7000,
+        position: "fixed", inset: 0, zIndex: 10050,
         background: "rgba(3,3,8,.62)", backdropFilter: "blur(4px)",
         display: "flex", alignItems: "flex-end", justifyContent: "center",
         animation: "sheetFade .2s ease",
@@ -62,5 +65,5 @@ export default function BottomSheet({ open, onClose, title, children }) {
         {children}
       </div>
     </div>
-  );
+  ), document.body);
 }

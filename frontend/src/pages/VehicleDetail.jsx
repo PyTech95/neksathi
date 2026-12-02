@@ -6,6 +6,8 @@ import QrStickerCard from "@/components/QrStickerCard";
 import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Car, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
 
 import PayButton from "@/components/PayButton";
+import AlertSoundPicker from "@/components/AlertSoundPicker";
+import { useT } from "@/lib/i18n";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
@@ -16,6 +18,12 @@ export default function VehicleDetail() {
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteCopied, setInviteCopied] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const { t } = useT();
+  // The sound of this vehicle's scan alerts: saved straight away.
+  const saveSound = async (snd) => {
+    try { const r = await api.put(`/vehicles/${id}/alert-sound`, snd); setV(r.data); }
+    catch (e) { throw new Error(e?.response?.data?.detail || t("snd.saveFail")); }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,6 +70,10 @@ export default function VehicleDetail() {
               <Row label="Speed limit" value={`${v.speed_limit_kmh} km/h`} />
             </div>
 
+            <div className="glass" style={{ padding: 14, borderRadius: 14, marginBottom: 16 }} data-testid="vehicle-sound">
+              <AlertSoundPicker value={v} onChange={saveSound} title={t("snd.vehicleTitle")} hint={t("snd.vehicleHint")} testid="vehicle-sound" />
+            </div>
+
             {/* plan / order status */}
             {v.qr_ordered ? (
               <div className="glass" style={{ padding: 16, borderRadius: 14, marginBottom: 14 }} data-testid="vehicle-plan">
@@ -70,7 +82,7 @@ export default function VehicleDetail() {
                     <div className="muted" style={{ fontSize: 12 }}>QR plan</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
                       <span className={`pill ${PLAN_PILL[ps]}`}>
-                        {ps === "active" ? `Active · ${v.plan_days_left} days left` : ps === "grace" ? "Expired (grace period)" : ps === "expired" ? "Expired" : "Order placed — activates on delivery"}
+                        {ps === "active" ? `Active · ${v.plan_days_left} days left` : ps === "grace" ? "Expired (grace period)" : ps === "expired" ? "Expired" : "Order placed"}
                       </span>
                       {(ps === "expired" || ps === "grace") && <PayButton productType="vehicle" vehicleId={id} onDone={load} />}
                     </div>

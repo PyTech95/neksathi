@@ -41,6 +41,16 @@ class VehicleOut(BaseModel):
     plan_name: Optional[str] = None
     plan_days_left: int = 0
     plan_expires_at: Optional[datetime] = None
+    # alert sound for this vehicle's scan alerts: default | siren | chime | bell | alert | custom
+    ringtone: str = "default"
+    ringtone_channel: Optional[str] = None
+    ringtone_name: Optional[str] = None
+
+
+class AlertSoundIn(BaseModel):
+    ringtone: str = "default"
+    ringtone_channel: Optional[str] = Field(default=None, max_length=40)
+    ringtone_name: Optional[str] = Field(default=None, max_length=80)
 
 
 class ContactIn(BaseModel):

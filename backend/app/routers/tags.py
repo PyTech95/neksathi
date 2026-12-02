@@ -9,6 +9,7 @@ from app.ratelimit import rate_limit
 from app.schemas import LostModeIn, PublicTagOut, TagAlertIn, TagCallIn, TagIn, TagOut
 from app.security import _prefs, current_user
 from app.services.calls import _bridge_masked_call
+from app.services.alert_sound import push_sound, sound_fields, sound_out
 from app.services.fcm import send_push
 from app.services.notify import notify_whatsapp, send_sms
 from app.utils import _veh_plan_state, clean, new_id, now_utc
@@ -30,7 +31,7 @@ def to_tag_out(t: dict) -> TagOut:
         "plan_name": t.get("plan_name"),
         "plan_days_left": _dl,
         "plan_expires_at": _exp,
-        "ringtone": t.get("ringtone", "default"),
+        **sound_out(t),
     })
     return TagOut(**data)
 
@@ -55,7 +56,7 @@ async def create_tag(payload: TagIn, user: dict = Depends(current_user)):
         "reward_text": payload.reward_text,
         "guardian_name": (payload.guardian_name or "").strip() or None,
         "guardian_phone": (payload.guardian_phone or "").strip() or None,
-        "ringtone": payload.ringtone if payload.ringtone in ("default", "siren", "chime", "bell", "alert") else "default",
+        **sound_fields(payload.ringtone, payload.ringtone_channel, payload.ringtone_name),
         "qr_id": new_id(),
         "lost_mode": False,
         "created_at": now_utc(),
@@ -87,7 +88,7 @@ async def update_tag(tag_id: str, payload: TagIn, user: dict = Depends(current_u
         "reward_text": payload.reward_text,
         "guardian_name": (payload.guardian_name or "").strip() or None,
         "guardian_phone": (payload.guardian_phone or "").strip() or None,
-        "ringtone": payload.ringtone if payload.ringtone in ("default", "siren", "chime", "bell", "alert") else "default",
+        **sound_fields(payload.ringtone, payload.ringtone_channel, payload.ringtone_name),
     }
     await db.tags.update_one({"id": tag_id}, {"$set": updates})
     t.update(updates)
@@ -230,7 +231,7 @@ async def public_tag_alert(request: Request, qr_id: str, payload: TagAlertIn):
                 data={
                     "title": title,
                     "message": " · ".join(msg_bits),
-                    "ringtone": t.get("ringtone") or "default",
+                    **push_sound(t, t["owner_id"]),
                     "action_url": "/alerts",
                 },
                 idempotency_key=alert["id"],

@@ -7,8 +7,9 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from app.config import log
 from app.db import db
-from app.schemas import AccidentIn, AlertOut, CHUNK_MAX_BYTES, ContactIn, ContactOut, InviteCreateOut, LocationIn, LocationOut, LostModeIn, QrPauseIn, PublicInvitePreview, SOSChunkIn, SOSCompleteIn, SOSInitIn, SOSVideoIn, SOSVideoMeta, SharedVehicleOut, UserSOSVideoIn, VehicleIn, VehicleOut
+from app.schemas import AlertSoundIn, AccidentIn, AlertOut, CHUNK_MAX_BYTES, ContactIn, ContactOut, InviteCreateOut, LocationIn, LocationOut, LostModeIn, QrPauseIn, PublicInvitePreview, SOSChunkIn, SOSCompleteIn, SOSInitIn, SOSVideoIn, SOSVideoMeta, SharedVehicleOut, UserSOSVideoIn, VehicleIn, VehicleOut
 from app.security import _prefs, current_user
+from app.services.alert_sound import sound_fields, sound_out
 from app.services.fcm import send_push
 from app.services.calls import family_circle_ids
 from app.services.geo import _haversine_km
@@ -40,6 +41,7 @@ def to_vehicle_out(v: dict) -> VehicleOut:
         plan_name=v.get("plan_name"),
         plan_days_left=_dl,
         plan_expires_at=_exp,
+        **sound_out(v),
     )
 
 
@@ -101,6 +103,21 @@ async def update_vehicle(vehicle_id: str, payload: VehicleIn, user: dict = Depen
         "photo_base64": payload.photo_base64 if payload.photo_base64 is not None else v.get("photo_base64"),
         "speed_limit_kmh": payload.speed_limit_kmh,
     }
+    await db.vehicles.update_one({"id": vehicle_id}, {"$set": update})
+    v.update(update)
+    return to_vehicle_out(clean(v))
+
+
+@router.put("/vehicles/{vehicle_id}/alert-sound", response_model=VehicleOut)
+async def set_vehicle_alert_sound(vehicle_id: str, payload: AlertSoundIn, user: dict = Depends(current_user)):
+    """The sound this vehicle's scan alerts play on the owner's phone: a bundled
+    tone, or the owner's own sound picked from a file on their phone."""
+    v = await db.vehicles.find_one({"id": vehicle_id, "owner_id": user["id"]})
+    if not v:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+    if payload.ringtone == "custom" and not sound_fields("custom", payload.ringtone_channel)["ringtone_channel"]:
+        raise HTTPException(status_code=422, detail="Choose the sound again on your phone.")
+    update = sound_fields(payload.ringtone, payload.ringtone_channel, payload.ringtone_name)
     await db.vehicles.update_one({"id": vehicle_id}, {"$set": update})
     v.update(update)
     return to_vehicle_out(clean(v))

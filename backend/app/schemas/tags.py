@@ -20,6 +20,9 @@ class TagIn(BaseModel):
     guardian_phone: Optional[str] = Field(default=None, max_length=20)
     # Alert ringtone preset: default | siren | chime | bell | alert
     ringtone: str = "default"
+    # ringtone "custom": the owner's own sound (Android channel made by the app) and its file name
+    ringtone_channel: Optional[str] = Field(default=None, max_length=40)
+    ringtone_name: Optional[str] = Field(default=None, max_length=80)
 
 
 class TagOut(BaseModel):
@@ -45,6 +48,9 @@ class TagOut(BaseModel):
     plan_days_left: int = 0
     plan_expires_at: Optional[datetime] = None
     ringtone: str = "default"
+    # ringtone "custom": the owner's own sound (Android channel made by the app) and its file name
+    ringtone_channel: Optional[str] = Field(default=None, max_length=40)
+    ringtone_name: Optional[str] = Field(default=None, max_length=80)
 
 
 class PublicTagOut(BaseModel):

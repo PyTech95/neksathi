@@ -516,7 +516,10 @@ public class NekNativePlugin extends Plugin {
         String uri = sp.getString("ringtone_uri", "");
         o.put("mode", mode);
         o.put("uri", uri);
-        if ("custom".equals(mode) && !uri.isEmpty()) {
+        String own = sp.getString("ringtone_title", "");
+        if ("custom".equals(mode) && own != null && !own.isEmpty()) {
+            o.put("title", own);                       // a file picked from the phone: its own name
+        } else if ("custom".equals(mode) && !uri.isEmpty()) {
             try { o.put("title", RingtoneManager.getRingtone(getContext(), Uri.parse(uri)).getTitle(getContext())); } catch (Exception ignored) {}
         }
         call.resolve(o);
@@ -565,7 +568,7 @@ public class NekNativePlugin extends Plugin {
             Intent data = result.getData();
             Uri uri = data != null ? data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) : null;
             if (uri != null) {
-                ringPrefs().edit().putString("ringtone_mode", "custom").putString("ringtone_uri", uri.toString()).apply();
+                ringPrefs().edit().putString("ringtone_mode", "custom").putString("ringtone_uri", uri.toString()).remove("ringtone_title").apply();
                 o.put("mode", "custom");
                 o.put("uri", uri.toString());
                 try { o.put("title", RingtoneManager.getRingtone(getContext(), uri).getTitle(getContext())); } catch (Exception ignored) {}
@@ -576,6 +579,109 @@ public class NekNativePlugin extends Plugin {
         } catch (Exception e) {
             o.put("error", String.valueOf(e));
         }
+        call.resolve(o);
+    }
+
+    // ------------------------------------------- own alert sound (from a file) --
+    // Pick any audio file on the phone. It is saved where the notification system
+    // can play it (long MP3 / WAV cut to 30 s) and a channel is made that rings
+    // with it. Resolves {channel, uri, title, cut} or {cancelled:true} or
+    // {error:"too_big"|"failed"}. With forCall:true it becomes the incoming-call
+    // ringtone instead (no channel).
+    @PluginMethod
+    public void pickAlertSound(PluginCall call) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("audio/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(call, intent, "alertSoundResult");
+        } catch (Exception e) {
+            call.reject("could not open the file picker");
+        }
+    }
+
+    @ActivityCallback
+    private void alertSoundResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        final Uri src = (result.getResultCode() == Activity.RESULT_OK && data != null) ? data.getData() : null;
+        if (src == null) {
+            JSObject o = new JSObject();
+            o.put("cancelled", true);
+            call.resolve(o);
+            return;
+        }
+        final boolean forCall = Boolean.TRUE.equals(call.getBoolean("forCall", false));
+        final Context ctx = getContext().getApplicationContext();
+        new Thread(() -> {
+            JSObject o = new JSObject();
+            try {
+                AlertSounds.Saved s = AlertSounds.save(ctx, src);
+                if (forCall) {
+                    ringPrefs().edit().putString("ringtone_mode", "custom").putString("ringtone_uri", s.uri.toString())
+                            .putString("ringtone_title", s.title).apply();
+                    o.put("mode", "custom");
+                } else {
+                    AlertSounds.makeChannel(ctx, s.channel, s.uri, s.title);
+                    o.put("channel", s.channel);
+                }
+                o.put("uri", s.uri.toString());
+                o.put("title", s.title);
+                o.put("cut", s.cut);
+            } catch (AlertSounds.TooBig e) {
+                o.put("error", "too_big");
+            } catch (Exception e) {
+                o.put("error", "failed");
+                o.put("detail", String.valueOf(e));
+            }
+            call.resolve(o);
+        }, "nek-alert-sound").start();
+    }
+
+    // Play a sound once: {raw:"siren"} (bundled), {channel:"nek_cus_…"} (own
+    // sound of a channel) or {uri}. alert:true plays it as a notification (used
+    // when an alert arrives while the app is open), else as a preview.
+    @PluginMethod
+    public void previewSound(PluginCall call) {
+        Context c = getContext();
+        Uri u = null;
+        String raw = call.getString("raw", "");
+        String ch = call.getString("channel", "");
+        String uri = call.getString("uri", "");
+        try {
+            if (raw != null && !raw.isEmpty()) {
+                int id = c.getResources().getIdentifier(raw, "raw", c.getPackageName());
+                if (id != 0) u = Uri.parse("android.resource://" + c.getPackageName() + "/" + id);
+            } else if (ch != null && !ch.isEmpty()) {
+                u = AlertSounds.channelSound(c, ch);
+            } else if (uri != null && !uri.isEmpty()) {
+                u = Uri.parse(uri);
+            }
+        } catch (Exception ignored) { }
+        JSObject o = new JSObject();
+        if (u == null) {
+            o.put("played", false);
+            call.resolve(o);
+            return;
+        }
+        boolean alert = Boolean.TRUE.equals(call.getBoolean("alert", false));
+        Integer max = call.getInt("maxMs", alert ? 30000 : 15000);
+        AlertSounds.play(c, u, alert, max != null ? max : 15000);
+        o.put("played", true);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void stopSound(PluginCall call) {
+        AlertSounds.stop();
+        call.resolve();
+    }
+
+    // Is this channel (own sound) on this phone? {exists}
+    @PluginMethod
+    public void hasSoundChannel(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("exists", AlertSounds.channelSound(getContext(), call.getString("channel", "")) != null);
         call.resolve(o);
     }
 

@@ -1,3 +1,13 @@
+# December 2026: your own alert sound (custom ringtone from the phone)
+
+- **Every place with a sound choice now has "My own sound"**: the customer picks any audio file on their phone (a song, a recording) and it becomes the alert sound. The built-in sounds stay: phone's normal sound, Siren, Chime, Bell, Alert. Every choice has a ▶ play button to hear it first.
+- **Each vehicle has its own alert sound** (new): vehicle page → "Alert sound for this vehicle". Car and bike can ring differently, so the owner knows which one was scanned. Saved straight away.
+- **Each tag** (tag page → Edit → Alert sound) and **each safe zone** (zone form → Alert sound for this zone): same choices, saved with the form.
+- **Call ringtone** (Settings): "My own sound" now opens the phone's files too (any song or recording), not only the phone's ringtone list.
+- How it works: the app copies the file to the phone's Notifications / Nek Sathi folder (long MP3 / WAV songs are cut to the first 30 seconds, files over 20 MB are refused) and makes an Android notification channel that plays it. Alerts for that vehicle / tag / zone ring with it even when the app is closed or the phone is locked; with the app open the app plays it itself. The own sound plays on the phone where it was chosen; family members and other phones hear their normal sound.
+- Server: `PUT /api/vehicles/{id}/alert-sound`; vehicles, tags and zones return `ringtone`, `ringtone_channel`, `ringtone_name`; tag and zone forms accept them. Needs a new APK / AAB for "My own sound" (older apps keep the built-in sounds and say "Update the app").
+- Fix: the bottom sheet (choose a plan, choose a sound…) now always opens at the bottom of the screen, also inside cards and pop-ups.
+
 # December 2026 (part 2 of the new user app): new home, Buy a QR, Activate my QR, My plans, Help
 
 - **New home screen.** Right after login the first thing is two big buttons: **Buy a QR** and **Activate my QR**. Below: an offers slider (prices come from your plans), "Get started in 3 steps" (first QR, add family, set up SOS) until done, SOS with Police 112 / Ambulance 108, "Choose what to protect" with real prices, safety tools, trust points and help (WhatsApp / call / ask). Once something is bought, the top shows "2 of 3 protected", which plan ends soon and what needs attention. The old vehicles list is still there under "Vehicles and tags" (More → Vehicles).

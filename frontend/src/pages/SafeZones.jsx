@@ -3,11 +3,12 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { loadLeaflet } from "@/lib/leaflet";
 import { Radar, ArrowLeft, Plus, Trash2, MapPin, Loader2, LocateFixed, LogIn, LogOut, X,
-  Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil, Bell } from "lucide-react";
+  Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import AlertSoundPicker from "@/components/AlertSoundPicker";
+import { soundOf } from "@/lib/alertSound";
 
 const DOW_KEYS = ["sz.sun", "sz.mon", "sz.tue", "sz.wed", "sz.thu", "sz.fri", "sz.sat"]; // 0=Sun .. 6=Sat
-const RINGTONES = [["default", "Default (system)"], ["siren", "Siren"], ["chime", "Chime"], ["bell", "Bell"], ["alert", "Alert"]];
 
 export default function SafeZones() {
   const { t } = useT();
@@ -132,7 +133,7 @@ export default function SafeZones() {
       schedule_enabled: !!z.schedule_enabled,
       schedule_days: Array.isArray(z.schedule_days) ? z.schedule_days : [],
       schedule_start: z.schedule_start || "09:00", schedule_end: z.schedule_end || "17:00",
-      ringtone: z.ringtone || "default",
+      ...soundOf(z),
     });
     setErr(""); setShow(true);
   };
@@ -381,10 +382,7 @@ export default function SafeZones() {
               <span style={{ fontSize: 13.5 }}>{t("sz.notify")}</span>
             </label>
             <div style={{ marginBottom: 18 }}>
-              <label style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}><Bell size={14} /> {t("sz.ringtone")}</label>
-              <select className="input" value={form.ringtone} onChange={(e) => setForm({ ...form, ringtone: e.target.value })} data-testid="zone-ringtone">
-                {RINGTONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              <AlertSoundPicker value={form} onChange={(snd) => setForm((f) => ({ ...f, ...snd }))} title={t("sz.ringtone")} testid="zone-sound" />
             </div>
             {form.zone_type === "office" && (
               <div style={{ marginBottom: 18, border: "1px solid var(--panel-brd)", borderRadius: 14, padding: 14 }} data-testid="zone-schedule">

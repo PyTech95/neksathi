@@ -69,7 +69,9 @@ export default function LiveAlarm() {
       if (fresh.length) {
         fresh.forEach((r) => seen.current.add(r.id));
         setBanner(fresh[0]);
-        if (!mutedRef.current) playAlarm(audioCtx);
+        // Skip the beep when the alert's own sound just played (see lib/alertSound.js).
+        const ownSound = Date.now() - (window.__nkSoundAt || 0) < 30000;
+        if (!mutedRef.current && !ownSound) playAlarm(audioCtx);
       }
     } catch { /* not logged in / transient */ }
   }, []);

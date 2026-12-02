@@ -77,6 +77,11 @@ export async function initPush(userId) {
       try {
         const type = notif && notif.data && notif.data.type;
         if (type === "sos_cancel") window.dispatchEvent(new CustomEvent("nk-sos-cancel"));
+        // The app is open, so Android shows no notification and plays no sound:
+        // play the sound the owner chose for this vehicle / tag / zone here.
+        else if (notif && notif.data && notif.data.ringtone) {
+          import("@/lib/alertSound").then((m) => m.ringForAlert(notif.data)).catch(() => {});
+        }
       } catch (_) {}
     });
 
