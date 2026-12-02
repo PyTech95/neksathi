@@ -864,6 +864,8 @@ body.has-bottomnav .ns-cartbar { bottom: var(--nav-h, 64px); padding-bottom: 12p
   .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.ns-page, .ns-card, .glass { min-width: 0; overflow-wrap: anywhere; }
+/* break-word (not "anywhere"): a long word still wraps at the edge, but short
+   things like "+91", "Apply" or a price never get squeezed into two lines. */
+.ns-page, .ns-card, .glass { min-width: 0; overflow-wrap: break-word; }
 .ns-page > * { min-width: 0; }
 img, video, canvas, svg { max-width: 100%; }

@@ -87,8 +87,8 @@ export default function OtpLogin() {
             <form onSubmit={requestOtp}>
               <div className="field"><label>{t("auth.otp.mobile")}</label>
                 <div style={{ display: "flex", alignItems: "stretch", gap: 0 }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", padding: "0 12px", background: "rgba(255,255,255,.06)", border: "1px solid var(--panel-brd)", borderRight: "none", borderRadius: "10px 0 0 10px", fontWeight: 700 }}>+91</span>
-                  <input className="input" style={{ borderRadius: "0 10px 10px 0" }} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} required data-testid="otp-phone" placeholder="98765 43210" inputMode="numeric" maxLength={10} />
+                  <span style={{ display: "inline-flex", alignItems: "center", padding: "0 12px", background: "rgba(255,255,255,.06)", border: "1px solid var(--panel-brd)", borderRight: "none", borderRadius: "10px 0 0 10px", fontWeight: 700, flex: "0 0 auto", whiteSpace: "nowrap" }}>+91</span>
+                  <input className="input" style={{ borderRadius: "0 10px 10px 0", flex: "1 1 auto", minWidth: 0 }} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} required data-testid="otp-phone" placeholder="98765 43210" inputMode="numeric" maxLength={10} />
                 </div>
               </div>
               {err && <p style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12 }} data-testid="otp-error">{err}</p>}
