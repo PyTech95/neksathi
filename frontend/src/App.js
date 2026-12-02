@@ -167,7 +167,8 @@ function Home() {
     if (loading) return <div className="spinner" data-testid="home-loading" />;
     if (user) return <Navigate to="/dashboard" replace />;
     if (isGuest) return <Navigate to="/explore" replace />;
-    return <Navigate to="/login" replace />;
+    // The first screen of the app: only a mobile number to type (login by OTP).
+    return <Navigate to="/otp-login" replace />;
   }
   return <Landing />;
 }
@@ -193,7 +194,8 @@ function AppChrome() {
 function Protected({ children, adminOnly, dealerOnly, orgOnly }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="spinner" data-testid="auth-loading" />;
-  if (!user) return <Navigate to="/login" replace />;
+  // Customers log in with their mobile number (OTP); staff pages keep the password login.
+  if (!user) return <Navigate to={adminOnly || dealerOnly || orgOnly ? "/login" : "/otp-login"} replace />;
   if (adminOnly && !user.is_admin) return <Navigate to="/dashboard" replace />;
   if (dealerOnly && !user.is_dealer) return <Navigate to="/dashboard" replace />;
   if (orgOnly && !user.is_org) return <Navigate to="/dashboard" replace />;

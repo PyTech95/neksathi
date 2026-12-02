@@ -56,7 +56,7 @@ export default function PublicCard() {
   };
 
   if (loading) return <div className="nkc nkc-public"><div className="nkc-site"><div className="nkc-center"><div className="nkc-spin" /></div></div></div>;
-  if (notFound || !c) return <div className="nkc nkc-public"><div className="nkc-site"><div className="nkc-center" data-testid="card-not-found"><div><h1 style={{ fontSize: 26 }}>Card not found</h1><p style={{ color: "#71717F", marginTop: 8 }}>Ye link kaam nahi kar raha.</p></div></div></div></div>;
+  if (notFound || !c) return <div className="nkc nkc-public"><div className="nkc-site"><div className="nkc-center" data-testid="card-not-found"><div><h1 style={{ fontSize: 26 }}>Card not found</h1><p style={{ color: "#71717F", marginTop: 8 }}>This link is not working.</p></div></div></div></div>;
 
   const biz = c.business_name || c.company || c.display_name || "Card";
   const logo = c.logo_base64 || c.photo_base64;
@@ -153,7 +153,7 @@ export default function PublicCard() {
               <h3>Inquiry Now</h3>
               <input className="nkc-input" placeholder="Sunil Kumar" value={msg.from_name} onChange={(e) => setMsg({ ...msg, from_name: e.target.value })} required data-testid="inq-name" />
               <input className="nkc-input" placeholder="+91 90000 00000" value={msg.from_phone} onChange={(e) => setMsg({ ...msg, from_phone: e.target.value })} data-testid="inq-phone" />
-              <textarea className="nkc-input" rows={3} placeholder="Mujhe aapke products ke baare me jaankari chahiye…" value={msg.body} onChange={(e) => setMsg({ ...msg, body: e.target.value })} required data-testid="inq-body" />
+              <textarea className="nkc-input" rows={3} placeholder="I would like to know more about your products…" value={msg.body} onChange={(e) => setMsg({ ...msg, body: e.target.value })} required data-testid="inq-body" />
               <button className="nkc-wsend" disabled={busy} data-testid="inq-send"><Send size={16} /> {busy ? "Sending…" : "Send Inquiry"}</button>
             </form>
           )}

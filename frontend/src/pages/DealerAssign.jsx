@@ -11,13 +11,26 @@ import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star,
 const QrSerialScanner = lazy(() => import("@/components/QrSerialScanner"));
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
+// Everything a distributor can sell: a vehicle sticker, a tag sticker, or a safety service (no sticker).
+const KINDS = [
+  { key: "vehicle", title: "Vehicle QR", sub: "Car, bike, truck, tractor" },
+  { key: "tag", title: "Tag QR", sub: "Phone, bag, child, pet, keys, door" },
+  { key: "service", title: "Safety service", sub: "No sticker needed" },
+];
+const TAG_TYPES = [
+  ["phone", "Phone"], ["laptop", "Laptop"], ["kid", "Child"], ["patient", "Patient / elderly"], ["person", "Person"],
+  ["pet", "Pet"], ["bag", "Bag"], ["luggage", "Luggage"], ["keys", "Keys"], ["door", "Smart doorbell"], ["staff", "Staff ID"],
+];
+const SERVICE_NAMES = { theft: "Phone theft protection", family: "Family and live location", zones: "Safe zones", sos_plus: "SOS plus", road: "Road safety" };
 const HELP = { fontSize: 11, display: "block", lineHeight: 1.45, marginTop: 5 };
 const CHECK_LINE = { ...HELP, display: "flex", gap: 5, alignItems: "flex-start", fontSize: 12, fontWeight: 600 };
 const ICON = { flex: "0 0 auto", marginTop: 1 };
-const EMPTY = { serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "", payment_mode: "cash" };
+const EMPTY = { kind: "vehicle", serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", tag_type: "phone", item_name: "", plan_id: "", payment_mode: "cash" };
 
 export default function DealerAssign() {
   const [plans, setPlans] = useState([]);
+  const [tagPlans, setTagPlans] = useState([]);
+  const [servicePlans, setServicePlans] = useState([]);
   const [form, setForm] = useState(EMPTY);
   // Next un-activated QR in this dealer's stock: null = not loaded, "" = no stock left.
   const [nextSerial, setNextSerial] = useState(null);
@@ -44,10 +57,21 @@ export default function DealerAssign() {
   }, []);
 
   useEffect(() => { api.get("/plans").then((r) => setPlans((r.data || []).filter((p) => p.active))).catch(() => {}); }, []);
+  useEffect(() => {
+    api.get("/tag-plans").then((r) => setTagPlans(((r.data?.items || r.data) || []).filter((p) => p.active !== false))).catch(() => {});
+    api.get("/service-plans").then((r) => setServicePlans(r.data?.items || [])).catch(() => {});
+  }, []);
   useEffect(() => { loadNext(); }, [loadNext]);
   const loadWallet = useCallback(() => { api.get("/dealer/wallet").then((r) => setWallet(r.data)).catch(() => {}); }, []);
   useEffect(() => { loadWallet(); }, [loadWallet]);
-  const plan = plans.find((p) => p.id === form.plan_id);
+  const kind = form.kind;
+  const needsSticker = kind !== "service";
+  // The plans on sale for what is being sold.
+  const shownPlans = kind === "vehicle" ? plansFor(plans, form.vehicle_type)
+    : kind === "tag" ? tagPlans.filter((p) => p.tag_type === form.tag_type)
+      : servicePlans;
+  const plan = shownPlans.find((p) => p.id === form.plan_id);
+  const setKind = (k) => { setErr(""); setForm((f) => ({ ...f, kind: k, plan_id: "" })); };
   const cash = form.payment_mode !== "online";
   const walletOn = !!wallet?.enabled;
   const after = plan && wallet ? wallet.balance_paise - plan.price_cents : null;
@@ -77,11 +101,16 @@ export default function DealerAssign() {
 
   const start = async (e) => {
     e.preventDefault(); setErr("");
-    if (!form.serial_no.trim()) { setErr("Scan the sticker you are handing over first."); return; }
-    if (!form.plan_id) { setErr("Choose the plan the customer is taking."); return; }
+    if (needsSticker && !form.serial_no.trim()) { setErr("Scan the sticker you are handing over first."); return; }
+    if (kind === "vehicle" && !form.number_plate.trim()) { setErr("Enter the vehicle number."); return; }
+    if (!plan) { setErr("Choose the plan the customer is taking."); return; }
     setBusy(true);
     try {
-      const r = await api.post("/dealer/assign/start", { ...form, customer_name: form.customer_name.trim() });
+      const base = { kind, customer_name: form.customer_name.trim(), customer_mobile: form.customer_mobile, plan_id: form.plan_id, payment_mode: form.payment_mode };
+      const body = kind === "vehicle" ? { ...base, serial_no: form.serial_no, number_plate: form.number_plate, vehicle_type: form.vehicle_type, make_model: form.make_model }
+        : kind === "tag" ? { ...base, serial_no: form.serial_no, tag_type: form.tag_type, item_name: form.item_name.trim() }
+          : base;
+      const r = await api.post("/dealer/assign/start", body);
       setAssign(r.data); setStep("otp");
     } catch (e) { setErr(e?.response?.data?.detail || "Could not start assignment"); }
     finally { setBusy(false); }
@@ -118,12 +147,27 @@ export default function DealerAssign() {
     <div className="page" data-testid="dealer-assign-page">
       <div className="container-nk" style={{ maxWidth: 520 }}>
         <Link to="/dealer" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Dealer</Link>
-        <span className="chip"><QrCode size={13} /> Scan & assign</span>
-        <h1 style={{ fontSize: 28, margin: "12px 0 6px" }}>Assign a QR to a <span className="neon">customer</span></h1>
-        <p className="muted" style={{ marginBottom: 20 }}>Scan the sticker you hand over, enter the customer's details & plan. They confirm with an OTP on their mobile.</p>
+        <span className="chip"><QrCode size={13} /> Sell</span>
+        <h1 style={{ fontSize: 28, margin: "12px 0 6px" }}>Sell to a <span className="neon">customer</span></h1>
+        <p className="muted" style={{ marginBottom: 20 }}>Choose what you are selling, enter the customer's details and plan. They confirm with an OTP on their mobile.</p>
 
         {step === "form" && (
           <form className="glass card-pad" style={{ padding: 24 }} onSubmit={start} data-testid="assign-form">
+            <div className="field"><label>What are you selling?</label>
+              <div role="radiogroup" aria-label="What are you selling?" data-testid="assign-kind" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                {KINDS.map((k) => {
+                  const on = kind === k.key;
+                  return (
+                    <button type="button" key={k.key} role="radio" aria-checked={on} onClick={() => setKind(k.key)} data-testid={`assign-kind-${k.key}`}
+                      style={{ textAlign: "left", cursor: "pointer", padding: "12px 12px", borderRadius: 14, font: "inherit", color: "inherit", background: on ? "rgba(233,37,70,.10)" : "transparent", border: on ? "2px solid #e92546" : "2px solid rgba(179,18,47,.16)" }}>
+                      <b style={{ display: "block", fontSize: 14.5 }}>{k.title}</b>
+                      <small className="muted" style={{ fontSize: 11.5, lineHeight: 1.35, display: "block" }}>{k.sub}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {needsSticker && (
             <div className="field"><label>Sticker</label>
               <button type="button" className={`btn btn-block ${shownCheck?.state === "ok" ? "btn-ghost" : "btn-primary"}`} onClick={() => setQrScan(true)} aria-label="Scan the QR on the sticker with the camera" data-testid="assign-serial-scan" style={{ justifyContent: "center" }}>
                 <Camera size={17} /> {form.serial_no ? "Scan again" : "Scan the sticker"}
@@ -139,21 +183,37 @@ export default function DealerAssign() {
                 </Suspense>
               )}
             </div>
+            )}
+            {kind === "service" && <p className="muted" style={{ fontSize: 12.5, margin: "0 0 12px" }} data-testid="assign-service-note">No sticker is needed. The service starts on the customer's phone number as soon as they confirm the OTP.</p>}
             <div className="field"><label>Customer name</label><input className="input" value={form.customer_name} onChange={set("customer_name")} required maxLength={80} autoCapitalize="words" data-testid="assign-name" placeholder="Full name of the customer" /></div>
             <div className="field"><label>Customer mobile ⭐</label><input className="input" value={form.customer_mobile} onChange={set("customer_mobile")} required data-testid="assign-mobile" placeholder="10-digit — this becomes the owner" /></div>
-            <PlateInput value={form.number_plate} onChange={(v) => setForm((f) => ({ ...f, number_plate: v }))} testid="assign-plate" scan />
-            <div className="grid grid-2">
-              <div className="field"><label>Type</label><select className="input" value={form.vehicle_type} onChange={set("vehicle_type")} data-testid="assign-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-              <div className="field"><label>Make & model</label><input className="input" value={form.make_model} onChange={set("make_model")} data-testid="assign-model" placeholder="optional" /></div>
-            </div>
+            {kind === "vehicle" && (
+              <>
+                <PlateInput value={form.number_plate} onChange={(v) => setForm((f) => ({ ...f, number_plate: v }))} testid="assign-plate" scan />
+                <div className="grid grid-2">
+                  <div className="field"><label>Type</label><select className="input" value={form.vehicle_type} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vehicle_type: v, plan_id: "" })); }} data-testid="assign-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+                  <div className="field"><label>Make & model</label><input className="input" value={form.make_model} onChange={set("make_model")} data-testid="assign-model" placeholder="optional" /></div>
+                </div>
+              </>
+            )}
+            {kind === "tag" && (
+              <div className="grid grid-2">
+                <div className="field"><label>What is the tag for?</label>
+                  <select className="input" value={form.tag_type} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, tag_type: v, plan_id: "" })); }} data-testid="assign-tag-type">
+                    {TAG_TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  </select>
+                </div>
+                <div className="field"><label>Name (optional)</label><input className="input" value={form.item_name} onChange={set("item_name")} maxLength={60} data-testid="assign-item-name" placeholder="e.g. School bag, Bruno" /></div>
+              </div>
+            )}
             <div className="field"><label>Plan customer is taking</label>
               {/* One box per plan (same look as the admin's plan cards); tap a box to choose it. */}
               <div role="radiogroup" aria-label="Plan customer is taking" data-testid="assign-plan" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-                {plansFor(plans, form.vehicle_type).map((p) => {
+                {shownPlans.map((p) => {
                   const on = form.plan_id === p.id;
                   return (
                     <button type="button" key={p.id} role="radio" aria-checked={on} onClick={() => setForm((f) => ({ ...f, plan_id: p.id }))}
-                      className="glass card-pad" data-testid={`assign-plan-${p.code}`}
+                      className="glass card-pad" data-testid={`assign-plan-${p.code || p.id}`}
                       style={{ textAlign: "left", cursor: "pointer", padding: 16, font: "inherit", color: "inherit", border: on ? "2px solid #e92546" : "2px solid rgba(179,18,47,.14)", boxShadow: on ? "0 0 0 3px rgba(233,37,70,.14)" : undefined }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                         <b style={{ fontSize: 16 }}>{p.name}</b>
@@ -162,6 +222,7 @@ export default function DealerAssign() {
                       {p.popular && <span className="chip" style={{ marginTop: 8, color: "#e92546" }}><Star size={12} /> Most popular</span>}
                       <div className="stat-num neon" style={{ fontSize: 24, marginTop: 6 }}>{rupee(p.price_cents)}<span className="muted" style={{ fontSize: 13 }}> · {p.validity_days} days</span></div>
                       {p.description && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{p.description}</p>}
+                      {kind === "service" && (p.services || []).length > 0 && <p style={{ fontSize: 12, margin: "6px 0 0" }}><b>Includes:</b> {p.services.map((k) => SERVICE_NAMES[k] || k).join(", ")}</p>}
                       {(p.features || []).length > 0 && (
                         <ul className="muted" style={{ fontSize: 12, margin: "8px 0 0", paddingLeft: 18 }}>
                           {p.features.map((f, i) => <li key={i}>{f}</li>)}
@@ -171,7 +232,7 @@ export default function DealerAssign() {
                   );
                 })}
               </div>
-              {plans.length === 0 && <small className="muted" style={{ fontSize: 12 }}>No active plans yet. Ask the admin to add one.</small>}
+              {shownPlans.length === 0 && <small className="muted" style={{ fontSize: 12 }} data-testid="assign-no-plans">No plan on sale for this yet. Ask the admin to add one.</small>}
             </div>
             <div className="field"><label>How is the customer paying?</label>
               <div className="nk-seg2" role="radiogroup" aria-label="Payment" data-testid="assign-payment">
@@ -215,12 +276,12 @@ export default function DealerAssign() {
         {step === "done" && (
           <div className="glass card-pad center" style={{ padding: 34 }} data-testid="assign-done">
             <ShieldCheck size={56} color="#2fcf7a" />
-            <h2 style={{ fontSize: 24, marginTop: 14 }}>QR assigned! ✅</h2>
+            <h2 style={{ fontSize: 24, marginTop: 14 }}>{result?.kind === "service" ? "Service started! ✅" : "QR assigned! ✅"}</h2>
             <p className="muted" style={{ marginTop: 6 }}>Registered to <b>{assign?.mobile}</b> · plan <b>{result?.plan_name}</b> active.</p>
             <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>Customer can log in with this mobile (OTP) to see their plan & QR.</p>
             {result?.commission_paise > 0 && <p style={{ marginTop: 10, fontWeight: 700, color: "var(--ok)" }} data-testid="assign-commission">You earned {inr(result.commission_paise)} commission.</p>}
             {result?.wallet_balance_paise != null && <p className="muted" style={{ fontSize: 13 }} data-testid="assign-balance">Wallet balance: {inr(result.wallet_balance_paise)}</p>}
-            <button className="btn btn-primary" style={{ marginTop: 18 }} onClick={reset} data-testid="assign-another"><QrCode size={16} /> Assign another</button>
+            <button className="btn btn-primary" style={{ marginTop: 18 }} onClick={reset} data-testid="assign-another"><QrCode size={16} /> Sell another</button>
           </div>
         )}
       </div>

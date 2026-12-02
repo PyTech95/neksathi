@@ -59,7 +59,8 @@ export default function Scanner() {
       );
       setStatus("scanning");
     } catch (e) {
-      setError(typeof e === "string" ? e : (e?.message || t("scan.camErr")));
+      // Never show the browser's raw camera error ("NotFoundError…"): say what to do.
+      setError(t("scan.camErr"));
       setStatus("error");
     }
   };

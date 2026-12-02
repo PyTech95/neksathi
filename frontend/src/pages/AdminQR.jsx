@@ -24,7 +24,7 @@ export default function AdminQR() {
   const [skip, setSkip] = useState(0);
   const [limit, setLimit] = useState(50);
   const [total, setTotal] = useState(0);
-  const [gen, setGen] = useState({ count: 100, batch_label: "", product_type: "", product_subtype: "", org_name: "", org_id: "" });
+  const [gen, setGen] = useState({ count: 100, batch_label: "", product_type: "", product_subtype: "", org_name: "", org_id: "", vendor_id: "" });
   const [orgs, setOrgs] = useState([]);
   const [vendors, setVendors] = useState([]);
   const [genBusy, setGenBusy] = useState(false);
@@ -63,7 +63,7 @@ export default function AdminQR() {
   const generate = async (e) => {
     e.preventDefault(); setGenBusy(true); setGenResult(null);
     try {
-      const r = await api.post("/admin/qr/generate-bulk", { count: Number(gen.count), batch_label: gen.batch_label || null, product_type: gen.product_type || null, product_subtype: gen.product_subtype || null, org_name: gen.org_name || null, org_id: gen.org_id || null });
+      const r = await api.post("/admin/qr/generate-bulk", { count: Number(gen.count), batch_label: gen.batch_label || null, product_type: gen.product_type || null, product_subtype: gen.product_subtype || null, org_name: gen.org_name || null, org_id: gen.org_id || null, vendor_id: gen.vendor_id || null });
       setGenResult(r.data); loadBatches(); loadInv(statusF, q, skip, limit);
     } finally { setGenBusy(false); }
   };
@@ -143,6 +143,13 @@ export default function AdminQR() {
                   </select>
                 </div>
               )}
+              <div className="field"><label>Make it for</label>
+                <select className="input" value={gen.vendor_id} onChange={(e) => setGen({ ...gen, vendor_id: e.target.value })} data-testid="gen-vendor">
+                  <option value="">Company stock (give to a distributor later)</option>
+                  {vendors.map((v) => <option key={v.id} value={v.id}>Distributor: {v.name}{v.city ? ` · ${v.city}` : ""}</option>)}
+                </select>
+                <small className="muted" style={{ fontSize: 11.5 }}>Pick a distributor and the stickers go straight into their stock. They can sell them from their app at once.</small>
+              </div>
               <div className="field"><label>For organization (optional)</label>
                 <select className="input" value={gen.org_id} onChange={(e) => setGen({ ...gen, org_id: e.target.value })} data-testid="gen-org-select">
                   <option value="">— None —</option>
@@ -152,7 +159,7 @@ export default function AdminQR() {
               {!gen.org_id && <div className="field"><label>…or organization name (free text)</label><input className="input" value={gen.org_name} onChange={(e) => setGen({ ...gen, org_name: e.target.value })} data-testid="gen-org-name" placeholder="e.g. Delhi Public School" /></div>}
               <button className="btn btn-primary btn-block" disabled={genBusy} data-testid="gen-submit">{genBusy ? <><Loader2 size={16} className="spin" /> Generating…</> : <><Plus size={16} /> Generate</>}</button>
             </form>
-            {genResult && <p style={{ color: "#e92546", marginTop: 12, fontSize: 14 }} data-testid="gen-result">✅ {genResult.count} QR codes: {genResult.first_serial} → {genResult.last_serial}</p>}
+            {genResult && <p style={{ color: "#e92546", marginTop: 12, fontSize: 14 }} data-testid="gen-result">✅ {genResult.count} QR codes: {genResult.first_serial} → {genResult.last_serial}{genResult.vendor_name ? ` · now in ${genResult.vendor_name}'s stock` : ""}</p>}
           </div>
 
           {/* Mark sold to dealer */}

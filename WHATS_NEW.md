@@ -1,3 +1,26 @@
+# December 2026: full walk-through — simpler first steps, distributors sell everything, admin plan tabs
+
+**Customer app**
+- **The app opens on one box: your mobile number.** Login is by OTP; the password login is one link below ("Have a password?"). Staff pages (admin, distributor, organisation) still open the password login.
+- **A new user is asked only one thing: their name** (a sheet on Home: "Welcome! What is your name?", with "Later"). They land on Home, not on Settings.
+- **Buy a QR and Activate my QR are everywhere a new user looks**: Home, More, the side menu, and the empty "My vehicles" and "Tags" screens.
+- Side menu and desktop menu: "Temporary circles" and "Incidents" removed; "Plans" opens My plans; "Support" opens Help.
+- Icons marked red were invisible in the light theme (Family "Join a circle", Safe zones, Safety cards and others): they show again.
+- Scanner: a plain message when the camera cannot open (no raw browser error). OTP screen: the phone number is readable in the light theme.
+- Digital card pages and the theft page: Hinglish and technical lines rewritten in plain English.
+
+**Distributor app**
+- **"Sell to a customer"** (was "Assign a QR"): first choose what is being sold — **Vehicle QR**, **Tag QR** (phone, laptop, child, patient, person, pet, bag, luggage, keys, doorbell, staff ID) or **Safety service** (no sticker). The plans shown are the ones admin made for that product. Cash comes out of the wallet and commission is paid as before; "Customer pays online" works for all three.
+- "My customers" also lists the tags and safety services sold.
+
+**Admin**
+- **One row of tabs on the plan pages**: Vehicle QR plans · Tag QR plans · Safety services, so every product and service has its own plans one tap apart.
+- **QR batch → "Make it for"**: pick a distributor and the new stickers go straight into their stock (no second "assign" step). "Company stock" keeps the old behaviour.
+
+**Server**
+- `POST /api/dealer/assign/start` takes `kind` (`vehicle` default, `tag`, `service`), `tag_type`, `item_name`; a service needs no `serial_no`. `GET /api/dealer/assignments` adds `others` (tags and services sold). `POST /api/admin/qr/generate-bulk` takes `vendor_id`. Older apps keep working (no `kind` = vehicle).
+- A distributor's service sale is not written as an online service order, so revenue is not counted twice.
+
 # December 2026: bottom of pages, Share button, QR and bill downloads in the app
 
 - **The end of every page is above the bottom menu** on every phone (tall Xiaomi / Oppo / Realme and short Pixel alike). The page height was fixed to the screen, so the room kept for the bottom menu was not at the end of the page; on Buy a QR the last item (Staff ID) stayed under the black bar.

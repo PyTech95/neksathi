@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { QrCode, LogOut, ChevronDown, School, HeartPulse, Briefcase, ShieldAlert, Users, Car, MoreHorizontal, Settings as SettingsIcon, Siren, Lock, MapPin, Bell, FileWarning, LifeBuoy, CreditCard, Menu, X, ScanLine, Clock, Building2, ArrowRight, BookOpen } from "lucide-react";
+import { QrCode, LogOut, ChevronDown, School, HeartPulse, Briefcase, ShieldAlert, Users, Car, MoreHorizontal, Settings as SettingsIcon, Siren, Lock, MapPin, Bell, LifeBuoy, CreditCard, Menu, X, ScanLine, Building2, ArrowRight, BookOpen, ShoppingBag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
@@ -35,11 +35,9 @@ const MORE_LINKS = [
   { to: "/helplines", icon: <Siren size={18} />, title: "Helplines", desc: "Police, ambulance, fire & more", accent: "#ff3b5c", tid: "nav-m-helplines" },
   { to: "/my-story", icon: <BookOpen size={18} />, title: "My Story", desc: "Your captured photos, audio & video", accent: "#e92546", tid: "nav-m-story" },
   { to: "/alerts", icon: <Bell size={18} />, title: "Alerts", desc: "Your alert feed", accent: "#f5a524", tid: "nav-m-alerts" },
-  { to: "/circles", icon: <Clock size={18} />, title: "Temporary circles", desc: "Time-boxed sharing", accent: "#ff4d67", tid: "nav-m-circles" },
-  { to: "/incidents", icon: <FileWarning size={18} />, title: "Incidents", desc: "History & status", accent: "#ff3b5c", tid: "nav-m-incidents" },
   { to: "/community", icon: <Users size={18} />, title: "Community", desc: "Local safety feed", accent: "#e92546", tid: "nav-m-community" },
-  { to: "/subscription", icon: <QrCode size={18} />, title: "Plans", desc: "Upgrade your plan", accent: "#e92546", tid: "nav-m-plans" },
-  { to: "/support", icon: <LifeBuoy size={18} />, title: "Support", desc: "Get help fast", accent: "#ff4d67", tid: "nav-m-support" },
+  { to: "/my-plans", icon: <QrCode size={18} />, title: "My plans", desc: "Days left, renew, buy", accent: "#e92546", tid: "nav-m-plans" },
+  { to: "/get-help", icon: <LifeBuoy size={18} />, title: "Help", desc: "WhatsApp, call or write to us", accent: "#ff4d67", tid: "nav-m-support" },
 ];
 
 export default function TopNav() {  const { user, logout } = useAuth();
@@ -250,6 +248,9 @@ export default function TopNav() {  const { user, logout } = useAuth();
               ) : user ? (
                 <>
                   <Link to="/dashboard" data-testid="m-home">Home</Link>
+                  <Link to="/shop" data-testid="m-buy"><ShoppingBag size={18} /> Buy a QR</Link>
+                  <Link to="/activate" data-testid="m-activate"><ScanLine size={18} /> Activate my QR</Link>
+                  <Link to="/my-plans" data-testid="m-plans"><QrCode size={18} /> My plans</Link>
                   <Link to="/safety" data-testid="m-safety" style={{ color: "#ff7591" }}><Siren size={18} /> SOS</Link>
                   <Link to="/family" data-testid="m-family"><Users size={18} /> Family</Link>
                   <Link to="/scanner" data-testid="m-scanner"><ScanLine size={18} /> Scan QR</Link>
@@ -262,11 +263,8 @@ export default function TopNav() {  const { user, logout } = useAuth();
                   <Link to="/helplines" data-testid="m-helplines"><Siren size={18} /> Helplines</Link>
                   <Link to="/my-story" data-testid="m-story"><BookOpen size={18} /> My Story</Link>
                   <Link to="/alerts" data-testid="m-alerts"><Bell size={18} /> Alerts</Link>
-                  <Link to="/circles" data-testid="m-circles"><Clock size={18} /> Temporary circles</Link>
-                  <Link to="/incidents" data-testid="m-incidents"><FileWarning size={18} /> Incidents</Link>
                   <Link to="/community" data-testid="m-community"><Users size={18} /> Community</Link>
-                  <Link to="/subscription" data-testid="m-plans"><QrCode size={18} /> Plans</Link>
-                  <Link to="/support" data-testid="m-support"><LifeBuoy size={18} /> Support</Link>
+                  <Link to="/get-help" data-testid="m-support"><LifeBuoy size={18} /> Help</Link>
                   <Link to="/settings" data-testid="m-settings"><SettingsIcon size={18} /> Settings</Link>
                   {user.is_admin && <Link to="/admin" data-testid="m-admin"><ShieldAlert size={18} /> Admin{inboxTotal > 0 ? ` (${inboxTotal})` : ""}</Link>}
                   <button data-testid="m-logout" style={{ color: "#ff7591" }} onClick={() => { setMobileOpen(false); logout(); nav("/"); }}><LogOut size={18} /> Logout</button>

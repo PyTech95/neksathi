@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import WelcomeName, { nameMissing } from "@/components/WelcomeName";
 import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
 import { formatPlate } from "@/lib/vehicleData";
@@ -125,10 +126,11 @@ export default function Home() {
   const doneSteps = steps.filter((s) => s.done).length;
   const call = String(COMPANY.supportPhone || "").replace(/[^\d+]/g, "") || (chat ? `+${chat}` : "");
   const pct = list.length ? covered.length / list.length : 0;
-  const fullName = (user?.name || "").trim().replace(/\s+/g, " ");
+  const fullName = nameMissing(user) ? "" : (user?.name || "").trim().replace(/\s+/g, " ");
 
   return (
     <div className="ns-page ns-home" data-testid="home-page">
+      <WelcomeName />
       <header className="ns-hero">
         <div style={{ fontSize: 13.5, opacity: 0.9 }}>{fullName ? `${t(greetingKey())}, ${fullName}` : t(greetingKey())}</div>
         <h1 className="ns-h1" style={{ fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{isNew || items === null ? t("home2.newTitle") : t("home2.title")}</h1>

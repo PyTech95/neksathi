@@ -41,7 +41,7 @@ export default function Cards() {
           <div className="nkc-empty" data-testid="empty-cards">
             <IdCard size={42} color="#D81E40" />
             <h3 style={{ fontSize: 19, margin: "12px 0 6px", color: "#17171F" }}>No cards yet</h3>
-            <p>Apna pehla digital card banao — QR scan pe ek mini-website khulti hai.</p>
+            <p>Make your first digital card. Anyone who scans its QR sees your mini website.</p>
           </div>
         ) : (
           cards.map((c, i) => {

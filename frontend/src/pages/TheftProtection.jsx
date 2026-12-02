@@ -222,11 +222,11 @@ export default function TheftProtection() {
         <ShieldCheck size={26} className="neon" />
         <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800 }}>Theft Protection</h1>
       </div>
-      <p className="muted" style={{ marginTop: 0 }}>If your phone is stolen, an intruder photo is captured on failed unlocks and the phone auto-locks — alerting your family, guardian and admin.</p>
+      <p className="muted" style={{ marginTop: 0 }}>If someone steals your phone and types a wrong PIN, the phone takes their photo, locks itself and tells your family.</p>
 
       <div className="glass" style={{ padding: 16, borderRadius: 14, marginBottom: 20, display: "flex", gap: 12, alignItems: "flex-start", borderColor: "rgba(233,37,70,.3)" }} data-testid="theft-mobile-note">
         <Info size={20} className="neon" style={{ flexShrink: 0, marginTop: 2 }} />
-        <div style={{ fontSize: 13.5, flex: 1 }}>Capture & auto-lock run inside the <b>Nek Sathi mobile app</b> (needs Device Admin permission). Register your device below — this portal manages settings, shows every intruder capture, and lets you remotely lock/unlock.
+        <div style={{ fontSize: 13.5, flex: 1 }}>This works in the <b>Nek Sathi app on your phone</b>. Add your phone below and allow what it asks. From here you can see every photo it took, and lock or unlock the phone from far away.
           <div style={{ marginTop: 10 }}>
             <button className={`btn btn-sm ${siren.on ? "btn-danger" : "btn-ghost"}`} onClick={siren.toggle} data-testid="siren-preview-btn">{siren.on ? <><VolumeX size={14} /> Stop preview</> : <><Volume2 size={14} /> Preview the remote siren sound</>}</button>
             <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Hear the exact alarm the phone plays when you sound the siren remotely.</span>

@@ -880,3 +880,7 @@ html[data-theme="light"] .mobile-drawer-body a:hover, html[data-theme="light"] .
 html[data-theme="light"] .mobile-drawer-body [data-testid="m-safety"], html[data-theme="light"] .mobile-drawer-body [data-testid="m-logout"] { color: #c8102e !important; }
 /* the menu's link style (no background) was also wiping the red "Launch Nek Sathi" button */
 .mobile-drawer-body a.btn-primary { background: linear-gradient(100deg, var(--violet-2), var(--cyan-2)); color: #fff; font-weight: 800; }
+
+/* Icons marked "neon" vanished in the light theme: the gradient-text rule makes
+   the colour transparent, and an icon draws with that colour. Icons get the red. */
+html[data-theme="light"] svg.neon { color: #e92546; background: none; -webkit-background-clip: border-box; background-clip: border-box; }

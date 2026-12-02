@@ -62,7 +62,7 @@ export default function DealerDashboard() {
         <h1 style={{ fontSize: 34, marginTop: 12 }}>{me?.vendor?.name || "Dealer"} <span className="neon">stock</span></h1>
         <p className="muted" style={{ marginBottom: 16 }}>{me?.vendor?.city ? `${me.vendor.city} · ` : ""}Your QR sticker inventory.</p>
         <div style={{ display: "flex", gap: 10, marginBottom: 22, flexWrap: "wrap" }}>
-          <Link to="/dealer/assign" className="btn btn-primary" data-testid="dealer-assign-btn"><Smartphone size={16} /> Scan &amp; assign QR to customer</Link>
+          <Link to="/dealer/assign" className="btn btn-primary" data-testid="dealer-assign-btn"><Smartphone size={16} /> Sell to a customer (QR or safety service)</Link>
           <Link to="/dealer/customers" className="btn btn-ghost" data-testid="dealer-customers-btn"><Users size={16} /> My customers</Link>
           {wallet && !wallet.is_sub && <Link to="/dealer/subs" className="btn btn-ghost" data-testid="dealer-subs-btn"><Network size={16} /> Sub-distributors</Link>}
         </div>

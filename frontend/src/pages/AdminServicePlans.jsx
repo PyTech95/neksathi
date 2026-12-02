@@ -3,6 +3,7 @@
 // Customers see these on "Buy a QR" under "Safety services" and in the app
 // wherever a locked service is opened. Recent sales sit below, with refund.
 import { useCallback, useEffect, useState } from "react";
+import PlanTabs from "@/components/PlanTabs";
 import { ShieldCheck, Plus, Pencil, Trash2, Star, RotateCcw, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import AdminModal from "@/components/AdminModal";
@@ -96,6 +97,7 @@ export default function AdminServicePlans() {
   return (
     <div className="page" data-testid="admin-service-plans-page">
       <div className="container-nk">
+        <PlanTabs active="service" />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ fontSize: 32 }}><ShieldCheck size={26} style={{ verticalAlign: "-4px" }} /> Safety <span className="neon">services</span></h1>

@@ -151,7 +151,7 @@ export default function CardDetail() {
               <div className="nkc-field"><label>Logo</label>
                 <label className={`nkc-upload${form.logo_base64 ? " has" : ""}`}>
                   {form.logo_base64 ? <><img src={form.logo_base64} alt="logo" /><button type="button" className="rm" onClick={(e) => { e.preventDefault(); setForm((f) => ({ ...f, logo_base64: null })); }}><X size={13} /></button></>
-                    : <><Upload size={20} />Logo upload karo</>}
+                    : <><Upload size={20} />Upload your logo</>}
                   <input type="file" accept="image/*" onChange={pickImage((d) => setForm((f) => ({ ...f, logo_base64: d })), true)} data-testid="f-logo" />
                 </label>
               </div>
@@ -175,9 +175,9 @@ export default function CardDetail() {
 
             <div className="nkc-grp">
               <div className="nkc-glabel">About · Mission · Vision</div>
-              <div className="nkc-field"><label>About Us</label><textarea className="nkc-input" rows={3} value={form.about_us} onChange={set("about_us")} placeholder="Apne business ke baare me likho…" data-testid="f-about" /></div>
-              <div className="nkc-field"><label>Our Mission</label><textarea className="nkc-input" rows={2} value={form.mission} onChange={set("mission")} placeholder="Apna mission likho…" /></div>
-              <div className="nkc-field"><label>Our Vision</label><textarea className="nkc-input" rows={2} value={form.vision} onChange={set("vision")} placeholder="Apna vision likho…" /></div>
+              <div className="nkc-field"><label>About Us</label><textarea className="nkc-input" rows={3} value={form.about_us} onChange={set("about_us")} placeholder="Write about your business…" data-testid="f-about" /></div>
+              <div className="nkc-field"><label>Our Mission</label><textarea className="nkc-input" rows={2} value={form.mission} onChange={set("mission")} placeholder="Write your mission…" /></div>
+              <div className="nkc-field"><label>Our Vision</label><textarea className="nkc-input" rows={2} value={form.vision} onChange={set("vision")} placeholder="Write your vision…" /></div>
             </div>
 
             <div className="nkc-grp">
@@ -276,14 +276,14 @@ export default function CardDetail() {
             <a className="nkc-hint" href={publicUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", gap: 5, alignItems: "center", color: "#A90E2E", textDecoration: "none" }}>
               <ExternalLink size={13} /> Preview website
             </a>
-            <p className="nkc-hint">Is QR ko apne card, shop ya vehicle pe lagao. Koi bhi phone camera se scan karega → aapki website Chrome me khulegi.</p>
+            <p className="nkc-hint">Put this QR on your card, shop or vehicle. Anyone who scans it with a phone camera sees your website.</p>
           </div>
         )}
 
         {/* ----- INQUIRIES ----- */}
         {tab === "inquiries" && (
           inquiries.length === 0 ? (
-            <div className="nkc-empty"><p>Abhi koi inquiry nahi aayi. Jab koi visitor aapki website pe form bharega, yahan dikhegi.</p></div>
+            <div className="nkc-empty"><p>No enquiry yet. When a visitor fills the form on your website, it shows here.</p></div>
           ) : inquiries.map((q) => {
             const wa = (q.phone || "").replace(/[^\d]/g, "");
             return (

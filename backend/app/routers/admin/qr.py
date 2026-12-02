@@ -35,20 +35,29 @@ async def admin_qr_bulk_generate(body: BulkGenerateIn, admin: dict = Depends(req
         if not org:
             raise HTTPException(status_code=404, detail="Organization not found")
         org_name = org["name"]
+    vendor = None
+    if body.vendor_id:
+        vendor = await db.vendors.find_one({"id": body.vendor_id})
+        if not vendor:
+            raise HTTPException(status_code=404, detail="Distributor not found")
     last = await db.qr_inventory.find_one(sort=[("seq", -1)])
     start_seq = (last["seq"] + 1) if last else 1
+    made = now_utc()
+    # Made for a distributor: the stickers are in their stock from the start.
+    stock = ({"status": "sold", "sold_to_vendor": vendor["name"], "sold_vendor_id": vendor["id"], "sold_at": made}
+             if vendor else {"status": "unclaimed", "sold_to_vendor": None, "sold_at": None})
     docs = []
     for i in range(body.count):
         seq = start_seq + i
         docs.append({
             "id": new_id(), "seq": seq, "serial_no": _next_serial(seq),
-            "qr_id": new_id(), "status": "unclaimed",
+            "qr_id": new_id(),
             "batch_id": batch_id, "batch_label": batch_label, "notes": body.notes,
             "intended_type": body.product_type, "intended_subtype": body.product_subtype,
             "org_name": (org_name or None), "org_id": org_id,
             "assigned_to_user_id": None, "product_type": None, "assigned_at": None,
-            "sold_to_vendor": None, "sold_at": None,
-            "created_at": now_utc(), "created_by": admin["id"],
+            **stock,
+            "created_at": made, "created_by": admin["id"],
         })
     if docs:
         await db.qr_inventory.insert_many(docs)
@@ -56,6 +65,7 @@ async def admin_qr_bulk_generate(body: BulkGenerateIn, admin: dict = Depends(req
         "batch_id": batch_id, "batch_label": batch_label, "count": len(docs),
         "first_serial": docs[0]["serial_no"] if docs else None,
         "last_serial": docs[-1]["serial_no"] if docs else None,
+        "vendor_id": vendor["id"] if vendor else None, "vendor_name": vendor["name"] if vendor else None,
     }
 
 

@@ -41,6 +41,8 @@ class BulkGenerateIn(BaseModel):
     product_subtype: Optional[str] = Field(default=None, max_length=60)  # e.g. "car", "pet", "mobile"
     org_name: Optional[str] = Field(default=None, max_length=120)
     org_id: Optional[str] = None
+    # Make the batch straight for a distributor: it goes into their stock at once.
+    vendor_id: Optional[str] = None
 
 
 class ClaimIn(BaseModel):

@@ -218,6 +218,28 @@ async def my_services(user: dict = Depends(current_user)):
 
 
 # ------------------------------------------------------------- paying for one
+async def start_service(user_id: str, plan: dict, vendor_id: Optional[str] = None):
+    """Start a service plan for a user, or add its days after the current end
+    (a running plan loses no day). Used by online purchases and by a
+    distributor selling the service. Returns the new end date."""
+    now = now_utc()
+    days = int(plan.get("validity_days") or 365)
+    cur = await db.user_services.find_one({"user_id": user_id, "plan_id": plan.get("id")})
+    prev = _aware((cur or {}).get("expires_at"))
+    start = prev if prev and prev > now else now
+    exp = start + timedelta(days=days)
+    fields = {"plan_name": plan.get("name"), "services": [k for k in (plan.get("services") or []) if k in SERVICES],
+              "expires_at": exp, "updated_at": now}
+    if vendor_id:
+        fields["vendor_id"] = vendor_id          # sold by this distributor
+    if cur:
+        await db.user_services.update_one({"id": cur["id"]}, {"$set": fields})
+    else:
+        await db.user_services.insert_one({"id": new_id(), "user_id": user_id, "plan_id": plan.get("id"),
+                                           "started_at": now, **fields})
+    return exp
+
+
 async def mark_service_paid(order: dict, payment_id: Optional[str]) -> bool:
     """A service purchase was paid: start (or extend) it, once."""
     from app.routers.commerce import _settle_customer_money
@@ -227,18 +249,9 @@ async def mark_service_paid(order: dict, payment_id: Optional[str]) -> bool:
         {"$set": {"paid": True, "paid_at": now, "payment_id": payment_id}})
     if claimed is None:
         return False
-    days = int(order.get("validity_days") or 365)
-    cur = await db.user_services.find_one({"user_id": order["user_id"], "plan_id": order["plan_id"]})
-    prev = _aware((cur or {}).get("expires_at"))
-    start = prev if prev and prev > now else now          # a running plan is extended, no day lost
-    exp = start + timedelta(days=days)
-    fields = {"plan_name": order.get("plan_name"), "services": order.get("services") or [],
-              "expires_at": exp, "updated_at": now}
-    if cur:
-        await db.user_services.update_one({"id": cur["id"]}, {"$set": fields})
-    else:
-        await db.user_services.insert_one({"id": new_id(), "user_id": order["user_id"], "plan_id": order["plan_id"],
-                                           "started_at": now, **fields})
+    exp = await start_service(order["user_id"], {
+        "id": order["plan_id"], "name": order.get("plan_name"), "services": order.get("services") or [],
+        "validity_days": order.get("validity_days")})
     await db.service_orders.update_one({"id": order["id"]}, {"$set": {"activated_at": now, "expires_at": exp}})
     await _settle_customer_money(claimed, "service", None, order.get("plan_name"))
     return True

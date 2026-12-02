@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import PlanTabs from "@/components/PlanTabs";
 import ServiceTicks, { servicesText } from "@/components/ServiceTicks";
 import api from "@/lib/api";
 import { CreditCard, Plus, X, Pencil, Ban, CheckCircle2, Star } from "lucide-react";
@@ -72,6 +73,7 @@ export default function AdminPlans() {
   return (
     <div className="page" data-testid="admin-plans-page">
       <div className="container-nk">
+        <PlanTabs active="vehicle" />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><CreditCard size={26} style={{ verticalAlign: "-4px" }} /> Subscription <span className="neon">plans</span></h1><p className="muted">Set each plan's price (₹) and how many days it stays active. Shown to users at checkout and to vendors when assigning.</p></div>
           <button className="btn btn-primary" onClick={openCreate} data-testid="add-plan-btn"><Plus size={18} /> New plan</button>

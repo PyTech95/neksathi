@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import PlanTabs from "@/components/PlanTabs";
 import ServiceTicks, { servicesText } from "@/components/ServiceTicks";
 import api from "@/lib/api";
 import { TAG_META } from "@/pages/Tags";
@@ -67,6 +68,7 @@ export default function AdminTagPlans() {
   return (
     <div className="page" data-testid="admin-tag-plans-page">
       <div className="container-nk">
+        <PlanTabs active="tag" />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
           <div><h1 style={{ fontSize: 32 }}><TagsIcon size={26} style={{ verticalAlign: "-4px" }} /> Tag <span className="neon">plans</span></h1><p className="muted">Set a different price, validity & facilities for each tag type (Person, Pet, Bag, Phone…). Customers see the plans for their tag's type at checkout.</p></div>
           <button className="btn btn-primary" onClick={() => openCreate()} data-testid="add-tag-plan-btn"><Plus size={18} /> New tag plan</button>

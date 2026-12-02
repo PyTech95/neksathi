@@ -68,9 +68,8 @@ export default function OtpLogin() {
     try {
       const r = await api.post("/auth/otp/verify", { phone: "+91" + phone, code: code.trim() });
       loginWithToken(r.data.access_token, r.data.user);
-      // First-time user → Profile page to complete name / email (optional).
-      if (r.data.is_new) nav("/settings?complete=1");
-      else nav(next || "/dashboard");
+      // A first-time user goes straight to Home, which asks only for their name.
+      nav(next || "/dashboard");
     } catch (e) { setErr(e?.response?.data?.detail || t("auth.otp.invalidCode")); }
     finally { setBusy(false); }
   };
@@ -107,7 +106,7 @@ export default function OtpLogin() {
               ) : (
                 <div className="glass" style={{ padding: "10px 12px", marginBottom: 14, display: "flex", alignItems: "center", gap: 8, borderColor: "rgba(52,211,153,.35)" }} data-testid="otp-channel-note">
                   <MessageCircle size={16} style={{ color: "#25d366" }} />
-                  <span style={{ fontSize: 13 }}>{channel === "whatsapp" ? t("auth.otp.sentWa") : t("auth.otp.sentSms")}<b style={{ color: "#fff" }}>{full}</b>.</span>
+                  <span style={{ fontSize: 13 }}>{channel === "whatsapp" ? t("auth.otp.sentWa") : t("auth.otp.sentSms")}<b style={{ color: "var(--text)" }}>{full}</b>.</span>
                 </div>
               )}
               <div className="field"><label>{t("auth.otp.enterCode")}</label><input className="input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required data-testid="otp-code" placeholder="••••••" inputMode="numeric" maxLength={6} autoComplete="one-time-code" /></div>

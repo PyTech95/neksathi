@@ -190,7 +190,12 @@ export default function Dashboard() {
             <Car size={40} color="#e92546" />
             <h3 style={{ fontSize: 20, margin: "12px 0 6px" }}>{t("home.noPlans")}</h3>
             <p className="muted" style={{ marginBottom: 18 }}>{t("home.noPlans.sub")}</p>
-            <button className="btn btn-primary" onClick={() => setShowAdd(true)} data-testid="empty-add-btn"><Plus size={18} /> {t("home.addVehicle")}</button>
+            {/* The same two ways in as on Home: buy one, or activate a sticker you already have. */}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+              <Link to="/shop" className="btn btn-primary" data-testid="empty-buy-btn">{t("shop.buyQr")}</Link>
+              <Link to="/activate" className="btn btn-ghost" data-testid="empty-activate-btn">{t("shop.activateQr")}</Link>
+            </div>
+            <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => setShowAdd(true)} data-testid="empty-add-btn"><Plus size={15} /> {t("home.addVehicle")}</button>
           </div>
         ) : (
           <div className="vrow" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "2px 2px 6px", scrollbarWidth: "none" }}>

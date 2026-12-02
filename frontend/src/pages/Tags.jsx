@@ -70,8 +70,12 @@ export default function Tags() {
           <div className="glass card-pad center" style={{ padding: 50 }} data-testid="empty-tags">
             <Tag size={44} color="#b3122f" />
             <h3 style={{ fontSize: 22, margin: "14px 0 6px" }}>No tags yet</h3>
-            <p className="muted" style={{ marginBottom: 20 }}>Create a QR tag for anything precious.</p>
-            <button className="btn btn-primary" onClick={() => setShow(true)}><Plus size={18} /> Add tag</button>
+            <p className="muted" style={{ marginBottom: 20 }}>A QR tag for your phone, bag, keys, child or pet. Buy one, or activate a tag you already have.</p>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+              <Link to="/shop" className="btn btn-primary" data-testid="empty-tag-buy">Buy a QR</Link>
+              <Link to="/activate" className="btn btn-ghost" data-testid="empty-tag-activate">Activate my QR</Link>
+            </div>
+            <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => setShow(true)}><Plus size={15} /> Add tag</button>
           </div>
         ) : (
           <div className="grid grid-3">

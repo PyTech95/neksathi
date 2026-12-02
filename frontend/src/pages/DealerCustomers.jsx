@@ -31,6 +31,7 @@ export default function DealerCustomers() {
   const [limit, setLimit] = useState(50);
   const [deactivated, setDeactivated] = useState(false);
   const [view, setView] = useState(null); // the customer row whose full details are open
+  const [others, setOthers] = useState([]); // tag stickers and safety services sold
 
   const isDeact = (e) => e?.response?.status === 403 && /deactiv/i.test(e?.response?.data?.detail || "");
 
@@ -38,7 +39,7 @@ export default function DealerCustomers() {
     const p = new URLSearchParams(); p.set("skip", sk); p.set("limit", lim);
     try {
       const r = (await api.get(`/dealer/assignments?${p.toString()}`)).data;
-      setRows(r.customers); setTotal(r.customers_total ?? r.customers.length);
+      setRows(r.customers); setTotal(r.customers_total ?? r.customers.length); setOthers(r.others || []);
     } catch (e) { if (isDeact(e)) setDeactivated(true); }
   }, []);
 
@@ -85,7 +86,7 @@ export default function DealerCustomers() {
                 <th style={th}>Vehicle</th><th style={th}>Customer</th><th style={th}>QR serial</th><th style={th}>Plan</th><th style={th}>Validity</th><th style={th}>Date</th><th style={th}></th>
               </tr></thead>
               <tbody>
-                {rows.length === 0 && <tr><td style={td} colSpan={7} className="muted">No customers yet. Use “Scan &amp; assign QR” to onboard one.</td></tr>}
+                {rows.length === 0 && <tr><td style={td} colSpan={7} className="muted">No vehicle customers yet. Tap “Sell” to add one.</td></tr>}
                 {rows.map((c) => (
                   <tr key={c.vehicle_id} style={{ borderTop: "1px solid rgba(179,18,47,.12)" }} data-testid={`cust-${c.vehicle_id}`}>
                     <td style={td}><b>{c.number_plate}</b><div className="muted" style={{ fontSize: 11, textTransform: "capitalize" }}>{c.vehicle_type}{c.make_model ? ` · ${c.make_model}` : ""}{c.color ? ` · ${c.color}` : ""}</div></td>
@@ -104,6 +105,23 @@ export default function DealerCustomers() {
             onSkip={(ns) => { setSkip(ns); load(ns, limit); }}
             onLimit={(nl) => { setLimit(nl); setSkip(0); load(0, nl); }} />
         </div>
+
+        {others.length > 0 && (
+          <div className="glass card-pad" style={{ marginTop: 16 }} data-testid="dealer-other-sales">
+            <h2 style={{ fontSize: 18, marginBottom: 10 }}>Tags and safety services sold</h2>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {others.map((o, i) => (
+                <div key={`${o.kind}-${o.tag_id || i}`} style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", padding: "10px 0", borderTop: i ? "1px solid rgba(179,18,47,.12)" : "none" }}>
+                  <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                    <b>{o.title || o.plan_name}</b> <span className="chip" style={{ marginLeft: 4 }}>{o.kind === "service" ? "Safety service" : "Tag"}</span>
+                    <div className="muted" style={{ fontSize: 12.5 }}>{o.customer_name || "Customer"}{o.mobile ? ` · ${o.mobile}` : ""} · {o.plan_name}</div>
+                  </div>
+                  <span className={`pill ${PLAN_PILL[o.plan_status] || "pill-muted"}`}>{o.plan_status === "active" ? `${o.days_left} days left` : (PLAN_LABEL[o.plan_status] || o.plan_status)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* In <body>, above the top and bottom navigation bars. */}
