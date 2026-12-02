@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
+import { saveFile } from "@/lib/files";
 import { rupee } from "@/lib/pay";
 import { useAuth } from "@/context/AuthContext";
 import { isSuper } from "@/lib/adminPerms";
@@ -87,12 +88,9 @@ export default function AdminOrders() {
   };
   const downloadSticker = async (o) => {
     try {
-      const url = await stickerBlob(o);
-      const a = document.createElement("a");
-      a.href = url; a.download = `neksathi-${(o.number_plate || o.id)}.png`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e) { alert(e?.response?.data?.detail || "Could not download sticker"); }
+      const r = await api.get(`/admin/orders/${o.id}/sticker.png`, { responseType: "blob" });
+      await saveFile(r.data, `neksathi-${(o.number_plate || o.id)}.png`, { mime: "image/png" });
+    } catch (e) { alert(e?.response?.data?.detail || e?.message || "Could not download sticker"); }
   };
   const printSticker = async (o) => {
     try {
@@ -110,12 +108,8 @@ export default function AdminOrders() {
   const downloadStickerPdf = async (o) => {
     try {
       const r = await api.get(`/admin/orders/${o.id}/sticker.pdf`, { responseType: "blob" });
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement("a");
-      a.href = url; a.download = `neksathi-${(o.number_plate || o.id)}.pdf`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e) { alert(e?.response?.data?.detail || "Could not download PDF"); }
+      await saveFile(r.data, `neksathi-${(o.number_plate || o.id)}.pdf`, { mime: "application/pdf" });
+    } catch (e) { alert(e?.response?.data?.detail || e?.message || "Could not download PDF"); }
   };
 
   // Print a clean shipping/address label for the order (what to print on the parcel)

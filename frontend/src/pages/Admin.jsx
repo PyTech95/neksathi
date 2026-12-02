@@ -4,6 +4,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
+import { saveFile } from "@/lib/files";
 import CsvButton from "@/components/CsvButton";
 import {
   ResponsiveContainer, ComposedChart, LineChart, BarChart, AreaChart, PieChart, Pie, Cell,
@@ -131,10 +132,7 @@ export default function Admin() {
       if (aType) p.set("type", aType);
       p.set("days", aDays);
       const res = await api.get(`/admin/alerts/export?${p.toString()}`, { responseType: "blob" });
-      const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));
-      const a = document.createElement("a");
-      a.href = url; a.download = `neksaathi-alerts-${aDays}d.csv`; a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(new Blob([res.data], { type: "text/csv" }), `neksathi-alerts-${aDays}d.csv`, { mime: "text/csv" });
     } finally { setExporting(false); }
   };
 

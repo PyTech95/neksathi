@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
+import { saveFile } from "@/lib/files";
 import { openStickerSheet } from "@/lib/printSheet";
 import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, Store, Loader2 } from "lucide-react";
 import Pager from "@/components/Pager";
@@ -69,9 +70,7 @@ export default function AdminQR() {
 
   const exportCSV = async (batchId, label) => {
     const res = await api.get(`/admin/qr/batch/${batchId}/export.csv`, { responseType: "blob" });
-    const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));
-    const a = document.createElement("a"); a.href = url; a.download = `qr-${(label || batchId).replace(/\s/g, "_")}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    await saveFile(new Blob([res.data], { type: "text/csv" }), `qr-${(label || batchId).replace(/\s/g, "_")}.csv`, { mime: "text/csv" });
   };
   const printStickers = (batchId) => openStickerSheet(batchId);
 

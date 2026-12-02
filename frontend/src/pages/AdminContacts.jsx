@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
+import { saveFile } from "@/lib/files";
 import Pager from "@/components/Pager";
 import EnquiryAlertSettings from "@/components/EnquiryAlertSettings";
 import { useAuth } from "@/context/AuthContext";
@@ -46,10 +47,7 @@ export default function AdminContacts() {
     setFileErr("");
     try {
       const r = await api.get(`/admin/contacts/${c.id}/resume`, { responseType: "blob", timeout: 60000 });
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement("a");
-      a.href = url; a.download = c.resume?.name || "resume"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      await saveFile(r.data, c.resume?.name || "resume");
     } catch { setFileErr(c.id); }
   };
 

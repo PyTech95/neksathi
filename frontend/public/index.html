@@ -15,7 +15,10 @@
     <style>
       /* Dark first paint so no device ever flashes a white/blank screen
          before the app's CSS and JS have loaded. */
-      html, body, #root { height: 100%; }
+      /* html is the one scroll area; body and #root grow with the page, so the
+         room left for the bottom menu (body padding) is really at the end. */
+      html { height: 100%; }
+      body, #root { min-height: 100%; }
       html, body { margin: 0; background: #07070d; color: #e8e8f5;
         font-family: 'Manrope', system-ui, -apple-system, sans-serif; }
       #boot { position: fixed; inset: 0; display: flex; align-items: center;

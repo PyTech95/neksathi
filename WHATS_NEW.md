@@ -1,3 +1,11 @@
+# December 2026: bottom of pages, Share button, QR and bill downloads in the app
+
+- **The end of every page is above the bottom menu** on every phone (tall Xiaomi / Oppo / Realme and short Pixel alike). The page height was fixed to the screen, so the room kept for the bottom menu was not at the end of the page; on Buy a QR the last item (Staff ID) stayed under the black bar.
+- **Share opens the phone's share sheet** (WhatsApp, Telegram, SMS, email…) in the app: Refer & earn and the business card QR. It used to copy the link instead.
+- **Downloads work in the app**: QR sticker PNG / PDF (vehicle and tag), business card QR, payment bill, wallet / admin CSV files. In the app the file is saved in **Downloads › Nek Sathi**, a "Saved" message shows and the file opens. On the website it downloads as before.
+- **Payment bill is a PDF**: Settings → Transactions → a payment → "Download bill (PDF)". On the website there is also "Print bill".
+- Needs a new APK / AAB (new native code for saving and sharing). An older app says "Please update the Nek Sathi app to save files."
+
 # December 2026: safety services on their own, no code on stickers, screen fixes
 
 - **Safety services sold on their own or as a bundle** (no sticker needed): Phone theft protection, Family and live location, Safe zones, SOS plus (volume-button SOS, SOS video), Road safety (crash and over-speed alert).

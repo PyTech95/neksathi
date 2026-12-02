@@ -5,9 +5,10 @@ import api, { API, PUBLIC_WEB } from "@/lib/api";
 import { fileToDataURL, logoToDataURL } from "@/lib/cardMedia";
 import "@/styles/card.css";
 import {
-  ArrowLeft, Upload, X, Plus, Trash2, Download, Copy, Check, ExternalLink,
-  Save, Image as ImageIcon,
+  ArrowLeft, Upload, X, Plus, Trash2, Download, Check, ExternalLink,
+  Save, Image as ImageIcon, Share2,
 } from "lucide-react";
+import { saveFile, shareText } from "@/lib/files";
 
 const BLANK = {
   display_name: "", business_name: "", role: "", since_year: "", tagline: "",
@@ -99,21 +100,22 @@ export default function CardDetail() {
   };
 
   const publicUrl = c ? `${PUBLIC_WEB}/c/${c.qr_id}` : "";
-  const downloadQr = () => {
+  // Website: a normal download. App: saved in Downloads/Nek Sathi and opened.
+  const downloadQr = async () => {
     const canvas = qrRef.current?.querySelector("canvas");
     if (!canvas) return;
+    setErr("");
     try {
-      const a = document.createElement("a");
-      a.href = canvas.toDataURL("image/png");
-      a.download = `neksathi-card-${(c.business_name || c.display_name || "card").replace(/\s+/g, "-").toLowerCase()}.png`;
-      document.body.appendChild(a); a.click(); a.remove();
-    } catch (_) { /* ignore */ }
+      const name = `neksathi-card-${(c.business_name || c.display_name || "card").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "card"}.png`;
+      await saveFile(canvas.toDataURL("image/png"), name, { mime: "image/png" });
+    } catch (e) { setErr(e?.name === "UpdateAppError" ? e.message : "Could not save the QR. Please try again."); }
   };
+  // The phone's share sheet (WhatsApp, SMS, email…); copies the link only where there is none.
   const share = async () => {
     try {
-      if (navigator.share) { await navigator.share({ title: c.business_name || c.display_name, url: publicUrl }); return; }
-      await navigator.clipboard.writeText(publicUrl); setCopied(true); setTimeout(() => setCopied(false), 1800);
-    } catch (_) { /* ignore */ }
+      const r = await shareText({ title: c.business_name || c.display_name || "Nek Sathi", url: publicUrl });
+      if (r === "copied") { setCopied(true); setTimeout(() => setCopied(false), 1800); }
+    } catch (_) { /* closed */ }
   };
 
   if (loading) return <div className="nkc"><div className="nkc-app"><div className="nkc-center"><div className="nkc-spin" /></div></div></div>;
@@ -266,9 +268,10 @@ export default function CardDetail() {
                 imageSettings={{ src: "/website/logo-icon.png", height: 78, width: 78, excavate: true }} />
             </div>
             <div className="nkc-urlpill">{publicUrl}</div>
+            {err && <p className="nkc-err" data-testid="qr-error">{err}</p>}
             <div className="nkc-qracts">
               <button className="b b-primary" onClick={downloadQr} data-testid="qr-download"><Download size={16} /> Download</button>
-              <button className="b b-ghost" onClick={share} data-testid="qr-share">{copied ? <><Check size={16} /> Copied</> : <><Copy size={16} /> Share</>}</button>
+              <button className="b b-ghost" onClick={share} data-testid="qr-share">{copied ? <><Check size={16} /> Copied</> : <><Share2 size={16} /> Share</>}</button>
             </div>
             <a className="nkc-hint" href={publicUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", gap: 5, alignItems: "center", color: "#A90E2E", textDecoration: "none" }}>
               <ExternalLink size={13} /> Preview website

@@ -712,4 +712,127 @@ public class NekNativePlugin extends Plugin {
         }
         call.resolve();
     }
+
+    // ---- Files and sharing ------------------------------------------------
+    // A download link does nothing inside the app's web view, and the web
+    // share sheet is not there either. These do it the Android way.
+
+    // Save a file the app made: {data (base64 or data: URL), name, mime,
+    // open?, toast?} -> {uri, name, folder}. Saved in Downloads/Nek Sathi.
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        final String data = call.getString("data", "");
+        final String mime = call.getString("mime", "application/octet-stream");
+        final String name = FileSaver.cleanName(call.getString("name", ""), "neksathi-file");
+        final boolean open = Boolean.TRUE.equals(call.getBoolean("open", false));
+        final String toast = call.getString("toast", "");
+        if (data == null || data.isEmpty()) {
+            call.reject("nothing to save");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                Uri uri = FileSaver.saveToDownloads(getContext(), FileSaver.decode(data), name, mime);
+                Activity a = getActivity();
+                if (a != null) {
+                    a.runOnUiThread(() -> {
+                        if (toast != null && !toast.isEmpty()) {
+                            android.widget.Toast.makeText(getContext(), toast, android.widget.Toast.LENGTH_LONG).show();
+                        }
+                        if (open) openUri(uri, mime);
+                    });
+                }
+                JSObject r = new JSObject();
+                r.put("uri", uri.toString());
+                r.put("name", name);
+                r.put("folder", FileSaver.folderLabel());
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("could not save the file");
+            }
+        }).start();
+    }
+
+    private void openUri(Uri uri, String mime) {
+        try {
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(uri, mime);
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Activity a = getActivity();
+            if (a != null) a.startActivity(view);
+            else {
+                view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(view);
+            }
+        } catch (Exception ignored) {
+            // no app on the phone opens this type: the toast already says where it is
+        }
+    }
+
+    // The phone's share sheet with a text (a link, a message): {text, title?, subject?}
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text == null || text.isEmpty()) {
+            call.reject("nothing to share");
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        String subject = call.getString("subject", "");
+        if (subject != null && !subject.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, subject);
+        try {
+            Activity a = getActivity();
+            Intent chooser = Intent.createChooser(send, call.getString("title", "Share"));
+            if (a != null) a.startActivity(chooser);
+            else {
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(chooser);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("no app to share with");
+        }
+    }
+
+    // The share sheet with a file: {data, name, mime, text?, title?}
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        final String data = call.getString("data", "");
+        final String mime = call.getString("mime", "application/octet-stream");
+        final String name = FileSaver.cleanName(call.getString("name", ""), "neksathi-file");
+        final String text = call.getString("text", "");
+        final String title = call.getString("title", "Share");
+        if (data == null || data.isEmpty()) {
+            call.reject("nothing to share");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                Uri uri = FileSaver.cacheForShare(getContext(), FileSaver.decode(data), name);
+                Activity a = getActivity();
+                if (a == null) {
+                    call.reject("app not ready");
+                    return;
+                }
+                a.runOnUiThread(() -> {
+                    try {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType(mime);
+                        send.putExtra(Intent.EXTRA_STREAM, uri);
+                        if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+                        send.setClipData(android.content.ClipData.newRawUri(name, uri));
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        a.startActivity(Intent.createChooser(send, title));
+                        call.resolve();
+                    } catch (Exception e) {
+                        call.reject("no app to share with");
+                    }
+                });
+            } catch (Exception e) {
+                call.reject("could not share the file");
+            }
+        }).start();
+    }
 }

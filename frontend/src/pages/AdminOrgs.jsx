@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
+import { saveFile } from "@/lib/files";
 import { openStickerSheet } from "@/lib/printSheet";
 import { Building2, Plus, X, KeyRound, School, HeartPulse, Briefcase, CheckCircle2, QrCode, Printer, Download, Power } from "lucide-react";
 
@@ -31,9 +32,7 @@ export default function AdminOrgs() {
   const printBatch = (batchId) => openStickerSheet(batchId);
   const csvBatch = async (batchId, label) => {
     const res = await api.get(`/admin/qr/batch/${batchId}/export.csv`, { responseType: "blob" });
-    const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));
-    const a = document.createElement("a"); a.href = url; a.download = `qr-${(label || batchId).replace(/\s/g, "_")}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    await saveFile(new Blob([res.data], { type: "text/csv" }), `qr-${(label || batchId).replace(/\s/g, "_")}.csv`, { mime: "text/csv" });
   };
   const toggleActive = async (o) => {
     const activate = o.active === false;

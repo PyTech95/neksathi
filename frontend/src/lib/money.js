@@ -1,4 +1,5 @@
 // Money helpers shared by the wallet screens. Amounts travel as whole paise.
+import { saveFile } from "./files";
 export const inr = (paise) => {
   const v = (paise || 0) / 100;
   return `₹${v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
@@ -22,10 +23,8 @@ export const ENTRY_LABEL = {
 };
 
 // Save a CSV that needs the login token (a plain link cannot send it).
+// In the app it is saved in Downloads/Nek Sathi (a download link does nothing there).
 export async function downloadCsv(api, url, filename) {
   const res = await api.get(url, { responseType: "blob" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(res.data); a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  await saveFile(res.data, filename, { mime: "text/csv" });
 }

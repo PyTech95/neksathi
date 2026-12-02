@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
+import { saveFile } from "@/lib/files";
 import { QrCode, Download, FileText, Loader2, Printer } from "lucide-react";
 
 // Shows the owner their own branded Nek Sathi QR sticker (same design as the
@@ -11,6 +12,7 @@ export default function QrStickerCard({ kind, id }) {
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false); // sticker not printed yet (409)
   const [busy, setBusy] = useState("");
+  const [saveErr, setSaveErr] = useState("");
   const objUrl = useRef(null);
 
   useEffect(() => {
@@ -37,20 +39,14 @@ export default function QrStickerCard({ kind, id }) {
     return () => { alive = false; if (objUrl.current) { URL.revokeObjectURL(objUrl.current); objUrl.current = null; } };
   }, [kind, id]);
 
+  // Website: a normal download. App: saved in Downloads/Nek Sathi and opened.
   const download = async (ext) => {
-    setBusy(ext);
+    setBusy(ext); setSaveErr("");
     try {
       const r = await api.get(`/me/${kind}s/${id}/sticker.${ext}`, { responseType: "blob" });
-      const u = URL.createObjectURL(r.data);
-      const a = document.createElement("a");
-      a.href = u;
-      a.download = `neksathi-qr.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 2000);
-    } catch (_) {
-      alert("Download failed. Please try again.");
+      await saveFile(r.data, `neksathi-qr${id ? `-${String(id).slice(0, 6)}` : ""}.${ext}`, { mime: ext === "pdf" ? "application/pdf" : "image/png" });
+    } catch (e) {
+      setSaveErr(e?.name === "UpdateAppError" ? e.message : "Download failed. Please try again.");
     } finally {
       setBusy("");
     }
@@ -97,6 +93,7 @@ export default function QrStickerCard({ kind, id }) {
               {busy === "pdf" ? <Loader2 className="spin" size={16} /> : <FileText size={16} />} PDF
             </button>
           </div>
+          {saveErr && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 8 }} role="alert" data-testid="qr-download-error">{saveErr}</p>}
         </>
       )}
     </div>

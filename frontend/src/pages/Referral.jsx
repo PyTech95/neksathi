@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { inr, day } from "@/lib/money";
+import { shareText } from "@/lib/files";
 import { ArrowLeft, Gift, Copy, Share2, Users, Check, Ticket, Wallet, MessageCircle } from "lucide-react";
 
 const STATUS = {
@@ -33,9 +34,13 @@ export default function Referral() {
   const fd = r?.friend_discount_pct ?? 0, rr = r?.referrer_reward_pct ?? 0;
   const shareMsg = r ? `Join me on Nek Sathi, the safety QR for your vehicle and family. Use my code ${r.code} and get ${fd}% off your first plan. ${r.link}` : "";
   const whatsapp = () => window.open(`https://wa.me/?text=${encodeURIComponent(shareMsg)}`, "_blank");
+  // The phone's share sheet (WhatsApp, Telegram, SMS, email…). Only a browser
+  // without one gets the link copied instead.
   const nativeShare = async () => {
-    if (navigator.share) { try { await navigator.share({ title: "Nek Sathi", text: shareMsg, url: r.link }); } catch { /* closed */ } }
-    else copy(r.link, "link");
+    try {
+      const res = await shareText({ title: "Nek Sathi", text: shareMsg });
+      if (res === "copied") { setCopied("link"); setTimeout(() => setCopied(""), 1800); }
+    } catch { /* closed */ }
   };
 
   const apply = async (e) => {

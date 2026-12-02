@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { rupee } from "@/lib/pay";
-import { Receipt, ArrowLeft, FileText, ChevronRight, X, Printer } from "lucide-react";
+import { Receipt, ArrowLeft, FileText, ChevronRight, X, Printer, Download, Loader2 } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import { saveFile } from "@/lib/files";
+import { invoicePdf, invoiceNo } from "@/lib/invoice";
+
+const inApp = (() => { try { return Capacitor.isNativePlatform(); } catch { return false; } })();
 
 const STATUS = { successful: "pill-ok", pending: "pill-warn", failed: "pill-danger", unsuccessful: "pill-danger" };
 
@@ -59,6 +64,18 @@ export default function Transactions() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [billErr, setBillErr] = useState("");
+
+  // The bill as a PDF: downloaded on the website, saved in Downloads/Nek Sathi and opened in the app.
+  const downloadBill = async (tx) => {
+    setSaving(true); setBillErr("");
+    try {
+      await saveFile(await invoicePdf(tx), `neksathi-bill-${invoiceNo(tx) || "payment"}.pdf`, { mime: "application/pdf" });
+    } catch (e) {
+      setBillErr(e?.name === "UpdateAppError" ? e.message : "Could not make the bill. Please try again.");
+    } finally { setSaving(false); }
+  };
 
   useEffect(() => { api.get("/me/transactions").then((r) => setItems(r.data.items || [])).finally(() => setLoading(false)); }, []);
 
@@ -74,10 +91,10 @@ export default function Transactions() {
 
         <div className="grid" style={{ gap: 10 }}>
           {items.map((tx) => (
-            <button key={tx.id} onClick={() => setSel(tx)} data-testid={`txn-${tx.id}`}
+            <button key={tx.id} onClick={() => { setSel(tx); setBillErr(""); }} data-testid={`txn-${tx.id}`}
               className="glass glass-hover card-pad" style={{ textAlign: "left", cursor: "pointer", color: "inherit", display: "flex", alignItems: "center", gap: 14, border: "1px solid var(--panel-brd)" }}>
               <div className="brand-badge" style={{ borderRadius: 12 }}><FileText size={18} /></div>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   <b>{tx.title}</b><span className={`pill ${STATUS[tx.status] || "pill-muted"}`}>{tx.status}</span>
                 </div>
@@ -91,7 +108,7 @@ export default function Transactions() {
 
       {sel && (
         <div style={overlay} onClick={() => setSel(null)} data-testid="txn-modal">
-          <div className="glass card-pad" style={{ width: "100%", maxWidth: 440, padding: 26 }} onClick={(e) => e.stopPropagation()}>
+          <div className="glass card-pad" style={{ width: "100%", maxWidth: 440, padding: 22, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
               <h2 style={{ fontSize: 20 }}>Transaction</h2>
               <button className="btn btn-ghost btn-sm" style={{ padding: 8 }} onClick={() => setSel(null)}><X size={16} /></button>
@@ -107,7 +124,13 @@ export default function Transactions() {
               {sel.provider && !["dry", "free"].includes(sel.provider) && <Row label="Paid through" value={sel.provider === "cashfree" ? "Cashfree" : "Razorpay"} />}
             </div>
             {sel.status === "successful" ? (
-              <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={() => printInvoice(sel)} data-testid="print-invoice"><Printer size={16} /> View / download bill</button>
+              <>
+                <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} disabled={saving} onClick={() => downloadBill(sel)} data-testid="download-invoice">
+                  {saving ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Download bill (PDF)
+                </button>
+                {!inApp && <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => printInvoice(sel)} data-testid="print-invoice"><Printer size={16} /> Print bill</button>}
+                {billErr && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 8 }} role="alert" data-testid="invoice-error">{billErr}</p>}
+              </>
             ) : (
               <p className="muted center" style={{ fontSize: 13, marginTop: 16 }}>A bill is available once the payment is successful.</p>
             )}
@@ -121,4 +144,4 @@ export default function Transactions() {
 function Row({ label, value }) {
   return <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "7px 0", borderBottom: "1px solid rgba(255,255,255,.05)" }}><span className="muted">{label}</span><b style={{ textAlign: "right" }}>{value}</b></div>;
 }
-const overlay = { position: "fixed", inset: 0, background: "rgba(3,3,8,.72)", backdropFilter: "blur(6px)", display: "grid", placeItems: "center", padding: 20, zIndex: 60 };
+const overlay = { position: "fixed", inset: 0, background: "rgba(3,3,8,.72)", backdropFilter: "blur(6px)", display: "grid", placeItems: "center", padding: 20, zIndex: 4000 };
