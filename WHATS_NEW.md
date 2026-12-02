@@ -1,3 +1,11 @@
+# December 2026: second ease-of-use pass (scan page, admin getting started, distributor hints)
+
+- **Stranger who scans a QR**: "Emergency" is now the first button (it was sixth), then Wrong parking and the rest.
+- **Admin dashboard → "Getting started"**: a short list with ticks (make a vehicle plan, a tag plan, a safety service plan, QR stickers, add a distributor; a pack is optional). Each open step has a button that opens the right page. The list hides itself when all are done.
+- **Admin → QR stickers** (was "Car QR"): one word everywhere ("distributor", not "dealer"); "Make new QR stickers", "Give stock to a distributor".
+- **Distributor**: the Sell page shows the three steps (1 Choose · 2 Customer · 3 OTP); the home page says so when there is no unused sticker, and that a safety service can still be sold.
+- **Customer**: "QR orders" says "Buy a QR" (the same words as everywhere); the vehicle page goes back to "My plans".
+
 # December 2026: packs (combos), Settings tab for distributors, quick actions
 
 - **Packs**: Admin → **Packs** → "Create a pack". Choose the items (any vehicle QR plan, tag QR plan or safety service, with quantity for stickers), set one price for all of them; the page shows what the customer saves. A pack can be marked "Most popular", switched off, or deleted (a pack that was bought is only switched off). A pack hides itself while one of its plans is off sale.

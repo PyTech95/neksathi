@@ -47,7 +47,7 @@ export default function VehicleDetail() {
   return (
     <div className="page" data-testid="vehicle-detail-page">
       <div className="container-nk">
-        <Link to="/dashboard" className="nav-link" style={{ display: "inline-flex", marginBottom: 18 }}><ArrowLeft size={16} /> Back to garage</Link>
+        <Link to="/my-plans" className="nav-link" style={{ display: "inline-flex", marginBottom: 18 }}><ArrowLeft size={16} /> My plans</Link>
         <div className="grid grid-2" style={{ alignItems: "start" }}>
           {/* Details panel */}
           <div className="glass card-pad" style={{ padding: 28 }}>

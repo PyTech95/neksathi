@@ -70,6 +70,13 @@ export default function DealerDashboard() {
           { to: "/dealer/profile", Icon: SettingsIcon, title: "Settings", sub: "Profile, language, password", tid: "dealer-settings-btn" },
         ]} />
 
+        {me && (me.stock?.available ?? 0) === 0 && (
+          <div className="nk-banner" style={{ marginBottom: 16 }} data-testid="dealer-no-stock">
+            <AlertTriangle size={18} />
+            <span><b>You have no unused sticker.</b> Ask the company for QR stickers to sell vehicle and tag QR. You can still sell a safety service: it needs no sticker.</span>
+          </div>
+        )}
+
         {wallet && (wallet.enabled || wallet.balance_paise > 0) && (
           <Link to="/dealer/wallet" className="glass card-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: 18, marginBottom: 16, textDecoration: "none", color: "inherit", borderColor: wallet.low_balance ? "#e92546" : undefined }} data-testid="dealer-wallet-card">
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>

@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { saveFile } from "@/lib/files";
 import QuickTiles from "@/components/QuickTiles";
+import AdminSetup from "@/components/AdminSetup";
 import { QrCode as QrCodeIcon, Truck as TruckIcon, Store as StoreIcon, Tag as TagIcon, Gift as GiftIcon, Users as UsersIcon } from "lucide-react";
 import CsvButton from "@/components/CsvButton";
 import {
@@ -202,6 +203,8 @@ export default function Admin() {
           { to: "/admin/packs", Icon: GiftIcon, title: "Create a pack", sub: "Several plans at one price", tid: "quick-packs" },
           { to: "/admin/users", Icon: UsersIcon, title: "Customers", sub: "Find a user, see what they have", tid: "quick-users" },
         ]} />
+
+        <AdminSetup />
 
         {/* active SOS — stays in red at the top until acknowledged */}
         {activeSos.length > 0 && (

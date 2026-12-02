@@ -21,7 +21,7 @@ const GROUPS = [
     { to: "/admin/users", label: "Users", icon: Users, perm: "users" },
   ] },
   { title: "QR & sales", items: [
-    { to: "/admin/qr", label: "Car QR", icon: QrCode, perm: "qr" },
+    { to: "/admin/qr", label: "QR stickers", icon: QrCode, perm: "qr" },
     { to: "/admin/orders", label: "QR orders", icon: Truck, badge: "orders_todo", perm: "orders" },
     { to: "/admin/dealers", label: "Distributors", icon: Store, perm: "dealers" },
     { to: "/admin/plans", label: "Vehicle plans", icon: CreditCard, perm: "plans" },

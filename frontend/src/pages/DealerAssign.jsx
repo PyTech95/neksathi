@@ -146,10 +146,21 @@ export default function DealerAssign() {
   return (
     <div className="page" data-testid="dealer-assign-page">
       <div className="container-nk" style={{ maxWidth: 520 }}>
-        <Link to="/dealer" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Dealer</Link>
+        <Link to="/dealer" className="nav-link" style={{ display: "inline-flex", marginBottom: 12 }}><ArrowLeft size={16} /> Home</Link>
         <span className="chip"><QrCode size={13} /> Sell</span>
         <h1 style={{ fontSize: 28, margin: "12px 0 6px" }}>Sell to a <span className="neon">customer</span></h1>
-        <p className="muted" style={{ marginBottom: 20 }}>Choose what you are selling, enter the customer's details and plan. They confirm with an OTP on their mobile.</p>
+        <p className="muted" style={{ marginBottom: 12 }}>Choose what you are selling, enter the customer's details and plan. They confirm with an OTP on their mobile.</p>
+        <ol aria-label="Steps" data-testid="assign-steps" style={{ listStyle: "none", padding: 0, margin: "0 0 18px", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+          {["Choose", "Customer", "OTP"].map((name, i) => {
+            const now = step === "form" ? 0 : step === "otp" ? 2 : 3;
+            const on = i <= now || (i === 1 && now === 0 && !!form.plan_id);
+            return (
+              <li key={name} style={{ textAlign: "center", fontSize: 12.5, fontWeight: 700, padding: "8px 4px", borderRadius: 10, color: on ? "#e92546" : "var(--muted)", background: on ? "rgba(233,37,70,.10)" : "transparent", border: "1px solid rgba(179,18,47,.16)" }}>
+                {i + 1}. {name}
+              </li>
+            );
+          })}
+        </ol>
 
         {step === "form" && (
           <form className="glass card-pad" style={{ padding: 24 }} onSubmit={start} data-testid="assign-form">

@@ -59,11 +59,11 @@ const REASONS = [
 // rest are type-specific so a bike never shows "Door open" and a truck can
 // report a cargo problem. Falls back to the car set for unknown types.
 const REASON_ORDER = {
-  car:        ["wrong_parking", "vehicle_blocking", "headlight_on", "door_open", "vehicle_damage", "emergency", "theft", "other"],
-  bike:       ["wrong_parking", "vehicle_blocking", "headlight_on", "keys_left", "bike_fallen", "vehicle_damage", "emergency", "theft", "other"],
-  tractor:    ["wrong_parking", "vehicle_blocking", "headlight_on", "keys_left", "vehicle_damage", "emergency", "theft", "other"],
-  commercial: ["wrong_parking", "vehicle_blocking", "headlight_on", "door_open", "load_problem", "vehicle_damage", "emergency", "theft", "other"],
-  other:      ["wrong_parking", "vehicle_blocking", "headlight_on", "vehicle_damage", "emergency", "theft", "other"],
+  car:        ["emergency", "wrong_parking", "vehicle_blocking", "headlight_on", "door_open", "vehicle_damage", "theft", "other"],
+  bike:       ["emergency", "wrong_parking", "vehicle_blocking", "headlight_on", "keys_left", "bike_fallen", "vehicle_damage", "theft", "other"],
+  tractor:    ["emergency", "wrong_parking", "vehicle_blocking", "headlight_on", "keys_left", "vehicle_damage", "theft", "other"],
+  commercial: ["emergency", "wrong_parking", "vehicle_blocking", "headlight_on", "door_open", "load_problem", "vehicle_damage", "theft", "other"],
+  other:      ["emergency", "wrong_parking", "vehicle_blocking", "headlight_on", "vehicle_damage", "theft", "other"],
 };
 const REASON_MAP = Object.fromEntries(REASONS.map((r) => [r.key, r]));
 function reasonsFor(vtype) {

@@ -31,7 +31,7 @@ export default function Orders() {
             <span className="chip"><Package size={13} /> My orders</span>
             <h1 style={{ fontSize: 30, marginTop: 12 }}>QR <span className="neon">orders</span></h1>
           </div>
-          <Link to="/buy-qr" className="btn btn-primary" data-testid="buy-qr-btn"><QrCode size={17} /> Order QR</Link>
+          <Link to="/shop" className="btn btn-primary" data-testid="buy-qr-btn"><QrCode size={17} /> Buy a QR</Link>
         </div>
 
         {loading && <div className="spinner" />}
@@ -39,7 +39,7 @@ export default function Orders() {
           <div className="glass card-pad center" style={{ padding: 34 }}>
             <QrCode size={40} className="muted" />
             <p className="muted" style={{ marginTop: 10 }}>No orders yet. Order a QR sticker for your vehicle.</p>
-            <Link to="/buy-qr" className="btn btn-primary" style={{ marginTop: 14 }}><QrCode size={16} /> Order QR</Link>
+            <Link to="/shop" className="btn btn-primary" style={{ marginTop: 14 }}><QrCode size={16} /> Buy a QR</Link>
           </div>
         )}
 

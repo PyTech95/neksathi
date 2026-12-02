@@ -6,7 +6,7 @@ import { openStickerSheet } from "@/lib/printSheet";
 import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, Store, Loader2 } from "lucide-react";
 import Pager from "@/components/Pager";
 
-const STATUS_LABEL = { unclaimed: "Available", sold: "Sold (dealer)", assigned: "Activated", blocked: "Blocked" };
+const STATUS_LABEL = { unclaimed: "Available", sold: "With a distributor", assigned: "Activated", blocked: "Blocked" };
 const STATUS_COLOR = { unclaimed: "#e92546", sold: "#f5a524", assigned: "#10b981", blocked: "#ff3b5c" };
 
 // Sub-categories shown once a product type is chosen while generating.
@@ -93,7 +93,7 @@ export default function AdminQR() {
 
   const assignDealer = async (e) => {
     e.preventDefault(); setSoldMsg("");
-    if (!sold.vendor_id) { setSoldMsg("Choose a dealer first."); return; }
+    if (!sold.vendor_id) { setSoldMsg("Choose a distributor first."); return; }
     if (!sold.serial_from || !sold.serial_to) { setSoldMsg("Enter the serial range."); return; }
     try {
       const r = await api.post("/admin/qr/assign-dealer", { vendor_id: sold.vendor_id, serial_from: sold.serial_from, serial_to: sold.serial_to });
@@ -117,13 +117,13 @@ export default function AdminQR() {
   return (
     <div className="page" data-testid="admin-qr-page">
       <div className="container-nk">
-        <h1 style={{ fontSize: 32, marginBottom: 4 }}><QrCode size={26} style={{ verticalAlign: "-4px" }} /> Car QR <span className="neon">management</span></h1>
-        <p className="muted" style={{ marginBottom: 22 }}>Generate, distribute, print & track QR stickers.</p>
+        <h1 style={{ fontSize: 32, marginBottom: 4 }}><QrCode size={26} style={{ verticalAlign: "-4px" }} /> QR <span className="neon">stickers</span></h1>
+        <p className="muted" style={{ marginBottom: 22 }}>Make QR stickers, give them to distributors, print them and see where each one is.</p>
 
         <div className="grid grid-2" style={{ alignItems: "start", marginBottom: 18 }}>
           {/* Generate */}
           <div className="glass card-pad" style={{ padding: 22 }}>
-            <h2 style={{ fontSize: 20, marginBottom: 12 }}>Generate QR batch</h2>
+            <h2 style={{ fontSize: 20, marginBottom: 12 }}>Make new QR stickers</h2>
             <form onSubmit={generate}>
               <div className="field"><label>How many (max 10,000)</label><input className="input" type="number" min={1} max={10000} value={gen.count} onChange={(e) => setGen({ ...gen, count: e.target.value })} data-testid="gen-count" /></div>
               <div className="field"><label>Batch label (optional)</label><input className="input" value={gen.batch_label} onChange={(e) => setGen({ ...gen, batch_label: e.target.value })} data-testid="gen-label" placeholder="Diwali-2026" /></div>
@@ -164,12 +164,12 @@ export default function AdminQR() {
 
           {/* Mark sold to dealer */}
           <div className="glass card-pad" style={{ padding: 22 }}>
-            <h2 style={{ fontSize: 20, marginBottom: 12 }}><Store size={18} style={{ verticalAlign: "-3px" }} /> Assign to dealer</h2>
-            <p className="muted" style={{ fontSize: 12.5, marginTop: -6, marginBottom: 12 }}>Pick a dealer and a serial range — or use the <b>Assign</b> button on a whole batch below.</p>
+            <h2 style={{ fontSize: 20, marginBottom: 12 }}><Store size={18} style={{ verticalAlign: "-3px" }} /> Give stock to a distributor</h2>
+            <p className="muted" style={{ fontSize: 12.5, marginTop: -6, marginBottom: 12 }}>Pick a distributor and a serial range — or use the <b>Assign</b> button on a whole batch below.</p>
             <form onSubmit={assignDealer}>
-              <div className="field"><label>Choose dealer</label>
+              <div className="field"><label>Choose distributor</label>
                 <select className="input" value={sold.vendor_id} onChange={(e) => setSold({ ...sold, vendor_id: e.target.value })} required data-testid="sold-vendor">
-                  <option value="">— Select dealer —</option>
+                  <option value="">Select a distributor</option>
                   {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}{v.city ? ` · ${v.city}` : ""}</option>)}
                 </select>
               </div>
@@ -177,9 +177,9 @@ export default function AdminQR() {
                 <div className="field"><label>Serial from</label><input className="input" value={sold.serial_from} onChange={(e) => setSold({ ...sold, serial_from: e.target.value })} required data-testid="sold-from" placeholder="NS-2610-000001" /></div>
                 <div className="field"><label>Serial to</label><input className="input" value={sold.serial_to} onChange={(e) => setSold({ ...sold, serial_to: e.target.value })} required data-testid="sold-to" placeholder="NS-2610-000100" /></div>
               </div>
-              <button className="btn btn-ghost btn-block" data-testid="sold-submit"><Store size={16} /> Assign to dealer</button>
+              <button className="btn btn-ghost btn-block" data-testid="sold-submit"><Store size={16} /> Give to this distributor</button>
             </form>
-            {vendors.length === 0 && <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>No dealers yet — create one in <Link to="/admin/dealers" className="neon">Dealers</Link>.</p>}
+            {vendors.length === 0 && <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>No distributor yet. Add one in <Link to="/admin/dealers" className="neon">Distributors</Link>.</p>}
             {soldMsg && <p style={{ color: soldMsg.startsWith("✅") ? "#2fcf7a" : "#e92546", marginTop: 12, fontSize: 14 }} data-testid="sold-msg">{soldMsg}</p>}
           </div>
         </div>
@@ -189,7 +189,7 @@ export default function AdminQR() {
           <h2 style={{ fontSize: 20, marginBottom: 12 }}>Batches</h2>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Batch</th><th style={th}>Total</th><th style={th}>Available</th><th style={th}>Sold</th><th style={th}>Activated</th><th style={th}>Dealer</th><th style={th}>Actions</th></tr></thead>
+              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Batch</th><th style={th}>Total</th><th style={th}>Available</th><th style={th}>Sold</th><th style={th}>Activated</th><th style={th}>Distributor</th><th style={th}>Actions</th></tr></thead>
               <tbody>
                 {batches.length === 0 && <tr><td style={td} colSpan={7} className="muted">No batches yet — generate one above.</td></tr>}
                 {batches.map((b) => (
@@ -209,7 +209,7 @@ export default function AdminQR() {
                         ) : (
                           <>
                             <select className="input" style={{ maxWidth: 150, padding: "6px 8px", fontSize: 12 }} value={batchAssign[b.batch_id] || ""} onChange={(e) => setBatchAssign((m) => ({ ...m, [b.batch_id]: e.target.value }))} data-testid={`assign-sel-${b.batch_id}`}>
-                              <option value="">Assign to dealer…</option>
+                              <option value="">Give to a distributor…</option>
                               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                             </select>
                             <button className="btn btn-ghost btn-sm" disabled={!batchAssign[b.batch_id]} onClick={() => assignBatch(b.batch_id)} data-testid={`assign-batch-${b.batch_id}`}><Store size={13} /> Assign</button>
@@ -238,7 +238,7 @@ export default function AdminQR() {
           </div>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Serial</th><th style={th}>Status</th><th style={th}>Product</th><th style={th}>Dealer</th><th style={th}>Action</th></tr></thead>
+              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Serial</th><th style={th}>Status</th><th style={th}>Product</th><th style={th}>Distributor</th><th style={th}>Action</th></tr></thead>
               <tbody>
                 {inv.length === 0 && <tr><td style={td} colSpan={5} className="muted">No QR codes for this filter.</td></tr>}
                 {inv.map((d) => (
