@@ -2,6 +2,7 @@
 // On a real device it uses Capacitor Geolocation/Camera plugins; on the web it
 // transparently falls back to the browser APIs, so the same code runs everywhere.
 import { Capacitor } from "@capacitor/core";
+import { isBlankFrame } from "./frame";
 import { Geolocation } from "@capacitor/geolocation";
 import { Camera, CameraResultType, CameraSource, CameraDirection } from "@capacitor/camera";
 import NekNative from "@/lib/neknative";
@@ -105,31 +106,56 @@ export async function captureSelfie(facing = "user") {
 // shutter — it works the same on the web and inside the Capacitor WebView, which
 // is what an SOS needs. Front ("user") camera only. Best-effort: never throws,
 // resolves null on denial / failure / timeout, and always releases the camera.
-export async function captureSilentFront({ timeoutMs = 5000 } = {}) {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+// Silent front-camera photo, checked so a black start-up frame is never used.
+// Returns { photo, reason }: photo is a JPEG data URL or null, and reason says
+// why there is none: "unsupported" | "denied" | "timeout" | "dark".
+export async function captureFrontPhoto({ timeoutMs = 8000 } = {}) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { photo: null, reason: "unsupported" };
+  const deadline = Date.now() + timeoutMs;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let stream = null;
   try {
     const grab = navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false,
     });
-    stream = await Promise.race([
-      grab,
-      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), Math.max(1500, timeoutMs - 600))),
-    ]);
+    try {
+      stream = await Promise.race([
+        grab,
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), Math.max(1500, timeoutMs - 1000))),
+      ]);
+    } catch (e) {
+      grab.then((s) => { try { s.getTracks().forEach((tk) => tk.stop()); } catch (_) {} }).catch(() => {});
+      const name = String((e && (e.name || e.message)) || "");
+      return { photo: null, reason: /NotAllowed|Permission|Security|denied|dismissed/i.test(name) ? "denied" : "timeout" };
+    }
     const video = document.createElement("video");
     video.srcObject = stream; video.muted = true; video.playsInline = true;
     await video.play().catch(() => {});
-    await new Promise((r) => setTimeout(r, 400));   // brief settle so the sensor exposes
+    while (!(video.videoWidth > 0 && video.readyState >= 2) && Date.now() < deadline) await wait(80);
+    await wait(300);   // let the sensor expose
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
-    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.7) || null;
+    let sawFrame = false;
+    while (Date.now() < deadline) {
+      if (video.videoWidth > 0) {
+        sawFrame = true;
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (!isBlankFrame(canvas)) return { photo: canvas.toDataURL("image/jpeg", 0.7) || null, reason: "" };
+      }
+      await wait(250);
+    }
+    return { photo: null, reason: sawFrame ? "dark" : "timeout" };
   } catch (_) {
-    return null;
+    return { photo: null, reason: "timeout" };
   } finally {
     try { if (stream) stream.getTracks().forEach((tk) => tk.stop()); } catch (_) {}
   }
+}
+
+// Same, returning only the photo (or null).
+export async function captureSilentFront({ timeoutMs = 5000 } = {}) {
+  return (await captureFrontPhoto({ timeoutMs })).photo;
 }
 
 // Auto silent front-camera photo for an SOS event. On the native app the capture

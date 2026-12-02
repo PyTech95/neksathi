@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api, { PUBLIC_WEB } from "@/lib/api";
 import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar } from "lucide-react";
 import { loadLeaflet } from "@/lib/leaflet";
-import { getPosition, captureSilentFront, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
+import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
 import SosActions from "@/components/SosActions";
 import { API } from "@/lib/api";
@@ -128,63 +128,37 @@ function useSiren() {
 
 function Sos({ recipientCount, inFamily, onSent }) {
   const { t } = useT();
-  const [phase, setPhase] = useState("idle");   // idle | capturing | sending | done
+  const [phase, setPhase] = useState("idle");   // idle | capturing | sending | nophoto | done
   const [prog, setProg] = useState(0);          // ring fill 0..1
   const [gotLoc, setGotLoc] = useState(false);
   const [gotPhoto, setGotPhoto] = useState(false);
+  const [noPhoto, setNoPhoto] = useState("");   // why the photo could not be taken
   const [result, setResult] = useState(null);
   const [acked, setAcked] = useState(false);
   const cancelRef = useRef(false);
   const rafRef = useRef(null);
+  const coordsRef = useRef({});
 
-  // Ring cap: capture location + photo, and SEND with whatever we have by this
-  // point. The SOS alert is never blocked waiting on a slow/absent camera.
-  const CAP_MS = 5000;
+  // The SOS goes out WITH the front-camera photo, in one request, so the family
+  // sees the photo in the alert at once. The ring fills while the photo and the
+  // location are taken; it sends the moment the photo is ready (location is
+  // waited for up to CAP_MS). Without a proper photo (camera blocked, only black
+  // frames) the SOS is NOT sent by itself: the person sees why, with
+  // "Try again" and "Send SOS without photo".
+  const CAP_MS = 8000;
   const stopRing = () => { if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; } };
 
-  const start = async () => {
-    if (phase !== "idle") return;
-    if (!inFamily) { setResult({ error: t("sf.needFamily") }); return; }
-    if (recipientCount === 0) { setResult({ error: t("sf.needRecipients") }); return; }
-    cancelRef.current = false;
-    setResult(null); setAcked(false); setGotLoc(false); setGotPhoto(false);
-    setPhase("capturing"); setProg(0);
-    try { navigator.vibrate && navigator.vibrate(40); } catch (_) {}
-
-    // Clockwise ring fills over the cap window.
-    const t0 = performance.now();
-    const tick = (now) => {
-      setProg(Math.min((now - t0) / CAP_MS, 1));
-      if (!cancelRef.current && (now - t0) < CAP_MS) rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-
-    // Capture location + a silent front-camera photo (in the WebView, so it
-    // works in the app too) in parallel, within the cap window.
-    let coords = {};
-    let webPhoto = null;
-    const locP = getPosition({ timeout: CAP_MS, enableHighAccuracy: true })
-      .then((p) => { coords = { latitude: p.latitude, longitude: p.longitude }; setGotLoc(true); })
-      .catch(() => {});
-    const photoP = captureSilentFront({ timeoutMs: CAP_MS })
-      .then((d) => { if (d) { webPhoto = d; setGotPhoto(true); } }).catch(() => {});
-
-    // Send as soon as both are ready, or at the cap — whichever comes first.
-    await Promise.race([Promise.all([locP, photoP]), new Promise((r) => setTimeout(r, CAP_MS))]);
-    if (cancelRef.current) { stopRing(); setPhase("idle"); setProg(0); return; }
-
+  const send = async (photo) => {
     stopRing(); setProg(1); setPhase("sending");
     try {
-      const r = await api.post("/me/sos", { ...coords });
+      const body = { ...coordsRef.current };
+      if (photo) body.photo_base64 = photo;
+      const r = await api.post("/me/sos", body);
       const ev = r.data;
-      setResult({ ...ev }); onSent && onSent();
+      setResult({ ...ev, _photo: photo || null }); onSent && onSent();
       startSosTracking((p) => api.post("/me/location", p));
-      if (webPhoto) {
-        api.post(`/me/sos-events/${ev.id}/photo`, { photo_base64: webPhoto })
-          .then(() => setResult((x) => (x && x.id === ev.id ? { ...x, _photo: webPhoto } : x))).catch(() => {});
-      } else if (isNativeApp()) {
-        // Fallback only if the silent WebView grab returned nothing: native
-        // front-camera capture + upload (best-effort, unlocked screen only).
+      if (!photo && isNativeApp()) {
+        // Sent without a photo: the phone's own camera may still add one (unlocked screen only).
         captureSosPhoto(ev.id, "user").then((wp) => {
           if (wp) api.post(`/me/sos-events/${ev.id}/photo`, { photo_base64: wp })
             .then(() => setResult((x) => (x && x.id === ev.id ? { ...x, _photo: wp } : x))).catch(() => {});
@@ -197,7 +171,44 @@ function Sos({ recipientCount, inFamily, onSent }) {
     } finally { setProg(0); }
   };
 
-  const cancelCapture = () => { cancelRef.current = true; stopRing(); setPhase("idle"); setProg(0); };
+  const start = async () => {
+    if (phase !== "idle" && phase !== "nophoto") return;
+    if (!inFamily) { setResult({ error: t("sf.needFamily") }); return; }
+    if (recipientCount === 0) { setResult({ error: t("sf.needRecipients") }); return; }
+    cancelRef.current = false;
+    setResult(null); setAcked(false); setGotLoc(false); setGotPhoto(false); setNoPhoto("");
+    setPhase("capturing"); setProg(0);
+    try { navigator.vibrate && navigator.vibrate(40); } catch (_) {}
+
+    // Clockwise ring fills over the capture window.
+    const t0 = performance.now();
+    const tick = (now) => {
+      setProg(Math.min((now - t0) / CAP_MS, 1));
+      if (!cancelRef.current && (now - t0) < CAP_MS) rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+
+    // Location and photo in parallel.
+    coordsRef.current = {};
+    const locP = getPosition({ timeout: CAP_MS, enableHighAccuracy: true })
+      .then((p) => { coordsRef.current = { latitude: p.latitude, longitude: p.longitude }; setGotLoc(true); })
+      .catch(() => {});
+    const shot = await captureFrontPhoto({ timeoutMs: CAP_MS });
+    if (cancelRef.current) return;
+    if (!shot.photo) {
+      // No proper photo: do not send by itself. Location keeps coming in meanwhile.
+      stopRing(); setProg(0); setNoPhoto(shot.reason || "timeout"); setPhase("nophoto");
+      return;
+    }
+    setGotPhoto(true);
+    // Photo ready: wait for the location only for what is left of the window.
+    const left = Math.max(0, CAP_MS - (performance.now() - t0));
+    await Promise.race([locP, new Promise((r) => setTimeout(r, left))]);
+    if (cancelRef.current) return;
+    await send(shot.photo);
+  };
+
+  const cancelCapture = () => { cancelRef.current = true; stopRing(); setPhase("idle"); setProg(0); setNoPhoto(""); };
   const ackSafe = async () => { try { await api.post(`/me/sos-events/${result.id}/ack`); setAcked(true); stopSosTracking(); } catch (_) {} };
   useEffect(() => () => { stopRing(); stopSosTracking(); }, []);
 
@@ -243,6 +254,16 @@ function Sos({ recipientCount, inFamily, onSent }) {
           </div>
           <button className="btn btn-ghost" data-testid="sos-cancel-btn" onClick={cancelCapture} style={{ margin: "12px auto 0" }}>{t("common.cancel")}</button>
         </>
+      ) : phase === "nophoto" ? (
+        <div className="glass" data-testid="sos-nophoto" role="alert" style={{ marginTop: 14, padding: 14, borderRadius: 14, borderColor: "rgba(255,59,92,.45)", textAlign: "left" }}>
+          <div style={{ fontWeight: 800, color: "#ff5a74", display: "flex", alignItems: "center", gap: 8 }}><Camera size={17} /> {t("sf.noPhotoTitle")}</div>
+          <p className="muted" style={{ fontSize: 13, margin: "6px 0 12px", lineHeight: 1.5 }} data-testid="sos-nophoto-reason">{t(`sf.noPhoto.${noPhoto}`)}</p>
+          <div style={{ display: "grid", gap: 8 }}>
+            <button className="btn btn-primary btn-block" onClick={start} data-testid="sos-photo-retry"><Camera size={16} /> {t("sf.photoRetry")}</button>
+            <button className="btn btn-ghost btn-block" onClick={() => send(null)} data-testid="sos-send-without-photo" style={{ color: "#ff5a74" }}><ShieldAlert size={16} /> {t("sf.sendWithoutPhoto")}</button>
+            <button className="btn btn-ghost btn-block btn-sm" onClick={cancelCapture} data-testid="sos-nophoto-cancel">{t("common.cancel")}</button>
+          </div>
+        </div>
       ) : phase === "idle" && (
         <>
           <p className="muted" data-testid="sos-photo-note" style={{ fontSize: 12.5, marginTop: 10, display: "flex", alignItems: "flex-start", justifyContent: "center", gap: 6, maxWidth: 330, marginLeft: "auto", marginRight: "auto", textAlign: "left" }}>
@@ -254,7 +275,7 @@ function Sos({ recipientCount, inFamily, onSent }) {
 
       {result && !result.error && (
         <div data-testid="sos-result" className="glass" style={{ marginTop: 16, padding: "12px 14px", borderRadius: 12, borderColor: "rgba(52,211,153,.4)", color: "#34d399", fontWeight: 700 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><CheckCircle2 size={18} /> {t("sf.sosSentTo", { n: result.notified })} · {result.channels?.join(", ")}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><CheckCircle2 size={18} /> {t("sf.sosSentTo", { n: result.notified })}{(result.channels || []).length ? ` · ${result.channels.map((c) => t(`sf.ch.${c}`)).join(", ")}` : ""}</div>
           {result._photo && <img src={result._photo} alt="evidence" data-testid="sos-result-photo" style={{ marginTop: 10, width: 120, height: 90, objectFit: "cover", borderRadius: 8 }} />}
           {/* The person in trouble can call for help themselves, too. */}
           <div style={{ marginTop: 12 }}><SosActions sos={result} compact testPrefix="sos-own" /></div>

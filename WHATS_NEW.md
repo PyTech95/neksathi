@@ -1,3 +1,13 @@
+# December 2026 (fix): SOS photo reaches the family; no black photos
+
+- **Why the family saw "Photo not available":** the SOS went out first and the photo was added a moment later. The photo was saved on the SOS, but the alert-feed entries (written when the SOS went out) were never updated, so the feed kept saying "Photo not available" even when the sender's own screen showed the photo.
+- **Now (app SOS button):** the ring takes the front photo first (up to 8 seconds), then sends the SOS **together with the photo** in one go. The family's lock-screen alert and alert feed have the photo at once.
+- **No proper photo, no automatic SOS:** if the camera is blocked, does not start, or gives only black frames, the SOS is **not** sent by itself. The screen says why ("Photo not taken. SOS not sent yet.") with **Try again**, **Send SOS without photo** and **Cancel**. ("Send SOS without photo" stays so a person in danger is never stuck because of a broken camera.)
+- **Black frames are never used as the photo** (SOS photo and the vehicle photo on the QR scan page). The scan page says "The photo came out black…" and keeps the camera open for another try.
+- **Server:** a photo added later (volume-button SOS, crash SOS, the phone's own camera) now also updates the feed, and **older SOS alerts show their photo too** after the server update (no new app needed for that part).
+- **"SOS sent to 0 contacts" fixed:** it now says how many family members got the alert, e.g. "SOS sent to 2 family members · app alert, SMS". Family members who joined with an invite code had no phone number on their family entry, so they got no SMS / WhatsApp for an SOS; their number is now taken from their account. SMS / WhatsApp are listed only when they really went out.
+- Needs the server update **and** a new APK / AAB (the SOS button change is in the app).
+
 # December 2026: new scan alert flow (wrong parking / vehicle blocking) and scan feedback
 
 **Person who scans the QR (web page, no app needed)**

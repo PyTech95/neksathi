@@ -26,10 +26,17 @@ async def list_alerts(user: dict = Depends(current_user), limit: int = 100, skip
     query = _alerts_query(user, visible)
     limit = max(1, min(limit, 100))
     skip = max(0, skip)
-    items = []
-    async for a in db.alerts.find(query).sort("created_at", -1).skip(skip).limit(limit):
-        items.append(AlertOut(**clean(a)))
-    return items
+    rows = [clean(a) async for a in db.alerts.find(query).sort("created_at", -1).skip(skip).limit(limit)]
+    # SOS rows saved before their photo arrived (older servers did not update
+    # them): ask the SOS events once, so the photo shows for old alerts too.
+    missing = [a["sos_id"] for a in rows if a.get("type") == "sos" and a.get("sos_id") and not a.get("has_photo")]
+    if missing:
+        with_photo = {e["id"] async for e in db.sos_events.find(
+            {"id": {"$in": missing}, "$or": [{"has_photo": True}, {"photo_base64": {"$nin": [None, ""]}}]}, {"id": 1})}
+        for a in rows:
+            if a.get("sos_id") in with_photo:
+                a["has_photo"] = True
+    return [AlertOut(**a) for a in rows]
 
 
 @router.get("/alerts/count")

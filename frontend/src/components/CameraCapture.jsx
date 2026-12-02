@@ -1,28 +1,34 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Camera, X, RefreshCw, Loader2, Check } from "lucide-react";
+import { isBlankFrame } from "@/lib/frame";
 
-// Grab a single downscaled JPEG data-URL from a live MediaStream.
-async function grabFrame(stream, maxW = 1024, quality = 0.72) {
-  const video = document.createElement("video");
-  video.playsInline = true;
-  video.muted = true;
-  video.srcObject = stream;
-  try { await video.play(); } catch { /* autoplay */ }
-  await new Promise((res) => {
-    let tries = 0;
-    const tick = () => {
-      if ((video.videoWidth > 0 && video.readyState >= 2) || tries > 40) return res();
-      tries += 1; setTimeout(tick, 80);
-    };
-    tick();
-  });
-  const vw = video.videoWidth || 720, vh = video.videoHeight || 960;
-  const scale = Math.min(1, maxW / vw);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Grab a downscaled JPEG data-URL from a live MediaStream (or from a video that
+// is already playing on screen). A black start-up frame is never returned:
+// it keeps trying for up to `maxMs`, then gives null.
+async function grabFrame(stream, { video: shown = null, maxW = 1024, quality = 0.72, maxMs = 2500 } = {}) {
+  let video = shown;
+  if (!video || !video.videoWidth) {
+    video = document.createElement("video");
+    video.playsInline = true;
+    video.muted = true;
+    video.srcObject = stream;
+    try { await video.play(); } catch { /* autoplay */ }
+  }
+  const deadline = Date.now() + maxMs;
+  while (!(video.videoWidth > 0 && video.readyState >= 2) && Date.now() < deadline) await wait(80);
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(vw * scale);
-  canvas.height = Math.round(vh * scale);
-  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", quality);
+  do {
+    const vw = video.videoWidth || 720, vh = video.videoHeight || 960;
+    const scale = Math.min(1, maxW / vw);
+    canvas.width = Math.round(vw * scale);
+    canvas.height = Math.round(vh * scale);
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    if (video.videoWidth > 0 && !isBlankFrame(canvas)) return canvas.toDataURL("image/jpeg", quality);
+    await wait(200);
+  } while (Date.now() < deadline);
+  return null;
 }
 
 const stop = (s) => { try { s && s.getTracks().forEach((t) => t.stop()); } catch { /* noop */ } };
@@ -38,6 +44,7 @@ export default function CameraCapture({ onDone, onCancel }) {
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dark, setDark] = useState(false);   // the last capture came out black
 
   const start = useCallback(async () => {
     setErr(""); setReady(false);
@@ -69,19 +76,25 @@ export default function CameraCapture({ onDone, onCancel }) {
 
   const capture = async () => {
     if (busy) return;
-    setBusy(true);
+    setBusy(true); setDark(false);
     let car = null, selfie = null;
-    try { car = await grabFrame(backRef.current); } catch { /* noop */ }
+    // The vehicle photo comes from the picture the person sees on screen.
+    try { car = await grabFrame(backRef.current, { video: videoRef.current }); } catch { /* noop */ }
+    if (!car) {
+      // Only black frames: keep the camera open and ask for another try.
+      setBusy(false); setDark(true);
+      return;
+    }
     // Selfie: simultaneous path if the front stream is already live...
     if (isLive(frontRef.current)) {
-      try { selfie = await grabFrame(frontRef.current); } catch { /* noop */ }
+      try { selfie = await grabFrame(frontRef.current, { maxMs: 1500 }); } catch { /* noop */ }
     } else {
       // ...otherwise sequential: free the back camera, open the front, grab one frame.
       stop(backRef.current); backRef.current = null;
       try {
         const fs = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" } }, audio: false });
         frontRef.current = fs;
-        selfie = await grabFrame(fs);
+        selfie = await grabFrame(fs, { maxMs: 1500 });
       } catch { /* selfie best-effort */ }
     }
     stop(backRef.current); stop(frontRef.current);
@@ -110,7 +123,11 @@ export default function CameraCapture({ onDone, onCancel }) {
               <video ref={videoRef} playsInline muted autoPlay className="cam-video" />
               {!ready && <div className="cam-loading"><Loader2 size={30} className="spin" /></div>}
             </div>
-            <p className="muted center" style={{ fontSize: 13, margin: "12px 0 4px" }}>Point at the vehicle & number plate, then capture.</p>
+            {dark ? (
+              <p className="center" role="alert" data-testid="camera-dark" style={{ fontSize: 13, margin: "12px 0 4px", color: "#ff7591", fontWeight: 700 }}>The photo came out black. Make sure nothing covers the camera, then tap Capture photo again.</p>
+            ) : (
+              <p className="muted center" style={{ fontSize: 13, margin: "12px 0 4px" }}>Point at the vehicle & number plate, then capture.</p>
+            )}
             <button className="big-action" style={{ background: "linear-gradient(100deg,#e92546,#0ea5b7)" }} disabled={!ready || busy} onClick={capture} data-testid="camera-capture-btn">
               {busy ? <Loader2 size={24} className="spin" /> : <Check size={24} />} Capture photo
             </button>

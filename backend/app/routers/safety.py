@@ -112,35 +112,46 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
     if not chosen:
         raise HTTPException(status_code=400,
             detail="Choose at least one family member to receive your SOS (Safety > SOS recipients).")
+    if payload.photo_base64 and len(payload.photo_base64) > 5_000_000:
+        raise HTTPException(status_code=413, detail="Photo too large")
     # The chosen members get BOTH a lock-screen push (app) and WhatsApp/SMS (phone).
+    # Members who joined with an invite code have no phone on their circle entry,
+    # so it is taken from their account (before, they got no WhatsApp / SMS at all
+    # and the sender saw "SOS sent to 0 contacts").
     contacts = []
     for uid in chosen:
         m = circle[uid]
-        if m.get("phone"):
-            contacts.append({"name": m.get("name") or "Family", "phone": m["phone"]})
+        phone = m.get("phone")
+        if not phone:
+            u = await db.users.find_one({"id": uid}, {"phone": 1})
+            phone = (u or {}).get("phone")
+        if phone:
+            contacts.append({"name": m.get("name") or "Family", "phone": phone})
     loc_link = ""
     if payload.latitude is not None and payload.longitude is not None:
         loc_link = f" Location: https://maps.google.com/?q={payload.latitude},{payload.longitude}"
     who = user.get("name") or "A Nek Sathi user"
     extra = f" Message: {payload.message}" if payload.message else ""
     body = f"🆘 SOS! {who} needs urgent help.{loc_link}{extra} — sent via Nek Sathi."
-    channels: set[str] = set()
-    notified = 0
+    # Every chosen member gets the app alert (lock-screen push + alert feed), so
+    # that is the count the sender sees; WhatsApp / SMS are shown only when they
+    # really went out (not when the provider is not set up).
+    channels: set[str] = {"app"}
+    notified = len(chosen)
     prefs = _prefs(user)
     for c in contacts:
         phone = c.get("phone")
         if not phone:
             continue
-        notified += 1
         try:
             wa = await notify_whatsapp(phone, body, meta={"kind": "sos", "user_id": user["id"]})
-            if wa.get("status") in ("sent", "mock"):
+            if wa.get("status") == "sent":
                 channels.add("whatsapp")
         except Exception as _e:
             log.warning("sos whatsapp failed: %s", _e)
         try:
             sm = await send_sms(phone, body, meta={"kind": "sos", "user_id": user["id"]})
-            if sm.get("status") in ("sent", "mock"):
+            if sm.get("status") == "sent":
                 channels.add("sms")
         except Exception as _e:
             log.warning("sos sms failed: %s", _e)
@@ -317,6 +328,10 @@ async def _attach_sos_photo(user_id: str, event_id: str, photo_base64: str) -> b
     r = await db.sos_events.update_one(
         {"id": event_id, "user_id": user_id},
         {"$set": {"photo_base64": photo_base64, "has_photo": True}})
+    if r.matched_count:
+        # The alert-feed rows were written when the SOS went out (before the photo
+        # arrived): mark them too, or the feed keeps saying "Photo not available".
+        await db.alerts.update_many({"sos_id": event_id}, {"$set": {"has_photo": True}})
     return bool(r.matched_count)
 
 
