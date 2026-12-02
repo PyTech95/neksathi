@@ -1,14 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
-import { KeyRound, Mail, ArrowRight, ShieldCheck, RotateCw, Lock, CheckCircle2 } from "lucide-react";
+import { KeyRound, Send, ArrowRight, ShieldCheck, RotateCw, Lock, CheckCircle2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
 export default function ForgotPassword() {
   const nav = useNavigate();
   const { t } = useT();
-  const [step, setStep] = useState(1);        // 1 email · 2 code · 3 new password · 4 done
-  const [email, setEmail] = useState("");
+  const [step, setStep] = useState(1);        // 1 mobile or email · 2 code · 3 new password · 4 done
+  const [email, setEmail] = useState("");     // what the person typed: a mobile number or an email
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState(null);
   const [ticket, setTicket] = useState(null);
@@ -24,15 +24,25 @@ export default function ForgotPassword() {
     return () => clearTimeout(t);
   }, [left]);
 
+  // The mobile number or email as the server wants it; "" when it is neither.
+  const ident = useCallback(() => {
+    const v = email.trim();
+    if (v.includes("@")) return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v.toLowerCase() : "";
+    const d = v.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    return d.length === 10 ? d : "";
+  }, [email]);
+
   const sendCode = useCallback(async () => {
-    const r = await api.post("/auth/forgot-password", { email: email.trim().toLowerCase() });
+    const r = await api.post("/auth/forgot-password", { identifier: ident() });
     setDevCode(r.data.dev_code);
     setLeft((r.data.expires_in_minutes || 5) * 60);
     return r;
-  }, [email]);
+  }, [ident]);
 
   const requestCode = async (e) => {
-    e.preventDefault(); setErr(""); setBusy(true);
+    e.preventDefault(); setErr("");
+    if (!ident()) { setErr(t("auth.fp.idErr")); return; }
+    setBusy(true);
     try { await sendCode(); setStep(2); }
     catch (e) { setErr(e?.response?.data?.detail || t("auth.fp.sendErr")); }
     finally { setBusy(false); }
@@ -48,7 +58,7 @@ export default function ForgotPassword() {
   const verifyCode = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      const r = await api.post("/auth/forgot-password/verify", { email: email.trim().toLowerCase(), code: code.trim() });
+      const r = await api.post("/auth/forgot-password/verify", { identifier: ident(), code: code.trim() });
       setTicket(r.data.reset_ticket);
       setStep(3);
     } catch (e) { setErr(e?.response?.data?.detail || t("auth.fp.invalidCode")); }
@@ -80,18 +90,18 @@ export default function ForgotPassword() {
             <>
               <p className="center muted" style={{ marginBottom: 20 }}>{t("auth.fp.step1sub")}</p>
               <form onSubmit={requestCode}>
-                <div className="field"><label>{t("auth.fp.email")}</label>
-                  <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required data-testid="forgot-email" placeholder="you@example.com" />
+                <div className="field"><label htmlFor="forgot-id">{t("auth.fp.idLabel")}</label>
+                  <input id="forgot-id" className="input" type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required data-testid="forgot-email" placeholder={t("auth.fp.idPh")} />
                 </div>
                 {err && <p style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12 }} data-testid="forgot-error">{err}</p>}
-                <button className="btn btn-primary btn-block" disabled={busy} data-testid="forgot-send-btn"><Mail size={16} /> {busy ? t("auth.fp.sending") : t("auth.fp.sendCode")}</button>
+                <button className="btn btn-primary btn-block" disabled={busy} data-testid="forgot-send-btn"><Send size={16} /> {busy ? t("auth.fp.sending") : t("auth.fp.sendCode")}</button>
               </form>
             </>
           )}
 
           {step === 2 && (
             <>
-              <p className="center muted" style={{ marginBottom: 16 }}>{t("auth.fp.step2a")} <b style={{ color: "#fff" }}>{email.trim()}</b>.</p>
+              <p className="center muted" style={{ marginBottom: 16 }}>{t("auth.fp.step2a")} <b style={{ color: "var(--text)", overflowWrap: "anywhere" }}>{email.trim()}</b></p>
               <form onSubmit={verifyCode}>
                 {devCode ? (
                   <div className="glass" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(233,37,70,.4)" }} data-testid="forgot-dev-code">
@@ -100,7 +110,8 @@ export default function ForgotPassword() {
                   </div>
                 ) : (
                   <div className="glass" style={{ padding: "10px 12px", marginBottom: 14, fontSize: 13, borderColor: "rgba(52,211,153,.35)" }} data-testid="forgot-sent">
-                    {t("auth.fp.emailedCode", { time: left > 0 ? mmss : t("auth.fp.aFewMin") })}
+                    {t("auth.fp.sentCode", { time: left > 0 ? mmss : t("auth.fp.aFewMin") })}
+                    <span className="muted" style={{ display: "block", marginTop: 4, fontSize: 12.5 }}>{t("auth.fp.bothNote")}</span>
                   </div>
                 )}
                 <div className="field"><label>{t("auth.fp.codeLabel")}</label>

@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 from datetime import timedelta, timezone
+import re
 import bcrypt
 import random as _random
 import secrets
 from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from app.services import comms
-from app.services.email import send_email
+from app.services.email import email_configured, send_email
 from app.services.email import password_reset_otp_html
 from app.config import log
 from app.db import db
 from app.ratelimit import rate_limit
 from app.schemas import AccountDeleteIn, ChangePasswordIn, EmailOtpConfirmIn, EmailOtpRequestIn, ForgotPasswordIn, ForgotVerifyIn, LoginIn, OtpRequestIn, OtpVerifyIn, PhoneOtpConfirmIn, PhoneOtpRequestIn, ProfileUpdate, RegisterIn, ResetPasswordIn, TokenOut, UserOut
-from app.security import canon_phone, create_access_token, current_user, hash_password, to_user_out, verify_password
+from app.security import canon_phone, create_access_token, current_user, hash_password, is_placeholder_email, to_user_out, verify_password
 from app.services.otp import OTP_TTL_MIN, _consume_email_otp, _consume_phone_otp, _issue_email_otp, _issue_phone_otp, _norm_phone, _otp_live, _otp_provider_mock
 from app.utils import clean, new_id, now_utc
 
@@ -308,7 +309,7 @@ async def change_password(payload: ChangePasswordIn, user: dict = Depends(curren
     return {"ok": True}
 
 
-FORGOT_CODE_TTL_MIN = 5       # how long the emailed OTP code is valid
+FORGOT_CODE_TTL_MIN = 5       # how long the reset code is valid
 
 
 FORGOT_TICKET_TTL_MIN = 10    # how long the post-verify reset ticket is valid
@@ -316,30 +317,65 @@ FORGOT_TICKET_TTL_MIN = 10    # how long the post-verify reset ticket is valid
 
 FORGOT_MAX_ATTEMPTS = 5
 
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _reset_key(payload) -> tuple:
+    """What the person typed on "Reset password": ("email", address) or
+    ("phone", canonical number)."""
+    raw = (payload.identifier or payload.email or "").strip()
+    if "@" in raw:
+        email = raw.lower()
+        if not _EMAIL_RE.match(email):
+            raise HTTPException(status_code=400, detail="Enter a valid email address.")
+        return "email", email
+    if not _valid_in_phone(raw):
+        raise HTTPException(status_code=400, detail="Enter your email address or your 10-digit mobile number.")
+    return "phone", _norm_phone(raw)
+
 
 @router.post("/auth/forgot-password")
 @rate_limit("5/hour")
 async def forgot_password(request: Request, payload: ForgotPasswordIn):
-    """Step 1 — email a 6-digit reset CODE (valid 5 min).
+    """Step 1: send a 6-digit reset CODE (valid 5 min).
 
-    DEMO mode (SMTP not configured) returns the code in ``dev_code`` so it shows
-    on screen; LIVE mode (SMTP set) emails it and ``dev_code`` is null. The reply
-    shape is identical whether or not the account exists (anti-enumeration).
+    The person gives the email or the mobile number of the account. The code
+    goes to what they typed and also to the other one when the account has it
+    (a real email, a verified mobile number), so it reaches them either way.
+
+    DEMO mode (no email server, no SMS gateway) returns the code in ``dev_code``
+    so it shows on screen; when a real channel is set up ``dev_code`` is null,
+    also when the sending failed. The reply is the same whether or not the
+    account exists (anti-enumeration).
     """
-    email = payload.email.lower().strip()
-    user = await db.users.find_one({"email": email})
+    kind, key = _reset_key(payload)
+    reply = {"ok": True, "email": key, "sent_to": kind, "dev_code": None,
+             "expires_in_minutes": FORGOT_CODE_TTL_MIN, "email_sent": False}
+    if kind == "email":
+        user = await db.users.find_one({"email": key})
+    else:   # the same match as the OTP login: a verified number first
+        user = await db.users.find_one({"phone_norm": key, "phone_verified": True}) or await db.users.find_one({"phone_norm": key})
     if not user:
-        return {"ok": True, "email": email, "dev_code": None, "expires_in_minutes": FORGOT_CODE_TTL_MIN, "email_sent": False}
+        return reply
 
-    # One active reset per email — clear any older unused ones.
-    await db.password_resets.delete_many({"email": email, "used": False})
+    email_to = None if is_placeholder_email(user.get("email")) else (user.get("email") or None)
+    if kind == "phone":
+        phone_to = key
+    else:
+        phone_to = (user.get("phone_norm") or None) if user.get("phone_verified") else None
+
+    # One active reset per account: clear any older unused ones.
+    await db.password_resets.delete_many({"user_id": user["id"], "used": False})
+    await db.password_resets.delete_many({"email": key, "used": False})
 
     code = f"{secrets.randbelow(1000000):06d}"
     ticket = secrets.token_urlsafe(24)  # handed out only AFTER the code is verified
     await db.password_resets.insert_one({
         "id": new_id(),
         "user_id": user["id"],
-        "email": email,
+        "key": key,                 # what was typed; the verify step finds the row by it
+        "email": key,               # the same, under the name older rows used
+        "phone": phone_to,          # where the SMS / WhatsApp code went (None = email only)
         "code": code,
         "code_expires_at": now_utc() + timedelta(minutes=FORGOT_CODE_TTL_MIN),
         "attempts": 0,
@@ -349,52 +385,66 @@ async def forgot_password(request: Request, payload: ForgotPasswordIn):
         "expires_at": now_utc() + timedelta(minutes=FORGOT_CODE_TTL_MIN + FORGOT_TICKET_TTL_MIN),  # TTL cleanup
         "created_at": now_utc(),
     })
-    log.info("Password reset code requested for %s", email)
+    log.info("Password reset code requested for %s", key)
 
     email_sent = False
-    try:
-        message_id = await send_email(
-            to=email,
-            subject="Your Nek Sathi password reset code",
-            html=password_reset_otp_html(code, expires_minutes=FORGOT_CODE_TTL_MIN),
-        )
-        email_sent = message_id is not None
-    except Exception as _e:  # pragma: no cover
-        log.warning("password reset email send crashed: %s", _e)
+    if email_to:
+        try:
+            message_id = await send_email(
+                to=email_to,
+                subject="Your Nek Sathi password reset code",
+                html=password_reset_otp_html(code, expires_minutes=FORGOT_CODE_TTL_MIN),
+            )
+            email_sent = message_id is not None
+        except Exception as _e:  # pragma: no cover
+            log.warning("password reset email send crashed: %s", _e)
+    sms = None
+    if phone_to:
+        try:
+            sms = await _issue_phone_otp(phone_to, code=code)
+        except Exception as _e:
+            log.warning("password reset SMS send failed: %s", _e)
 
-    return {
-        "ok": True,
-        "email": email,
-        "dev_code": None if email_sent else code,  # shown on screen in DEMO mode
-        "expires_in_minutes": FORGOT_CODE_TTL_MIN,
-        "email_sent": email_sent,
-    }
+    # On screen only when nothing real is set up for this account's channels.
+    email_demo = not email_to or not email_configured()
+    phone_demo = not phone_to or (sms is not None and not sms["live"])
+    live_sent = email_sent or bool(sms and sms["live"])
+    reply["dev_code"] = code if (email_demo and phone_demo and not live_sent) else None
+    reply["email_sent"] = email_sent
+    return reply
 
 
 @router.post("/auth/forgot-password/verify")
 @rate_limit("10/hour")
 async def forgot_password_verify(request: Request, payload: ForgotVerifyIn):
-    """Step 2 — check the emailed code (cross-check value + 5-min window).
+    """Step 2: check the code (the value and the 5-min window).
 
-    On success returns a one-time ``reset_ticket`` that the new-password popup
+    On success returns a one-time ``reset_ticket`` that the new-password step
     uses in /auth/reset-password. The code itself is single-use.
     """
-    email = payload.email.lower().strip()
-    row = await db.password_resets.find_one({"email": email, "used": False, "verified": False})
+    _, key = _reset_key(payload)
+    row = await db.password_resets.find_one({"$or": [{"key": key}, {"email": key}], "used": False, "verified": False})
     if not row:
         raise HTTPException(status_code=400, detail="Invalid or expired code")
     if row.get("attempts", 0) >= FORGOT_MAX_ATTEMPTS:
         await db.password_resets.delete_one({"id": row["id"]})
-        raise HTTPException(status_code=429, detail="Too many attempts — request a new code")
+        raise HTTPException(status_code=429, detail="Too many attempts. Ask for a new code.")
     code_exp = row["code_expires_at"]
     if code_exp.tzinfo is None:
         code_exp = code_exp.replace(tzinfo=timezone.utc)
     if code_exp < now_utc():
-        raise HTTPException(status_code=400, detail="Code expired — request a new code")
-    if (payload.code or "").strip() != row.get("code"):
+        raise HTTPException(status_code=400, detail="Code expired. Ask for a new code.")
+    code = (payload.code or "").strip()
+    ok = code == row.get("code")
+    if not ok and row.get("phone"):
+        # An SMS gateway that makes its own code (MSG91) checks it on its side.
+        ok = await _consume_phone_otp(row["phone"], code)
+    if not ok:
         await db.password_resets.update_one({"id": row["id"]}, {"$inc": {"attempts": 1}})
         raise HTTPException(status_code=400, detail="Incorrect code")
-    # Verified — issue the reset ticket (valid 10 min).
+    if row.get("phone"):
+        await db.phone_verify_otps.delete_many({"phone": row["phone"]})
+    # Verified: issue the reset ticket (valid 10 min).
     ticket_exp = now_utc() + timedelta(minutes=FORGOT_TICKET_TTL_MIN)
     await db.password_resets.update_one(
         {"id": row["id"]},

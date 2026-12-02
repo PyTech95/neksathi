@@ -1,3 +1,10 @@
+# December 2026: reset password with mobile number or email
+
+- **Reset password** has one box: "Mobile number or email". The 6-digit code goes to what the person typed, and to the other one too when the account has it (a real email, a verified mobile number), with the same code on both. A distributor whose number was typed by the admin can reset with that number.
+- The code is shown on screen only in preview mode (no SMS gateway and no email server set up). If the email server is set up and the sending fails, the code is no longer shown on screen.
+- An account made with only a mobile number has no real email: the stand-in address ("98…@phone.…") is no longer shown in Settings or on bills, and no mail is sent to it. Settings → Edit profile → Email says what adding an email is for.
+- Server: `POST /api/auth/forgot-password` and `/verify` take `identifier` (email or mobile); `email` still works for older app builds.
+
 # December 2026: My papers with reminders, torch signal, first-run tour, 3 stickers per vehicle
 
 - **My papers** (More → My papers, side menu, and "Papers for this vehicle" on a vehicle page): keep Insurance, Pollution (PUC), Registration (RC), Driving licence, Permit, Fitness or any other paper. For each: which vehicle, the last valid day, the number and a photo. The list shows "Ended. Renew it", "Ends in 5 days" or "200 days left", the nearest date first. The app sends a reminder 30, 7 and 1 day before a paper ends, on the day, and once after (can be switched off for each paper). Free for every user.

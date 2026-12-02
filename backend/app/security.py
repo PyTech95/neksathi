@@ -27,6 +27,13 @@ def verify_password(pw: str, hashed: str) -> bool:
         return False
 
 
+def is_placeholder_email(e: Optional[str]) -> bool:
+    """True for the stand-in address ("9812345678@phone.…") that an account made
+    with only a mobile number gets. It is not a real inbox: never show it to the
+    user and never send mail to it."""
+    return (e or "").lower().partition("@")[2].startswith("phone.neks")
+
+
 def canon_phone(p: Optional[str]) -> str:
     """Canonical phone key used for account matching + OTP.
 
@@ -225,7 +232,7 @@ def display_phone(p: Optional[str]) -> Optional[str]:
 def to_user_out(u: dict) -> UserOut:
     return UserOut(
         id=u["id"],
-        email=(u.get("email") or None),
+        email=(None if is_placeholder_email(u.get("email")) else (u.get("email") or None)),
         name=u["name"],
         email_verified=bool(u.get("email_verified", False)),
         phone=(display_phone(u.get("phone")) or u.get("phone") or ""),

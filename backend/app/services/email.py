@@ -77,6 +77,12 @@ def _send_sync(cfg: dict, to: str, subject: str, html: str, reply_to: Optional[s
             s.send_message(msg)
 
 
+def email_configured() -> bool:
+    """True when the server can really send email (SMTP is set up)."""
+    cfg = _cfg()
+    return bool(cfg["host"] and cfg["from"])
+
+
 async def send_email(
     to: str,
     subject: str,

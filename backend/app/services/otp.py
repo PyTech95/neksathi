@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta, timezone
 import random as _random
 import secrets
+from typing import Optional
 from app.services import comms
 from app.services.email import send_email
 from app.services.email import email_verify_otp_html
@@ -40,11 +41,17 @@ def _norm_phone(p: str) -> str:
     return canon_phone(p)
 
 
-async def _issue_phone_otp(phone_norm: str) -> dict:
-    """Generate + deliver a verification OTP. Returns {channel, dev_code, live}."""
+async def _issue_phone_otp(phone_norm: str, code: Optional[str] = None) -> dict:
+    """Generate + deliver a verification OTP. Returns {channel, dev_code, live}.
+
+    `code`: use this code instead of a new one (the password reset sends the same
+    code by email and SMS). The MSG91 OTP gateway makes its own code, so there
+    the given code is not used; `_consume_phone_otp` checks with the gateway.
+    """
+    given = code
     demo = await _otp_provider_mock()
     if not demo and comms.whatsapp_otp_live():
-        code = f"{_random.randint(0, 999999):06d}"
+        code = given or f"{_random.randint(0, 999999):06d}"
         await db.phone_verify_otps.update_one(
             {"phone": phone_norm},
             {"$set": {"phone": phone_norm, "code": code, "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MIN), "created_at": now_utc()}},
@@ -55,14 +62,14 @@ async def _issue_phone_otp(phone_norm: str) -> dict:
         await comms.send_otp(phone_norm)
         return {"channel": "sms", "dev_code": None, "live": True}
     if not demo and comms.alots_live():
-        code = f"{_random.randint(0, 999999):06d}"
+        code = given or f"{_random.randint(0, 999999):06d}"
         await db.phone_verify_otps.update_one(
             {"phone": phone_norm},
             {"$set": {"phone": phone_norm, "code": code, "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MIN), "created_at": now_utc()}},
             upsert=True)
         await comms.send_otp_sms_alots(phone_norm, code)
         return {"channel": "sms", "dev_code": None, "live": True}
-    code = f"{_random.randint(0, 999999):06d}"
+    code = given or f"{_random.randint(0, 999999):06d}"
     await db.phone_verify_otps.update_one(
         {"phone": phone_norm},
         {"$set": {"phone": phone_norm, "code": code, "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MIN), "created_at": now_utc()}},

@@ -77,11 +77,15 @@ class ChangePasswordIn(BaseModel):
 
 
 class ForgotPasswordIn(BaseModel):
-    email: EmailStr
+    # The email OR the mobile number of the account. `email` is what older app
+    # builds send; a newer one sends `identifier` (either of the two).
+    email: Optional[str] = Field(default=None, max_length=120)
+    identifier: Optional[str] = Field(default=None, max_length=120)
 
 
 class ForgotVerifyIn(BaseModel):
-    email: EmailStr
+    email: Optional[str] = Field(default=None, max_length=120)
+    identifier: Optional[str] = Field(default=None, max_length=120)
     code: str = Field(min_length=4, max_length=8)
 
 

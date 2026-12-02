@@ -8,6 +8,7 @@ from app.services import comms
 from app.services.email import send_email
 from app.config import log
 from app.db import db
+from app.security import is_placeholder_email
 from app.services.fcm import send_push
 from app.services.geo import _ist_now
 from app.services.notify import notify_whatsapp, send_sms
@@ -160,7 +161,7 @@ async def _send_family_digest(fam: dict) -> dict:
         # Also email real inboxes (skip phone-placeholder addresses) so families
         # without WhatsApp still get the recap.
         email = u.get("email")
-        if email and not email.endswith("@phone.neksaathi.app"):
+        if email and not is_placeholder_email(email):
             try:
                 await send_email(email, "📅 Nek Sathi — your weekly safety recap", html)
                 emailed += 1

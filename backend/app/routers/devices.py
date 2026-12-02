@@ -10,7 +10,7 @@ from app.services.email import send_email
 from app.db import db
 from app.ratelimit import rate_limit
 from app.schemas import DeviceIn, DeviceOut, DevicePingIn, IntruderEventOut, IntruderIn, SimSwapIn, SirenIn
-from app.security import _prefs, current_user
+from app.security import _prefs, current_user, is_placeholder_email
 from app.services.fcm import send_push
 from app.services.notify import notify_whatsapp, send_sms
 from app.utils import clean, new_id, now_utc
@@ -240,7 +240,7 @@ async def _theft_fanout(user: dict, device: dict, event: dict, public_link: str)
     except Exception:
         pass
     # Email the photo inline to the owner + super admins.
-    email_targets = [e for e in ([user.get("email")] + admin_emails) if e]
+    email_targets = [e for e in ([user.get("email")] + admin_emails) if e and not is_placeholder_email(e)]
     if email_targets and event.get("photo_base64"):
         img = event["photo_base64"]
         if not img.startswith("data:"):
