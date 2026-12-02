@@ -210,7 +210,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                           </div>
                         )}
                       </td>
-                      <td style={td} className="muted">{o.plan_name}</td>
+                      <td style={td} className="muted">{o.plan_name}{o.sticker_count > 1 && <span className="chip" style={{ marginLeft: 6, color: "#e92546" }} data-testid={`order-copies-${o.id}`}>Print {o.sticker_count} copies</span>}</td>
                       <td style={td}>{rupee(o.amount_paise)}{o.paid && o.provider && !["dry", "free"].includes(o.provider) && <div className="muted" style={{ fontSize: 11.5, textTransform: "capitalize" }} data-testid={`gateway-${o.id}`}>{o.provider}</div>}</td>
                       <td style={td}><span className={`pill ${PILL[o.status] || "pill-info"}`}>{LABEL[o.status] || o.status}</span>
                         <OrderCourier order={o} courier={courier} onChange={load} onManual={() => openTrack(o)} />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import api, { PUBLIC_WEB } from "@/lib/api";
-import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar } from "lucide-react";
+import { torch, flashWithSos, setFlashWithSos } from "@/lib/torch";
+import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight } from "lucide-react";
 import { loadLeaflet } from "@/lib/leaflet";
 import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
@@ -161,6 +162,7 @@ function Sos({ recipientCount, inFamily, onSent }) {
       if (photo) body.photo_base64 = photo;
       const r = await api.post("/me/sos", body);
       const ev = r.data;
+      if (flashWithSos()) torch("sos");          // people nearby can see where help is needed
       setResult({ ...ev, _photo: photo || null }); onSent && onSent();
       startSosTracking((p) => api.post("/me/location", p));
       if (!photo && isNativeApp()) {
@@ -682,6 +684,8 @@ export default function Safety() {
         </div>
       </div>
 
+      <FlashCard />
+
       <div style={{ marginTop: 18 }}><CrashDetectionCard /></div>
 
       {/* SOS recipients — who in the family circle receives this user's SOS */}
@@ -806,6 +810,39 @@ export default function Safety() {
         </div>
       )}
       <style>{`@media(max-width:820px){.safety-grid{grid-template-columns:1fr!important}}`}</style>
+    </div>
+  );
+}
+
+// Flash light signal: blink the phone's torch so people nearby can see where
+// help is needed. It also starts with an SOS unless the person turns that off.
+function FlashCard() {
+  const { t } = useT();
+  const [on, setOn] = useState(false);
+  const [withSos, setWithSos] = useState(flashWithSos());
+  const [note, setNote] = useState("");
+  useEffect(() => () => { torch("off"); }, []);
+  const toggle = async () => {
+    setNote("");
+    if (on) { await torch("off"); setOn(false); return; }
+    const ok = await torch("sos");
+    if (ok) setOn(true); else setNote(t("flash.none"));
+  };
+  return (
+    <div className="glass" style={{ padding: 18, borderRadius: 20, marginTop: 18 }} data-testid="flash-card">
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ width: 44, height: 44, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(245,165,36,.16)", color: "#b7791f", flex: "0 0 auto" }}><Flashlight size={22} /></span>
+        <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+          <b style={{ fontSize: 15.5 }}>{t("flash.title")}</b>
+          <div className="muted" style={{ fontSize: 13 }}>{t("flash.sub")}</div>
+        </div>
+        <button type="button" className={`btn ${on ? "btn-danger" : "btn-ghost"}`} onClick={toggle} aria-pressed={on} data-testid="flash-toggle">{on ? t("flash.stop") : t("flash.start")}</button>
+      </div>
+      <label style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, fontSize: 14, cursor: "pointer" }}>
+        <input type="checkbox" checked={withSos} onChange={(e) => { setWithSos(e.target.checked); setFlashWithSos(e.target.checked); }} style={{ width: 20, height: 20, accentColor: "#e92546" }} data-testid="flash-with-sos" />
+        {t("flash.withSos")}
+      </label>
+      {note && <p className="muted" style={{ fontSize: 12.5, margin: "8px 0 0" }} role="status" data-testid="flash-note">{note}</p>}
     </div>
   );
 }

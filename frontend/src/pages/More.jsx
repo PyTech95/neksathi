@@ -2,12 +2,13 @@ import { Link } from "react-router-dom";
 import { COMPANY } from "@/lib/company";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
-import { QrCode, CreditCard, Lock, MapPin, Bell, Users, LifeBuoy, Settings as SettingsIcon, ShieldAlert, Car, Package, Receipt, Gift, ShoppingBag, ScanLine } from "lucide-react";
+import { QrCode, CreditCard, Lock, MapPin, Bell, Users, LifeBuoy, Settings as SettingsIcon, ShieldAlert, Car, Package, Receipt, Gift, ShoppingBag, ScanLine, FileText } from "lucide-react";
 
 // `title` stays English (used for the data-testid); tkey/dkey drive the display.
 const LINKS = [
   { to: "/vehicles", icon: Car, title: "Vehicles", tkey: "more.vehicles", dkey: "more.vehicles.sub" },
   { to: "/tags", icon: QrCode, title: "Tags", tkey: "more.tags", dkey: "more.tags.sub" },
+  { to: "/documents", icon: FileText, title: "Papers", tkey: "more.docs", dkey: "more.docs.sub" },
   { to: "/cards", icon: CreditCard, title: "Cards", tkey: "more.cards", dkey: "more.cards.sub" },
   { to: "/theft-protection", icon: Lock, title: "Anti-Theft", tkey: "more.antitheft", dkey: "more.antitheft.sub" },
   { to: "/safe-zones", icon: MapPin, title: "Safe Zones", tkey: "more.zones", dkey: "more.zones.sub" },

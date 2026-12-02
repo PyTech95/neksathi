@@ -1,3 +1,13 @@
+# December 2026: My papers with reminders, torch signal, first-run tour, 3 stickers per vehicle
+
+- **My papers** (More → My papers, side menu, and "Papers for this vehicle" on a vehicle page): keep Insurance, Pollution (PUC), Registration (RC), Driving licence, Permit, Fitness or any other paper. For each: which vehicle, the last valid day, the number and a photo. The list shows "Ended. Renew it", "Ends in 5 days" or "200 days left", the nearest date first. The app sends a reminder 30, 7 and 1 day before a paper ends, on the day, and once after (can be switched off for each paper). Free for every user.
+  - Server: `GET/POST /api/me/documents`, `GET/PUT/DELETE /api/me/documents/{id}`; reminders are sent by the six-hourly background job.
+- **Flash light signal** (Safety page): "Start" blinks the phone torch so people nearby can find you; it also blinks by itself when an SOS is sent (a tick box switches this off). Needs the new app build; it stops by itself after 2 minutes.
+- **First-time tour**: a new user sees four short screens once (Get a QR, Someone scans it, In danger? One tap, Keep your family close) with Next and Skip, then the "What is your name?" box.
+- **Stickers per vehicle**: Admin → Vehicle QR plans → "Stickers for one vehicle" (1 to 5; for example 3 = front glass, back glass, dashboard). The customer sees it in the plan; QR orders shows "Print 3 copies" and the sticker PDF has one page for each copy (the same QR on each).
+- The plan-ending push now opens My plans.
+- Video call from a scan (vehicle and tag) was already in the app; nothing changed there. IVR calling is not part of the app.
+
 # December 2026: second ease-of-use pass (scan page, admin getting started, distributor hints)
 
 - **Stranger who scans a QR**: "Emergency" is now the first button (it was sixth), then Wrong parking and the rest.

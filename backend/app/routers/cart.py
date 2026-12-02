@@ -133,7 +133,7 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
             **pack_fields,
             "tokens_used": 0, "discount_paise": ref_disc + wallet_used + c_disc + pack_disc, "currency": "INR",
             "address": body.address.model_dump(), "status": "pending_payment",
-            "payment_id": None, "paid": False, "sticker_code": None,
+            "payment_id": None, "paid": False, "sticker_code": None, "sticker_count": int(plan.get("sticker_count") or 1),
             "timeline": [{"status": "pending_payment", "at": now}], "created_at": now,
         })
     total = sum(d["amount_paise"] for d in docs)

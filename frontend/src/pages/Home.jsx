@@ -10,6 +10,7 @@ import {
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import WelcomeName, { nameMissing } from "@/components/WelcomeName";
+import AppTour from "@/components/AppTour";
 import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
 import { formatPlate } from "@/lib/vehicleData";
@@ -130,6 +131,7 @@ export default function Home() {
 
   return (
     <div className="ns-page ns-home" data-testid="home-page">
+      <AppTour />
       <WelcomeName />
       <header className="ns-hero">
         <div style={{ fontSize: 13.5, opacity: 0.9 }}>{fullName ? `${t(greetingKey())}, ${fullName}` : t(greetingKey())}</div>

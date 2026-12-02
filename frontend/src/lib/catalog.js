@@ -46,7 +46,8 @@ export function planFeatures(product, plan) {
   if (!plan) return [];
   const own = (plan.features || []).filter((f) => !isVehicleLine(f));
   if (product?.kind === "vehicle") {
-    return uniqueFeatures(Number(plan.vehicle_limit) > 1 ? [vehicleLine(plan.vehicle_limit)] : [], own);
+    const stickers = Number(plan.sticker_count) > 1 ? [`${plan.sticker_count} stickers for your vehicle (front, back, dashboard)`] : [];
+    return uniqueFeatures([...(Number(plan.vehicle_limit) > 1 ? [vehicleLine(plan.vehicle_limit)] : []), ...stickers], own);
   }
   return uniqueFeatures(own.length ? own : TAG_FEATURES[product?.type] || []);
 }

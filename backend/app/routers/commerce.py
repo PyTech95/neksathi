@@ -591,7 +591,7 @@ async def order_create(body: OrderCreateIn, user: dict = Depends(current_user)):
         "tokens_used": tokens_used, "discount_paise": discount, "currency": "INR",
         "address": body.address.model_dump(), "status": "pending_payment",
         "provider": prov["provider"], "provider_order_id": prov["order_id"],
-        "payment_id": None, "paid": False, "sticker_code": None,
+        "payment_id": None, "paid": False, "sticker_code": None, "sticker_count": int(plan.get("sticker_count") or 1),
         "timeline": [{"status": "pending_payment", "at": now_utc()}], "created_at": now_utc(),
     }
     await db.qr_orders.insert_one(dict(doc))
@@ -638,7 +638,7 @@ async def tag_order_create(body: TagOrderCreateIn, user: dict = Depends(current_
         "tokens_used": tokens_used, "discount_paise": discount, "currency": "INR",
         "address": body.address.model_dump(), "status": "pending_payment",
         "provider": prov["provider"], "provider_order_id": prov["order_id"],
-        "payment_id": None, "paid": False, "sticker_code": None,
+        "payment_id": None, "paid": False, "sticker_code": None, "sticker_count": int(plan.get("sticker_count") or 1),
         "timeline": [{"status": "pending_payment", "at": now_utc()}], "created_at": now_utc(),
     }
     await db.qr_orders.insert_one(dict(doc))
@@ -915,6 +915,7 @@ def _order_out(o: dict, doc: Optional[dict] = None) -> dict:
         "id": o["id"], "status": o["status"], "product_type": product,
         "number_plate": o.get("number_plate"), "tag_type": o.get("tag_type"),
         "plan_name": o.get("plan_name"), "validity_days": o.get("validity_days"),
+        "sticker_count": int(o.get("sticker_count") or 1),
         "amount_paise": o.get("amount_paise"), "address": o.get("address"),
         "timeline": [{"status": t["status"], "at": _aware(t["at"]).isoformat()} for t in o.get("timeline", [])],
         "created_at": _aware(o.get("created_at")).isoformat() if o.get("created_at") else None,
@@ -1486,7 +1487,11 @@ async def admin_order_sticker_pdf(oid: str, request: Request, _: dict = Depends(
     from PIL import Image  # local import; PIL is already a dependency (sticker renderer)
     img = Image.open(io.BytesIO(png)).convert("RGB")
     buf = io.BytesIO()
-    img.save(buf, format="PDF", resolution=150.0)
+    # A plan can send several stickers for one vehicle (front, back, dashboard):
+    # the same sticker, one page each.
+    o = await db.qr_orders.find_one({"id": oid}, {"sticker_count": 1}) or {}
+    copies = max(1, min(5, int(o.get("sticker_count") or 1)))
+    img.save(buf, format="PDF", resolution=150.0, save_all=True, append_images=[img] * (copies - 1))
     return StreamingResponse(io.BytesIO(buf.getvalue()), media_type="application/pdf",
                              headers={"Content-Disposition": f'attachment; filename="{base}.pdf"'})
 

@@ -82,6 +82,7 @@ def plan_out(p: dict) -> PlanOut:
         interval=p.get("interval", "month"),
         validity_days=int(p.get("validity_days") or (365 if p.get("interval") == "year" else 30)),
         vehicle_limit=p.get("vehicle_limit", 1),
+        sticker_count=int(p.get("sticker_count") or 1),
         features=p.get("features", []),
         active=bool(p.get("active", True)),
         popular=bool(p.get("popular", False)),

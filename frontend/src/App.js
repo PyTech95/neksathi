@@ -17,6 +17,7 @@ import Checkout from "@/pages/Checkout";
 import Paid from "@/pages/Paid";
 import Activate from "@/pages/Activate";
 import MyPlans from "@/pages/MyPlans";
+import Documents from "@/pages/Documents";
 import HelpCenter from "@/pages/HelpCenter";
 import VehicleDetail from "@/pages/VehicleDetail";
 import Alerts from "@/pages/Alerts";
@@ -259,6 +260,7 @@ function Shell() {
           <Route path="/paid/:cartId" element={<Protected><Paid /></Protected>} />
           <Route path="/activate" element={<Protected><Activate /></Protected>} />
           <Route path="/my-plans" element={<Protected><MyPlans /></Protected>} />
+          <Route path="/documents" element={<Protected><Documents /></Protected>} />
           <Route path="/get-help" element={<Protected><HelpCenter /></Protected>} />
           <Route path="/pay/return" element={<PayReturnGate />} />
           <Route element={<Protected dealerOnly><DealerLayout /></Protected>}>

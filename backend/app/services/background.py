@@ -258,7 +258,7 @@ async def _subscription_reminder_scanner():
                             msg = f"Protection for {label} expires in {days_left} day{plural}. Renew to stay protected."
                     try:
                         await send_push(recipients=[owner_id], data={
-                            "title": title, "message": msg, "action_url": "/subscription"},
+                            "title": title, "message": msg, "action_url": "/my-plans"},
                             idempotency_key=f"renew-{doc['id']}-{bucket}")
                     except Exception:
                         pass
@@ -270,6 +270,12 @@ async def _subscription_reminder_scanner():
                             pass
         except Exception as e:
             log.warning("subscription reminder scanner: %s", e)
+        # Vehicle papers (insurance, PUC…) that end soon: same six-hourly pass.
+        try:
+            from app.routers.documents import send_document_reminders
+            await send_document_reminders()
+        except Exception as e:
+            log.warning("document reminder scanner: %s", e)
         await asyncio.sleep(21600)  # every 6 hours
 
 

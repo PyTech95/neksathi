@@ -835,4 +835,76 @@ public class NekNativePlugin extends Plugin {
             }
         }).start();
     }
+
+    // ---- Torch (flash light) ------------------------------------------------
+    // {mode: "on" | "off" | "sos"}. "sos" blinks the back flash so people nearby
+    // can see where help is needed; it stops by itself after two minutes.
+    private final android.os.Handler torchHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable torchBlink;
+    private boolean torchLit = false;
+
+    private String torchCameraId() throws Exception {
+        android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+        for (String id : cm.getCameraIdList()) {
+            android.hardware.camera2.CameraCharacteristics c = cm.getCameraCharacteristics(id);
+            Boolean flash = c.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+            Integer facing = c.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+            if (Boolean.TRUE.equals(flash) && facing != null && facing == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK) return id;
+        }
+        return null;
+    }
+
+    private void setTorch(boolean on) {
+        if (android.os.Build.VERSION.SDK_INT < 23) return;
+        try {
+            String id = torchCameraId();
+            if (id == null) return;
+            android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+            cm.setTorchMode(id, on);
+            torchLit = on;
+        } catch (Exception ignored) {
+            // the camera is in use (a photo is being taken): the next blink tries again
+        }
+    }
+
+    private void stopTorch() {
+        if (torchBlink != null) torchHandler.removeCallbacks(torchBlink);
+        torchBlink = null;
+        setTorch(false);
+    }
+
+    @PluginMethod
+    public void torch(PluginCall call) {
+        String mode = call.getString("mode", "off");
+        if (android.os.Build.VERSION.SDK_INT < 23) {
+            call.reject("flash light not available");
+            return;
+        }
+        try {
+            if (torchCameraId() == null) {
+                call.reject("no flash light on this phone");
+                return;
+            }
+        } catch (Exception e) {
+            call.reject("flash light not available");
+            return;
+        }
+        stopTorch();
+        if ("on".equals(mode)) {
+            setTorch(true);
+        } else if ("sos".equals(mode)) {
+            final long until = System.currentTimeMillis() + 120000L;
+            torchBlink = new Runnable() {
+                @Override public void run() {
+                    if (System.currentTimeMillis() > until) { stopTorch(); return; }
+                    setTorch(!torchLit);
+                    torchHandler.postDelayed(this, 350);
+                }
+            };
+            torchHandler.post(torchBlink);
+        }
+        JSObject r = new JSObject();
+        r.put("mode", mode);
+        call.resolve(r);
+    }
 }

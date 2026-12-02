@@ -6,6 +6,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import BottomSheet from "@/components/BottomSheet";
+import { useTourDone } from "@/components/AppTour";
 
 export const nameMissing = (user) => {
   const n = (user?.name || "").trim();
@@ -20,7 +21,8 @@ export default function WelcomeName() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [later, setLater] = useState(() => { try { return sessionStorage.getItem(SKIP) === "1"; } catch { return false; } });
-  if (!nameMissing(user) || later) return null;
+  const toured = useTourDone();
+  if (!nameMissing(user) || later || !toured) return null;
 
   const skip = () => { try { sessionStorage.setItem(SKIP, "1"); } catch { /* fine */ } setLater(true); };
   const save = async (e) => {

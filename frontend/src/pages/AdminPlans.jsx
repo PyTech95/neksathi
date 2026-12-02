@@ -7,7 +7,7 @@ import FeaturePicker from "@/components/FeaturePicker";
 import { VEHICLE_FEATURES, uniqueFeatures, vehicleLine, isVehicleLine } from "@/lib/planFeatures";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString()}`;
-const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, features: [], vehicle_line: true, active: true, popular: false, applies_to: [], services: ["theft", "family", "zones", "sos_plus", "road"] };
+const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, sticker_count: 1, features: [], vehicle_line: true, active: true, popular: false, applies_to: [], services: ["theft", "family", "zones", "sos_plus", "road"] };
 // Which vehicles a plan is for. None ticked = every vehicle type.
 const FOR_TYPES = [["car", "Car"], ["bike", "Bike"], ["tractor", "Tractor"], ["commercial", "Commercial"], ["other", "Other"]];
 const forText = (list) => (list && list.length ? list.map((k) => (FOR_TYPES.find(([v]) => v === k) || [k, k])[1]).join(", ") : "All vehicles");
@@ -30,7 +30,7 @@ export default function AdminPlans() {
       code: p.code, name: p.name, description: p.description || "",
       price_rupees: String((p.price_cents || 0) / 100), currency: p.currency || "INR",
       validity_days: p.validity_days || (p.interval === "year" ? 365 : 30),
-      interval: p.interval || "month", vehicle_limit: p.vehicle_limit || 1,
+      interval: p.interval || "month", vehicle_limit: p.vehicle_limit || 1, sticker_count: p.sticker_count || 1,
       // The "1 vehicle / Up to 5 vehicles" line is kept apart: it follows the vehicle limit.
       features: (p.features || []).filter((f) => !isVehicleLine(f)),
       vehicle_line: (p.features || []).some(isVehicleLine) || (p.features || []).length === 0,
@@ -48,7 +48,7 @@ export default function AdminPlans() {
       code: form.code.trim(), name: form.name.trim(), description: form.description.trim() || null,
       price_cents: Math.round(Number(form.price_rupees || 0) * 100), currency: form.currency,
       validity_days: Number(form.validity_days) || 30,
-      interval: form.interval, vehicle_limit: Number(form.vehicle_limit) || 1,
+      interval: form.interval, vehicle_limit: Number(form.vehicle_limit) || 1, sticker_count: Number(form.sticker_count) || 1,
       features: [...(form.vehicle_line ? [vehicleLine(form.vehicle_limit)] : []), ...form.features], active: form.active, popular: form.popular,
       applies_to: form.applies_to, services: form.services,
     };
@@ -66,7 +66,7 @@ export default function AdminPlans() {
   };
   const reactivate = async (p) => { await api.put(`/admin/plans/${p.id}`, {
     code: p.code, name: p.name, description: p.description || null, price_cents: p.price_cents,
-    currency: p.currency, validity_days: p.validity_days || 30, interval: p.interval, vehicle_limit: p.vehicle_limit, features: p.features || [], active: true, popular: !!p.popular,
+    currency: p.currency, validity_days: p.validity_days || 30, interval: p.interval, vehicle_limit: p.vehicle_limit, sticker_count: p.sticker_count || 1, features: p.features || [], active: true, popular: !!p.popular,
     applies_to: p.applies_to || [], ...(p.services != null ? { services: p.services } : {}),
   }); load(); };
 
@@ -91,7 +91,7 @@ export default function AdminPlans() {
               <h3 style={{ fontSize: 20, margin: "12px 0 4px" }}>{p.name}</h3>
               <div className="stat-num neon" style={{ fontSize: 28 }}>{rupee(p.price_cents)}<span className="muted" style={{ fontSize: 14 }}> · {p.validity_days || 30} days</span></div>
               {p.description && <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>{p.description}</p>}
-              <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>Up to {p.vehicle_limit} vehicle{p.vehicle_limit > 1 ? "s" : ""}</p>
+              <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>Up to {p.vehicle_limit} vehicle{p.vehicle_limit > 1 ? "s" : ""}{p.sticker_count > 1 ? ` · ${p.sticker_count} stickers for each vehicle` : ""}</p>
               <p style={{ fontSize: 13, marginTop: 4 }} data-testid={`plan-for-${p.code}`}><b>For:</b> {forText(p.applies_to)}</p>
               <p style={{ fontSize: 13, marginTop: 2 }} data-testid={`plan-services-${p.code}`}><b>Unlocks:</b> {servicesText(p.services)}</p>
               <ul className="muted" style={{ fontSize: 13, margin: "10px 0 14px", paddingLeft: 18 }}>
@@ -126,6 +126,12 @@ export default function AdminPlans() {
                 <div className="field"><label>Validity (days)</label><input className="input" type="number" min="1" max="3650" value={form.validity_days} onChange={set("validity_days")} required data-testid="plan-validity" placeholder="30" /><small className="muted" style={{ fontSize: 11 }}>e.g. 30 = 1 month, 120 = 4 months, 365 = 1 year</small></div>
               </div>
               <div className="field"><label>Vehicle limit</label><input className="input" type="number" min="1" max="999" value={form.vehicle_limit} onChange={set("vehicle_limit")} required data-testid="plan-vehicle-limit" /></div>
+              <div className="field"><label>Stickers sent for one vehicle</label>
+                <select className="input" value={form.sticker_count} onChange={set("sticker_count")} data-testid="plan-sticker-count">
+                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 1 ? "1 sticker" : `${n} stickers (the same QR on each)`}</option>)}
+                </select>
+                <small className="muted" style={{ fontSize: 11.5 }}>For example 3: front glass, back glass and dashboard. The order shows how many to print.</small>
+              </div>
               <p className="muted" style={{ fontSize: 12, marginTop: -4, marginBottom: 12 }}>All Nek Sathi plans are <b>yearly</b> — set the validity above (e.g. 365 days).</p>
               <div className="field" data-testid="plan-for">
                 <label>This plan is for</label>

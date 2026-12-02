@@ -255,6 +255,7 @@ export default function TopNav() {  const { user, logout } = useAuth();
                   <Link to="/family" data-testid="m-family"><Users size={18} /> Family</Link>
                   <Link to="/scanner" data-testid="m-scanner"><ScanLine size={18} /> Scan QR</Link>
                   <div className="mobile-drawer-sep">Vehicle & QR</div>
+                  <Link to="/documents" data-testid="m-docs"><BookOpen size={18} /> My papers</Link>
                   <Link to="/tags" data-testid="m-tags"><QrCode size={18} /> Tags</Link>
                   <Link to="/cards" data-testid="m-cards"><CreditCard size={18} /> Cards</Link>
                   <Link to="/theft-protection" data-testid="m-theft"><Lock size={18} /> Anti-Theft</Link>

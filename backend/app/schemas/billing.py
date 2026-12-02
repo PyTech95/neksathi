@@ -15,6 +15,7 @@ class PlanOut(BaseModel):
     interval: str  # "month" | "year"
     validity_days: int = 30  # how many days the plan stays active
     vehicle_limit: int
+    sticker_count: int = 1          # stickers sent for one vehicle (the same QR on each)
     features: List[str] = []
     active: bool = True
     popular: bool = False
@@ -36,6 +37,7 @@ class PlanIn(BaseModel):
     interval: str = "year"   # all plans are yearly in Nek Sathi
     validity_days: int = Field(default=365, ge=1, le=3650)
     vehicle_limit: int = Field(default=1, ge=1, le=999)
+    sticker_count: int = Field(default=1, ge=1, le=5)
     features: List[str] = []
     active: bool = True
     popular: bool = False

@@ -114,6 +114,7 @@ export default function VehicleDetail() {
             <button className={`btn btn-block ${v.qr_paused ? "btn-danger" : "btn-ghost"}`} onClick={togglePause} style={{ marginTop: 10 }} data-testid="toggle-qr-pause">
               {v.qr_paused ? <><PlayCircle size={16} /> QR paused — resume scanning</> : <><PauseCircle size={16} /> Pause this QR</>}
             </button>
+            <Link to={`/documents?vehicle=${id}`} className="btn btn-ghost btn-block" style={{ marginTop: 10 }} data-testid="vehicle-docs-link">Papers of this vehicle (insurance, PUC…)</Link>
             <Link to={`/track/${id}`} className="btn btn-ghost btn-block" style={{ marginTop: 10 }} data-testid="live-tracking-link"><Navigation size={16} /> Live tracking & speed</Link>
             <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={createInvite} disabled={inviteBusy} data-testid="invite-family-btn"><Users size={16} /> {inviteBusy ? "Generating…" : "Invite family"}</button>
             {inviteUrl && (() => {
