@@ -13,6 +13,11 @@ node tools/e2e/journey.cjs         # terminal 2: login, buy, family, timer, SOS,
 node tools/e2e/journey2.cjs        #   activate a sticker, distributor sale, reset password, EVERY GET endpoint
 node tools/e2e/crawl.cjs           #   every screen for public, customer, admin, distributor (add "customer hi dark" for Hindi + dark)
 node tools/e2e/ui.cjs 9811100050   #   the main journey by hand: OTP login -> Buy a QR -> pay -> scan -> emergency alert -> owner's Alerts
+node tools/e2e/ui2.cjs             #   reset password, My papers, Activate my QR, timer, fake call, lost mode, scan languages
+node tools/e2e/access.cjs          #   nobody reads or changes what is not theirs (customer / distributor / no login)
+node tools/e2e/crawl.cjs public,customer,admin,dealer hi dark 320   # every screen in Hindi, dark, smallest phone
+node tools/e2e/fuzz.cjs            #   LAST: every write endpoint with schema-built data (it spoils the test data; restart the backend after it)
+node tools/e2e/getsweep.cjs        #   every GET again on that data
 ```
 
 Each script prints only what is wrong ("JOURNEY bad: 0", "NO ISSUES"). `GET …/sticker.png` answering 409 right after a

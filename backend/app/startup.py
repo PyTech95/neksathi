@@ -405,6 +405,16 @@ async def on_startup():
         if adm and _vp("admin1234", adm.get("password_hash") or "") and not adm.get("must_change_password"):
             await db.users.update_one({"id": adm["id"]}, {"$set": {"must_change_password": True}})
             log.warning("Admin %s still uses the default password: a change is required at next login", admin_email)
+        # "Change it at next login" does not help when the next person to log in is
+        # a stranger who knows the built-in password. If other admins exist, this
+        # account is a leftover: switch it off (an admin can switch it on again in
+        # Admin > Team, or set ADMIN_PASSWORD). The only admin of a new install is
+        # left alone, so the first login still works.
+        if adm and _vp("admin1234", adm.get("password_hash") or "") and not adm.get("suspended"):
+            others = await db.users.count_documents({"is_admin": True, "id": {"$ne": adm["id"]}, "suspended": {"$ne": True}})
+            if others:
+                await db.users.update_one({"id": adm["id"]}, {"$set": {"suspended": True, "suspended_reason": "built-in default password"}})
+                log.warning("Admin %s still had the built-in default password while other admins exist: the account is switched off", admin_email)
     except Exception as e:
         log.warning("default password check: %s", e)
 

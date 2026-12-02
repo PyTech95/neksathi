@@ -4,6 +4,7 @@ knows how many copies to print."""
 import asyncio
 
 import pytest
+from fastapi import HTTPException
 from mongomock_motor import AsyncMongoMockClient
 from pydantic import ValidationError
 
@@ -65,3 +66,21 @@ def test_sticker_count_is_between_1_and_5():
     for bad in (0, 6):
         with pytest.raises(ValidationError):
             _plan("x", sticker_count=bad)
+
+
+def test_a_plan_code_cannot_be_changed_to_one_in_use(monkeypatch):
+    db = _db(monkeypatch)
+
+    async def go():
+        a = await AC.admin_create_plan(_plan("gold"), ADMIN)
+        b = await AC.admin_create_plan(_plan("silver"), ADMIN)
+        try:
+            await AC.admin_update_plan(b.id, _plan("gold"), ADMIN)
+            clash = 200
+        except HTTPException as e:
+            clash = e.status_code
+        same = await AC.admin_update_plan(b.id, _plan("silver", sticker_count=2), ADMIN)     # its own code is fine
+        return clash, same
+
+    clash, same = asyncio.run(go())
+    assert clash == 409 and same.code == "silver" and same.sticker_count == 2

@@ -1,3 +1,12 @@
+# December 2026: second whole-app check, three more fixes
+
+A second pass, done differently from the first: a scan of all backend code for names used without an import, all text keys used by the app against the English and Hindi lists (1,552 keys in each, none missing), every write endpoint (241) called with data built from its own schema, 341 access checks (a customer, a distributor or a visitor without login cannot read or change what is not theirs), all 99 screens in Hindi + dark on the smallest phone width with real data, and seven more journeys by hand (reset password, My papers, Activate my QR, timer, fake call, lost mode, scan languages). The native patch script was run on a throwaway Android project.
+
+Fixed:
+- **Connecting Google Drive would crash** (a missing import in `routers/integrations.py`). A new test fails if any backend file uses a name it does not import.
+- **Changing a vehicle plan's code to one already in use** gave a server error; now it answers "Plan code already exists".
+- **The built-in admin account** (`admin@safeqr.com`, password known from the code) is switched off at server start when it still has the built-in password and another admin exists. Before, it only asked for a new password at the next login, which a stranger could also do. The only admin of a new install is left alone. To use that account again, another admin switches it on in Admin → Team and sets a new password, or set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env`.
+
 # December 2026: whole-app test with a real server, and four fixes it found
 
 The real backend was run on an in-memory database and the real app was driven in a phone-size browser: every GET endpoint (153), every screen for customer (39), admin (29), distributor (6), organisation (2) and public pages (23), and the main journeys end to end (OTP login → Buy a QR → pay → scan → emergency alert → owner's Alerts; activate a shop sticker; distributor sale; reset password; school tag). The scripts are in `tools/e2e/` (see its README).

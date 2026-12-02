@@ -429,6 +429,9 @@ async def admin_update_plan(plan_id: str, payload: PlanIn, _: dict = Depends(req
     row = await db.plans.find_one({"id": plan_id})
     if not row:
         raise HTTPException(status_code=404, detail="Plan not found")
+    # the code is unique: a clear answer instead of a server error
+    if payload.code != row.get("code") and await db.plans.find_one({"code": payload.code, "id": {"$ne": plan_id}}):
+        raise HTTPException(status_code=409, detail="Plan code already exists")
     update = payload.model_dump(); update["interval"] = "year"   # yearly only
     if "services" not in payload.model_fields_set:      # an older admin page: keep the plan's services
         update.pop("services", None)

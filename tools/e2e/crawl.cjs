@@ -13,13 +13,13 @@ const ids = { '/vehicle/:id': st.vehicleId, '/tag/:id': st.tagId, '/track/:id': 
 const fill = (p) => { if (ids[p]) return p.replace(/:[A-Za-z]+/, ids[p]); return p.includes(':') || p.includes('*') ? null : p; };
 const role = (r) => r.path.startsWith('/admin') ? 'admin' : r.path.startsWith('/dealer') ? 'dealer' : r.path.startsWith('/org') ? 'org' : /<Protected>|PayReturnGate/.test(r.el) ? 'customer' : 'public';
 const only = process.argv[2] ? process.argv[2].split(',') : null;
-const lang = process.argv[3] || 'en', theme = process.argv[4] || 'light';
+const lang = process.argv[3] || 'en', theme = process.argv[4] || 'light', W = Number(process.argv[5] || 360);
 server.listen(8766, async () => {
   const b = await chromium.launch(); const report = []; const counts = {};
   for (const who of ['public', 'customer', 'admin', 'dealer', 'org']) {
     if (only && !only.includes(who)) continue;
     const token = { customer: st.customer, admin: st.admin, dealer: st.dealer, org: st.org }[who];
-    const ctx = await b.newContext({ viewport: { width: 360, height: 760 }, geolocation: { latitude: 28.4595, longitude: 77.0266 }, permissions: ['geolocation'] });
+    const ctx = await b.newContext({ viewport: { width: W, height: 760 }, geolocation: { latitude: 28.4595, longitude: 77.0266 }, permissions: ['geolocation'] });
     await ctx.addInitScript(([t, l, th]) => { try { if (t) localStorage.setItem('nk_token', t); localStorage.setItem('nk_lang', l); localStorage.setItem('nk_theme', th); localStorage.setItem('ns_tour_done', '1'); } catch (e) {} }, [token || '', lang, theme]);
     await ctx.route('**/api/**', async (route) => { const u = new URL(route.request().url()); try { const resp = await route.fetch({ url: API + u.pathname + u.search }); await route.fulfill({ response: resp }); } catch (e) { await route.abort(); } });
     const list = routes.filter((r) => role(r) === who).map((r) => ({ ...r, url: fill(r.path) })).filter((r) => r.url);
@@ -43,6 +43,6 @@ server.listen(8766, async () => {
     }
     await ctx.close();
   }
-  console.log('screens:', JSON.stringify(counts), `lang=${lang} theme=${theme}`); console.log(report.length ? report.join('\n') : 'NO ISSUES');
+  console.log('screens:', JSON.stringify(counts), `lang=${lang} theme=${theme} width=${W}`); console.log(report.length ? report.join('\n') : 'NO ISSUES');
   await b.close(); server.close();
 });

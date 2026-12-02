@@ -14,7 +14,7 @@ from app.config import JWT_ALGORITHM, JWT_SECRET, log
 from app.db import db
 from app.schemas import DriveEvidenceIn, GDriveConfigIn
 from app.security import current_user, require_admin
-from app.services.gdrive import GDRIVE_SCOPES, _decode_data_url, _gdrive_cfg, _gdrive_client_config, _gdrive_upload
+from app.services.gdrive import GDRIVE_SCOPES, GFlow, _decode_data_url, _gdrive_cfg, _gdrive_client_config, _gdrive_upload
 from app.utils import now_utc
 
 router = APIRouter()
