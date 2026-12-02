@@ -89,7 +89,7 @@ export default function AdminOrders() {
     try {
       const url = await stickerBlob(o);
       const a = document.createElement("a");
-      a.href = url; a.download = `neksathi-${(o.number_plate || o.id)}-${o.sticker_code || ""}.png`;
+      a.href = url; a.download = `neksathi-${(o.number_plate || o.id)}.png`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (e) { alert(e?.response?.data?.detail || "Could not download sticker"); }
@@ -112,7 +112,7 @@ export default function AdminOrders() {
       const r = await api.get(`/admin/orders/${o.id}/sticker.pdf`, { responseType: "blob" });
       const url = URL.createObjectURL(r.data);
       const a = document.createElement("a");
-      a.href = url; a.download = `neksathi-${(o.number_plate || o.id)}-${o.sticker_code || ""}.pdf`;
+      a.href = url; a.download = `neksathi-${(o.number_plate || o.id)}.pdf`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (e) { alert(e?.response?.data?.detail || "Could not download PDF"); }
@@ -145,7 +145,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
 <div class="nm">${esc(a.name || o.user?.name)}</div>
 <div class="ad">${esc(a.line1)}${a.line2 ? ", " + esc(a.line2) : ""}<br/>${esc(a.city)} - ${esc(a.pincode)}${a.landmark ? "<br/>Landmark: " + esc(a.landmark) : ""}</div>
 <div class="ph">📞 ${esc(a.phone || o.user?.phone)}</div>
-<div class="meta">${o.product_type === "tag" ? "Tag" : "Vehicle"}: ${esc(o.number_plate)} · ${esc(o.plan_name)}${o.sticker_code ? " · CODE " + esc(o.sticker_code) : ""}</div>
+<div class="meta">${o.product_type === "tag" ? "Tag" : "Vehicle"}: ${esc(o.number_plate)} · ${esc(o.plan_name)}</div>
 </div><script>window.onload=function(){setTimeout(function(){window.print();},250);}</script></body></html>`);
     w.document.close();
   };
@@ -224,7 +224,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                       <td style={td}>
                         {o.sticker_ready ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid={`sticker-${o.id}`}>
-                            {o.sticker_code && <span className="muted" style={{ fontSize: 11 }}><QrCode size={11} style={{ verticalAlign: "-1px" }} /> CODE {o.sticker_code}</span>}
+                            
                             <div style={{ display: "flex", gap: 6 }}>
                               <button className="btn btn-primary btn-sm" style={{ padding: "6px 10px" }} onClick={() => downloadSticker(o)} data-testid={`dl-sticker-${o.id}`}><Download size={13} /> PNG</button>
                               <button className="btn btn-ghost btn-sm" style={{ padding: "6px 10px" }} onClick={() => downloadStickerPdf(o)} data-testid={`pdf-sticker-${o.id}`}><FileText size={13} /> PDF</button>

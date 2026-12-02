@@ -849,3 +849,21 @@ html:not([data-theme="light"]) .ns-bigtile-dark { background: #2c2c3c; }
 .ns-setrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; border: none; background: none; font: inherit; color: var(--text); text-align: left; padding: 8px 2px; cursor: pointer; box-sizing: border-box; }
 .ns-setgroup > .ns-setrow + .ns-setrow { border-top: 1px solid var(--panel-brd); }
 .ns-setrow:active { opacity: .7; }
+/* The bottom menu's real height (set by BottomNav as --nav-h). */
+body.has-bottomnav { padding-bottom: calc(var(--nav-h, 70px) + 6px); }
+body.has-bottomnav .ns-cartbar { bottom: var(--nav-h, 64px); padding-bottom: 12px; }
+
+/* ---- never wider than the phone (Dec 2026) ----
+   A grid column sized "auto"/"1fr" grows to fit text that cannot wrap and then
+   pushes the whole page sideways. minmax(0, 1fr) keeps every column inside the
+   screen; long words wrap instead. */
+.grid { grid-template-columns: minmax(0, 1fr); }
+.grid > * { min-width: 0; }
+@media (min-width: 720px) {
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.ns-page, .ns-card, .glass { min-width: 0; overflow-wrap: anywhere; }
+.ns-page > * { min-width: 0; }
+img, video, canvas, svg { max-width: 100%; }

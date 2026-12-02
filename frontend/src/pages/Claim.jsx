@@ -72,7 +72,7 @@ export default function Claim() {
             <div data-testid="claim-activate">
               <div className="center"><div className="brand-badge" style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>{isTag ? <TagIcon size={26} /> : <QrCode size={26} />}</div></div>
               <h1 className="center" style={{ fontSize: 26, marginTop: 14 }}>Activate your <span className="neon">{isTag ? "ID tag" : "QR"}</span></h1>
-              <p className="center muted" style={{ marginBottom: 6 }}>Serial <b style={{ color: "#fff" }}>{serial}</b>{preview?.org_name ? <> · <b style={{ color: "#ffd0d8" }}>{preview.org_name}</b></> : null}</p>
+              {preview?.org_name ? <p className="center muted" style={{ marginBottom: 6 }}><b style={{ color: "var(--text)" }}>{preview.org_name}</b></p> : null}
               {!user && <p className="center muted" style={{ fontSize: 13, marginBottom: 14 }}>Log in / register to become the owner of this {isTag ? "tag" : "QR"}.</p>}
               <form onSubmit={activate}>
                 {isTag ? (

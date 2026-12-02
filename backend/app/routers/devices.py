@@ -24,6 +24,11 @@ def _device_out(d: dict) -> DeviceOut:
 
 @router.post("/devices", response_model=DeviceOut)
 async def register_device(payload: DeviceIn, user: dict = Depends(current_user)):
+    # Protecting a NEW phone needs the "Phone theft protection" service. Phones
+    # already protected keep working (lock, siren and recovery are never blocked).
+    from app.routers.services import has_service
+    if not await has_service(user["id"], "theft"):
+        raise HTTPException(status_code=403, detail="Get the \"Phone theft protection\" service to protect this phone.")
     doc = {"id": new_id(), "user_id": user["id"], "locked": False, "created_at": now_utc(),
            "last_seen": now_utc(), **payload.model_dump()}
     await db.devices.insert_one(dict(doc))

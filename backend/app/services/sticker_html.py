@@ -234,8 +234,8 @@ def build_sticker_sheet_images(items, per_row: int = 3) -> str:
     items = list(items)
     count = len(items)
     cards = "".join(
-        f'<div class="st"><img src="{du}" alt="{serial}" /><div class="sn">{serial}</div></div>'
-        for serial, du in items
+        f'<div class="st"><img src="{du}" alt="Nek Sathi QR sticker" /></div>'
+        for _serial, du in items
     )
     return f"""<!doctype html>
 <html lang="en">

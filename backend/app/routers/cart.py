@@ -28,14 +28,16 @@ MAX_ITEMS = 20
 
 
 class CartItemIn(BaseModel):
-    kind: Literal["vehicle", "tag"]
-    id: str = Field(min_length=1, max_length=64)        # the vehicle or tag (created first in the app)
+    kind: Literal["vehicle", "tag", "service"]
+    # the vehicle or tag (created first in the app); for a safety service, the service plan
+    id: str = Field(min_length=1, max_length=64)
     plan_id: str = Field(min_length=1, max_length=64)
 
 
 class CartIn(BaseModel):
     items: List[CartItemIn] = Field(min_length=1, max_length=MAX_ITEMS)
-    address: C.AddressIn
+    # needed only when a sticker is bought (safety services are not shipped)
+    address: Optional[C.AddressIn] = None
     use_wallet: bool = False
     coupon_code: Optional[str] = None
 
@@ -49,6 +51,13 @@ class CartVerifyIn(BaseModel):
 
 async def _line(user: dict, item: CartItemIn) -> dict:
     """Check one item: it is the customer's, its plan exists, is on sale and is meant for it."""
+    if item.kind == "service":
+        plan = await db.service_plans.find_one({"id": item.plan_id})
+        if not plan:
+            raise HTTPException(404, "Service plan not found")
+        if plan.get("active") is False:
+            raise HTTPException(409, f'The plan "{plan.get("name")}" is no longer on sale.')
+        return {"item": item, "doc": None, "plan": plan, "price": int(plan.get("price_cents") or 0)}
     if item.kind == "tag":
         doc = await db.tags.find_one({"id": item.id, "owner_id": user["id"]})
         if not doc:
@@ -73,9 +82,11 @@ async def _line(user: dict, item: CartItemIn) -> dict:
 async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
     if not user.get("phone_verified"):
         raise HTTPException(403, "Please verify your mobile number before ordering a QR")
-    ids = [(i.kind, i.id) for i in body.items]
+    ids = [(i.kind, i.plan_id if i.kind == "service" else i.id) for i in body.items]
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "The same item is in the cart twice.")
+    if body.address is None and any(i.kind != "service" for i in body.items):
+        raise HTTPException(422, "Please add a delivery address for the sticker.")
     lines = [await _line(user, i) for i in body.items]
     lines.sort(key=lambda x: -x["price"])                   # discounts go on the most expensive item
 
@@ -92,6 +103,17 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
                 user, price, use_wallet=body.use_wallet, doc=doc, record_id=oid, coupon_disc=c_disc, supersede=False)
         else:
             c_disc, coupon, amount, ref_disc, wallet_used, hold_id, ref_ok = 0, None, price, 0, 0, None, False
+        common = {
+            "id": oid, "user_id": user["id"], "cart_id": cart_id, "cart_position": n,
+            "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
+            "referral_eligible": ref_ok, **C._coupon_fields(coupon, c_disc),
+            "plan_id": plan["id"], "plan_name": plan.get("name"), "validity_days": C.plan_validity(plan),
+            "amount_paise": amount, "base_amount_paise": price, "discount_paise": ref_disc + wallet_used + c_disc,
+            "currency": "INR", "payment_id": None, "paid": False, "created_at": now,
+        }
+        if item.kind == "service":
+            docs.append({**common, "kind": "service", "services": list(plan.get("services") or [])})
+            continue
         target = ({"tag_id": doc["id"], "tag_type": doc.get("tag_type"), "number_plate": doc.get("name")}
                   if item.kind == "tag" else {"vehicle_id": doc["id"], "number_plate": doc.get("number_plate")})
         docs.append({
@@ -107,53 +129,67 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
             "timeline": [{"status": "pending_payment", "at": now}], "created_at": now,
         })
     total = sum(d["amount_paise"] for d in docs)
-    prov = await C._provider_for(total, receipt=cart_id[:20], customer={
-        "id": user["id"], "phone": body.address.phone or user.get("phone"), "name": body.address.name})
+    name = body.address.name if body.address else (user.get("name") or "")
+    phone = (body.address.phone if body.address else None) or user.get("phone")
+    prov = await C._provider_for(total, receipt=cart_id[:20], customer={"id": user["id"], "phone": phone, "name": name})
     for d in docs:
         d.update({"provider": prov["provider"], "provider_order_id": prov["order_id"], "cart_total_paise": total})
-        await db.qr_orders.insert_one(dict(d))
+        if d.get("kind") == "service":
+            await db.service_orders.insert_one(dict(d))
+        else:
+            await db.qr_orders.insert_one(dict(d))
     first = docs[0]
-    names = ", ".join(f'{d.get("number_plate") or "QR"} ({d["plan_name"]})' for d in docs)
+    names = ", ".join(d["plan_name"] if d.get("kind") == "service" else f'{d.get("number_plate") or "QR"} ({d["plan_name"]})' for d in docs)
     return {
-        "cart_id": cart_id, "qr_order_ids": [d["id"] for d in docs],
+        "cart_id": cart_id, "qr_order_ids": [d["id"] for d in docs if d.get("kind") != "service"],
+        "service_order_ids": [d["id"] for d in docs if d.get("kind") == "service"],
         "provider_order_id": prov["order_id"], "amount_paise": total,
         "base_amount_paise": sum(d["base_amount_paise"] for d in docs),
         "referral_discount_paise": first["referral_discount_paise"], "wallet_used_paise": first["wallet_used_paise"],
         "coupon_discount_paise": int(first.get("coupon_discount_paise") or 0),
         "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **C._checkout_fields(prov),
         "name": "Nek Sathi", "description": names[:250],
-        "prefill": {"name": body.address.name, "contact": body.address.phone},
+        "prefill": {"name": name, "contact": phone},
     }
 
 
 @router.post("/cart/verify")
 async def cart_verify(body: CartVerifyIn, user: dict = Depends(current_user)):
+    from app.routers.services import mark_service_paid, service_order_out
     orders = [o async for o in db.qr_orders.find({"cart_id": body.cart_id, "user_id": user["id"]}).sort("cart_position", 1)]
-    if not orders:
+    svc = [o async for o in db.service_orders.find({"cart_id": body.cart_id, "user_id": user["id"]}).sort("cart_position", 1)]
+    if not orders and not svc:
         raise HTTPException(404, "Order not found")
+    both = sorted(orders + svc, key=lambda o: o.get("cart_position") or 0)
     unpaid = [o for o in orders if not o.get("paid")]
-    if unpaid:
-        first = orders[0]
+    unpaid_svc = [o for o in svc if not o.get("paid")]
+    if unpaid or unpaid_svc:
+        first = both[0]
         if first.get("superseded") and first.get("provider") in ("dry", "free"):
             raise HTTPException(409, "This checkout was replaced by a newer one. Please start again.")
-        total = sum(int(o.get("amount_paise") or 0) for o in orders)
+        total = sum(int(o.get("amount_paise") or 0) for o in both)
         pid = await C._confirm_payment(first, body, amount_paise=total)
         for o in unpaid:
             await C._mark_order_paid(o, pid)
+        for o in unpaid_svc:
+            await mark_service_paid(o, pid)
     out = []
     for o in orders:
         product, tid = C._order_target(o)
         doc = await C._coll(product).find_one({"id": tid}) if tid else None
         out.append({"id": o["id"], "product_type": product, "number_plate": o.get("number_plate"),
                     "plan_name": o.get("plan_name"), "plan": C.plan_state(doc) if doc else None})
-    return {"ok": True, "cart_id": body.cart_id, "orders": out}
+    services = [service_order_out(await db.service_orders.find_one({"id": o["id"]}) or o) for o in svc]
+    return {"ok": True, "cart_id": body.cart_id, "orders": out, "services": services}
 
 
 @router.get("/me/cart/{cart_id}")
 async def my_cart(cart_id: str, user: dict = Depends(current_user)):
     """The orders of one cart (the paid screen and order help)."""
+    from app.routers.services import service_order_out
     orders = [o async for o in db.qr_orders.find({"cart_id": cart_id, "user_id": user["id"]}).sort("cart_position", 1)]
-    if not orders:
+    svc = [o async for o in db.service_orders.find({"cart_id": cart_id, "user_id": user["id"]}).sort("cart_position", 1)]
+    if not orders and not svc:
         raise HTTPException(404, "Order not found")
     out = []
     for o in orders:
@@ -163,14 +199,16 @@ async def my_cart(cart_id: str, user: dict = Depends(current_user)):
         if product == "vehicle":
             row["vehicle_type"] = (doc or {}).get("vehicle_type") or "car"
         out.append(row)
-    return {"cart_id": cart_id, "paid": all(o.get("paid") for o in orders),
-            "amount_paise": sum(int(o.get("amount_paise") or 0) for o in orders),
-            "provider": orders[0].get("provider"), "orders": out}
+    both = orders + svc
+    return {"cart_id": cart_id, "paid": all(o.get("paid") for o in both),
+            "amount_paise": sum(int(o.get("amount_paise") or 0) for o in both),
+            "provider": both[0].get("provider"), "orders": out,
+            "services": [service_order_out(o) for o in svc]}
 
 
 # ----------------------------------------------------------- "Activate my QR"
 FIND_MSG = {
-    "empty": "Scan the QR on your sticker or type the 6-digit code printed on it.",
+    "empty": "Scan the QR on your sticker.",
     "item": "This QR is already set up for a vehicle or tag. Scan a new sticker.",
     "none": "We could not find this sticker. Check the code, or scan the QR.",
     "assigned": "This sticker is already activated.",

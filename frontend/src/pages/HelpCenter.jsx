@@ -27,7 +27,7 @@ export default function HelpCenter() {
     api.get("/support/tickets/me").then((r) => setTickets(Array.isArray(r.data) ? r.data.slice(0, 3) : [])).catch(() => {});
   }, []);
 
-  const first = (user?.name || "").trim().split(/\s+/)[0];
+  const fullName = (user?.name || "").trim().replace(/\s+/g, " ");
   const call = String(COMPANY.supportPhone || "").replace(/[^\d+]/g, "") || (chat ? `+${chat}` : "");
   const wa = (text) => `https://wa.me/${chat}?text=${encodeURIComponent(text)}`;
   const vars = { min: POLICY.deliveryDaysMin, max: POLICY.deliveryDaysMax, grace: POLICY.graceDays };
@@ -37,7 +37,7 @@ export default function HelpCenter() {
       <TopBar title={t("help.title")} />
 
       <section style={{ background: "#167a43", color: "#fff", borderRadius: 20, padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="ns-h2" style={{ fontSize: 21 }}>{first ? t("help.hiName", { name: first }) : t("help.hi")}</div>
+        <div className="ns-h2" style={{ fontSize: 21 }}>{fullName ? t("help.hiName", { name: fullName }) : t("help.hi")}</div>
         <div style={{ fontSize: 13.5, opacity: 0.92, lineHeight: 1.45 }}>{t("help.heroSub")}</div>
         {chat && (
           <a href={wa(t("help.waText"))} target="_blank" rel="noopener noreferrer" className="ns-btn ns-btn-white" style={{ minHeight: 52 }} data-testid="help-whatsapp">

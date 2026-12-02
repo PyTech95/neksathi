@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ServiceOffer } from "@/components/ServiceGate";
 import api from "@/lib/api";
 import { cacheGet, cacheSet } from "@/lib/cache";
 import { loadLeaflet } from "@/lib/leaflet";
@@ -350,7 +351,7 @@ export default function Family() {
       <p className="muted" style={{ marginTop: 0 }}>{t("fam.sub")}</p>
 
       {!data.in_family ? (
-        <div style={{ display: "grid", gridTemplateColumns: data.can_create ? "1fr 1fr" : "1fr", gap: 16 }} className="family-start">
+        <div style={{ display: "grid", gridTemplateColumns: data.can_create ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: 16 }} className="family-start">
           {data.can_create && (
           <div className="glass card-pad" style={{ padding: 24 }} data-testid="family-create-card">
             <Crown size={22} style={{ color: "#f5a524" }} /><h2 style={{ fontSize: 18, margin: "8px 0 4px" }}>{t("fam.createTitle")}</h2>
@@ -365,7 +366,12 @@ export default function Family() {
             <input className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder={t("fam.codePh")} data-testid="family-code-input" style={{ marginBottom: 10 }} />
             <button className="btn btn-primary btn-block" onClick={join} disabled={busy || !code.trim()} data-testid="family-join-btn">{busy ? <Loader2 className="spin" size={16} /> : t("fam.joinBtn")}</button>
           </div>
-          {!data.can_create && <p className="muted" style={{ fontSize: 12.5, gridColumn: "1/-1", margin: 0 }} data-testid="family-create-locked">Buy a Nek Sathi QR or tag to create your own family circle — you can still join one above with an invite code.</p>}
+          {!data.can_create && (
+            <div style={{ gridColumn: "1/-1", display: "flex", flexDirection: "column", gap: 8 }} data-testid="family-create-locked">
+              <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>{t("fam.lockedNote")}</p>
+              <ServiceOffer service="family" compact />
+            </div>
+          )}
           {err && <p style={{ color: "#ff7591", fontSize: 13, gridColumn: "1/-1" }} data-testid="family-error">{err}</p>}
         </div>
       ) : (

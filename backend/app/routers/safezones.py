@@ -4,7 +4,12 @@ import secrets
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from app.db import db
-from app.routers.commerce import has_active_service
+from app.routers.services import has_service
+
+
+async def has_active_service(user_id: str) -> bool:
+    """May this user CREATE a safe zone? (the "Safe zones" service; anyone may join one)"""
+    return await has_service(user_id, "zones")
 from app.schemas import GeofenceEventOut, SafeZoneIn, SafeZoneJoinIn, SafeZoneOut, ZoneMemberOut
 from app.security import current_user
 from app.services.alert_sound import sound_fields, sound_out
@@ -73,7 +78,7 @@ async def safe_zone_eligibility(user: dict = Depends(current_user)):
 async def add_safe_zone(payload: SafeZoneIn, user: dict = Depends(current_user)):
     # Only a user who has bought a Nek Sathi service can CREATE a zone; anyone can JOIN.
     if not await has_active_service(user["id"]):
-        raise HTTPException(status_code=403, detail="Buy a Nek Sathi QR or tag to create a safe zone. You can still join one with a code.")
+        raise HTTPException(status_code=403, detail="Get the \"Safe zones\" service to create a safe zone. You can still join one with a code.")
     ztype = payload.zone_type if payload.zone_type in ("home", "office") else "home"
     doc = {
         "id": new_id(), "owner_id": user["id"], "user_id": user["id"],  # user_id kept for back-compat

@@ -52,7 +52,7 @@ async def admin_referral_report(_: dict = Depends(require_admin)):
     made = await db.users.count_documents({"referred_by": {"$nin": [None, ""]}})
     bought = await db.users.count_documents({"referred_by": {"$nin": [None, ""]}, "referral_used": True})
     discount = 0
-    for coll in (db.qr_orders, db.recharges):
+    for coll in (db.qr_orders, db.recharges, db.service_orders):
         async for g in coll.aggregate([{"$match": {"paid": True, "referral_discount_paise": {"$gt": 0}}},
                                        {"$group": {"_id": None, "sum": {"$sum": "$referral_discount_paise"}}}]):
             discount += int(g["sum"])

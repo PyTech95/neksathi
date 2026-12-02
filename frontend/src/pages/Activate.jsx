@@ -1,9 +1,9 @@
 // "Activate my QR": for a customer who got a sticker from a shop or a
-// distributor. Scan it (or type the 6-digit code), say what it is for, and it is
+// distributor. Scan it (nothing is printed to type), say what it is for, and it is
 // set up. If it came without a plan, choose one and pay on the same screen.
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ScanLine, Search, BadgeCheck, Loader2, CheckCircle2, MessageCircle } from "lucide-react";
+import { ScanLine, BadgeCheck, Loader2, CheckCircle2, MessageCircle } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
@@ -102,19 +102,10 @@ export default function Activate() {
       {!done && (
         <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="act-scan-h">
           <h2 id="act-scan-h" className="ns-h3">{t("act.step1")}</h2>
-          <button type="button" className="ns-btn ns-btn-dark ns-btn-block" onClick={() => setScan(true)} data-testid="act-scan">
-            <ScanLine size={19} /> {t("act.scan")}
+          <button type="button" className="ns-btn ns-btn-dark ns-btn-block" onClick={() => setScan(true)} disabled={finding} data-testid="act-scan">
+            {finding ? <Loader2 size={19} className="spin" /> : <ScanLine size={19} />} {t("act.scan")}
           </button>
-          <div className="ns-field">
-            <label htmlFor="act-code">{t("act.orType")}</label>
-            <div className="ns-row" style={{ gap: 8 }}>
-              <input id="act-code" className="input" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") find(); }}
-                inputMode="text" autoCapitalize="characters" placeholder="482913" maxLength={60} style={{ flex: 1, minWidth: 0, fontSize: 18, letterSpacing: 1 }} data-testid="act-code" />
-              <button type="button" className="ns-btn" style={{ minHeight: 48 }} onClick={() => find()} disabled={finding} data-testid="act-find">
-                {finding ? <Loader2 size={17} className="spin" /> : <Search size={17} />} {t("act.find")}
-              </button>
-            </div>
-          </div>
+          <div className="ns-sub" style={{ fontSize: 13 }}>{t("act.scanHint")}</div>
         </section>
       )}
 
@@ -126,7 +117,7 @@ export default function Activate() {
             <span className="ns-tile tone-green"><BadgeCheck size={22} /></span>
             <div style={{ flex: 1 }}>
               <h2 id="act-found-h" className="ns-h3">{t("act.found")}</h2>
-              <div className="ns-sub">{found.serial_no}{found.shop ? ` · ${t("act.fromShop", { shop: found.shop })}` : ""}{found.org_name ? ` · ${found.org_name}` : ""}</div>
+              {(found.shop || found.org_name) && <div className="ns-sub">{[found.shop ? t("act.fromShop", { shop: found.shop }) : "", found.org_name || ""].filter(Boolean).join(" · ")}</div>}
             </div>
           </div>
           {isCard ? (

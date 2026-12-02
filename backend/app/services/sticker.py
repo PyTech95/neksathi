@@ -108,9 +108,10 @@ def _template() -> "Image.Image":
     return _TEMPLATE_CACHE.copy()
 
 
-def render_sticker(url: str, code: str, title: str | None = None) -> bytes:
-    """Return PNG bytes of the finished sticker for ``url`` with ``code`` printed.
-    Deterministic: same url+code+title always yields the same image.
+def render_sticker(url: str, code: str = "", title: str | None = None) -> bytes:
+    """Return PNG bytes of the finished sticker for ``url``.
+    No code or serial number is printed on a sticker (``code`` is kept only so
+    older callers still work). Deterministic: same url+title, same image.
     """
     img = _template()
     d = ImageDraw.Draw(img)
@@ -132,17 +133,10 @@ def render_sticker(url: str, code: str, title: str | None = None) -> bytes:
     # fresh QR
     q = _make_qr(url)
     side = q.width
-    img.paste(q, (QR_CX - side // 2, QR_TOP))
-    qbot = QR_TOP + side
+    # centred in the white panel above the "SCAN TO CONNECT" line (no code strip under it)
+    top = QR_TOP + max(0, (SCAN_TOP - 30 - QR_TOP - side) // 2)
+    img.paste(q, (QR_CX - side // 2, top))
 
-    # unique CODE badge, centred between the QR bottom and the SCAN line
-    mid = (qbot + SCAN_TOP) // 2
-    cbw, cbh = 300, 48
-    bx = QR_CX - cbw // 2
-    cy0, cy1 = mid - cbh // 2, mid + cbh // 2
-    d.rounded_rectangle([bx, cy0, bx + cbw, cy1], radius=20, fill=RED)
-    d.text((QR_CX, (cy0 + cy1) // 2 + 1),
-           f"CODE: {code}", font=_font(28), fill=WHITE, anchor="mm")
 
     buf = io.BytesIO()
     img.save(buf, "PNG")

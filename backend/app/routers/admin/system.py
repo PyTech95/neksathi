@@ -475,7 +475,7 @@ async def admin_health(_: dict = Depends(require_super_admin)):
 
     a, b = now_utc() - timedelta(days=2), now_utc() - timedelta(minutes=30)
     open_pay = 0
-    for coll in (db.qr_orders, db.recharges, db.wallet_recharges):
+    for coll in (db.qr_orders, db.recharges, db.wallet_recharges, db.service_orders):
         open_pay += await coll.count_documents({"paid": {"$ne": True}, "superseded": {"$ne": True}, "provider": {"$in": ["razorpay", "cashfree"]},
                                                 "created_at": {"$gte": a, "$lte": b}})
     add("checkouts", "Payments started but not finished", "ok" if open_pay == 0 else "warn",
@@ -523,7 +523,7 @@ async def recheck_payments(_: dict = Depends(require_super_admin)):
     from app.services import payments as PAY
     a = now_utc() - timedelta(days=2)
     checked = fixed = 0
-    for coll in (db.qr_orders, db.recharges, db.wallet_recharges):
+    for coll in (db.qr_orders, db.recharges, db.wallet_recharges, db.service_orders):
         async for r in coll.find({"paid": {"$ne": True}, "provider": "cashfree", "created_at": {"$gte": a}}).limit(200):
             checked += 1
             try:

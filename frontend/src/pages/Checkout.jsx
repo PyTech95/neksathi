@@ -9,11 +9,12 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { runCheckout, rupee } from "@/lib/pay";
-import { PRODUCTS, plansOf, validityDays } from "@/lib/catalog";
+import { PRODUCTS, plansOf, validityDays, serviceProducts, productName, isService } from "@/lib/catalog";
 import { useCart, newUid, clearCart } from "@/lib/cart";
 import { isValidPlate, formatPlate } from "@/lib/vehicleData";
 import PlateInput from "@/components/PlateInput";
 import CheckoutExtras, { useQuote } from "@/components/CheckoutExtras";
+import StickyBar from "@/components/StickyBar";
 import { ProductIcon, TopBar, Steps } from "@/components/ShopBits";
 import { useShopPlans, daysText } from "@/pages/Shop";
 
@@ -55,12 +56,18 @@ export default function Checkout() {
     setAddr((a) => ({ ...a, name: a.name || user.name || "", phone: a.phone || mobile10(user.phone) }));
   }, [user]);
 
-  const rows = useMemo(() => lines.map((l) => {
-    const product = PRODUCTS.find((p) => p.key === l.key);
-    const list = plansOf(product, plans.vehicle, plans.tag);
-    return { ...l, product, plan: list.find((p) => p.id === l.plan_id) };
-  }).filter((r) => r.product), [lines, plans]);
+  const rows = useMemo(() => {
+    const svc = serviceProducts(plans.service);
+    return lines.map((l) => {
+      const product = PRODUCTS.find((p) => p.key === l.key) || svc.find((p) => p.key === l.key)
+        || (String(l.key).startsWith("svc_") ? { key: l.key, kind: "service", services: [], plans: [], plan: null } : null);
+      const list = isService(product) ? product.plans : plansOf(product, plans.vehicle, plans.tag);
+      return { ...l, product, plan: list.find((p) => p.id === l.plan_id) };
+    }).filter((r) => r.product);
+  }, [lines, plans]);
   const ready = rows.filter((r) => r.plan);
+  // Safety services are not shipped: no address needed unless a sticker is in the basket.
+  const needsAddress = ready.some((r) => !isService(r.product));
   const gone = plans.loading ? [] : rows.filter((r) => !r.plan);
   const base = ready.reduce((s, r) => s + (r.plan.price_cents || 0), 0);
   const top = [...ready].sort((a, b) => (b.plan.price_cents || 0) - (a.plan.price_cents || 0))[0];
@@ -94,9 +101,11 @@ export default function Checkout() {
   const check = () => {
     const b = {};
     ready.forEach((r) => {
+      if (isService(r.product)) return;
       const v = (r.value || "").trim();
       if (r.product.kind === "vehicle" ? !isValidPlate(v) : !v) b[r.uid] = true;
     });
+    if (!needsAddress) { setBad(b); return !Object.keys(b).length; }
     if (!addr.name.trim()) b.name = true;
     if (mobile10(addr.phone).length !== 10) b.phone = true;
     if (!addr.line1.trim()) b.line1 = true;
@@ -111,6 +120,7 @@ export default function Checkout() {
   const ensureItems = async () => {
     const out = [];
     for (const r of ready) {
+      if (isService(r.product)) { out.push({ kind: "service", id: r.plan.id, plan_id: r.plan.id }); continue; }
       const value = (r.value || "").trim();
       let id = r.ref_id;
       if (r.product.kind === "vehicle") {
@@ -146,10 +156,10 @@ export default function Checkout() {
     try {
       const items = await ensureItems();
       setBusy("pay");
-      const address = {
+      const address = needsAddress ? {
         name: addr.name.trim(), phone: mobile10(addr.phone), line1: addr.line1.trim(), line2: addr.line2.trim() || null,
         city: addr.city.trim(), pincode: digits(addr.pincode), landmark: addr.landmark.trim() || null,
-      };
+      } : undefined;
       const create = (await api.post("/cart/checkout", { items, address, use_wallet: useWallet, coupon_code: quote?.coupon_code || undefined })).data;
       const res = await runCheckout(create);
       setBusy("confirm");
@@ -203,23 +213,24 @@ export default function Checkout() {
         </div>
         {gone.length > 0 && <div className="ns-sub ns-warn" style={{ padding: 10, borderRadius: 12 }}>{t("co.planGone")}</div>}
         {ready.map((r, i) => {
-          const name = t(`shop.p.${r.product.key}`);
+          const name = productName(t, r.product);
           const same = ready.filter((x) => x.key === r.key);
           const n = same.findIndex((x) => x.uid === r.uid);
-          const opts = choices(r);
+          const svc = isService(r.product);
+          const opts = svc ? [] : choices(r);
           const isVehicle = r.product.kind === "vehicle";
           return (
             <div key={r.uid} style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: i ? 12 : 0, borderTop: i ? "1px solid var(--panel-brd)" : "none" }} data-bad={bad[r.uid] ? "1" : undefined} data-testid={`co-line-${r.key}-${n}`}>
               <div className="ns-row">
                 <ProductIcon product={r.product} size={20} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800 }}>{name}{same.length > 1 ? ` ${n + 1}` : ""} · {r.plan.name}</div>
-                  <div className="ns-sub" style={{ fontSize: 12.5 }}>{daysText(t, validityDays(r.plan))}</div>
+                  <div style={{ fontWeight: 800 }}>{svc ? name : `${name}${same.length > 1 ? ` ${n + 1}` : ""} · ${r.plan.name}`}</div>
+                  <div className="ns-sub" style={{ fontSize: 12.5 }}>{daysText(t, validityDays(r.plan))}{svc ? ` · ${t("shop.svcNoSticker")}` : ""}</div>
                 </div>
                 <span className="ns-price" style={{ fontSize: 17 }}>{rupee(r.plan.price_cents)}</span>
                 <button type="button" className="ns-iconbtn" style={{ width: 36, height: 36 }} onClick={() => removeLine(r.uid)} aria-label={t("co.remove", { name })} data-testid={`co-remove-${r.key}-${n}`}><X size={18} /></button>
               </div>
-              {isVehicle ? (
+              {svc ? null : isVehicle ? (
                 <PlateInput value={r.value || ""} onChange={(v) => setLine(r.uid, { value: v, ref_id: null })} label={t("co.vehicleNumber", { name })} testid={`co-plate-${r.key}-${n}`} scan />
               ) : (
                 <div className="ns-field">
@@ -239,7 +250,7 @@ export default function Checkout() {
                   ))}
                 </div>
               )}
-              {n === same.length - 1 && (
+              {!svc && n === same.length - 1 && (
                 <button type="button" className="ns-link" style={{ alignSelf: "flex-start" }} onClick={() => addAnother(r)} data-testid={`co-another-${r.key}`}><Plus size={15} /> {t("co.another", { name })}</button>
               )}
             </div>
@@ -247,6 +258,8 @@ export default function Checkout() {
         })}
       </section>
 
+      {needsAddress && (
+        <>
       <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 10 }} aria-labelledby="co-det-h">
         <div className="ns-row" style={{ justifyContent: "space-between" }}>
           <h2 id="co-det-h" className="ns-h3">{t("co.details")}</h2>
@@ -282,6 +295,9 @@ export default function Checkout() {
         <div className="ns-sub" style={{ fontSize: 12.5 }}>{t("co.deliveryNote")}</div>
       </section>
 
+        </>
+      )}
+
       {quote && (quote.has_coupons || quote.referral_discount_paise > 0 || quote.wallet_usable_paise > 0) && (
         <section className="ns-card" aria-labelledby="co-off-h">
           <h2 id="co-off-h" className="ns-h3">{t("co.offers")}</h2>
@@ -297,9 +313,9 @@ export default function Checkout() {
 
       <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }} aria-label={t("co.price")} data-testid="co-price">
         {ready.map((r) => (
-          <div key={r.uid} className="ns-row" style={{ justifyContent: "space-between" }}><span>{t(`shop.p.${r.product.key}`)} · {r.plan.name}</span><span>{rupee(r.plan.price_cents)}</span></div>
+          <div key={r.uid} className="ns-row" style={{ justifyContent: "space-between" }}><span>{isService(r.product) ? r.plan.name : `${productName(t, r.product)} · ${r.plan.name}`}</span><span>{rupee(r.plan.price_cents)}</span></div>
         ))}
-        <div className="ns-row" style={{ justifyContent: "space-between" }}><span>{t("co.delivery")}</span><span style={{ color: "var(--ok)", fontWeight: 700 }}>{t("co.free")}</span></div>
+        {needsAddress && <div className="ns-row" style={{ justifyContent: "space-between" }}><span>{t("co.delivery")}</span><span style={{ color: "var(--ok)", fontWeight: 700 }}>{t("co.free")}</span></div>}
         {refDisc > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }}><span>{t("pay.referralDiscount")}</span><span>−{rupee(refDisc)}</span></div>}
         {coupon > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }}><span>{t("pay.coupon")} {quote?.coupon_code}</span><span>−{rupee(coupon)}</span></div>}
         {wallet > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }}><span>{t("co.wallet")}</span><span>−{rupee(wallet)}</span></div>}
@@ -310,9 +326,7 @@ export default function Checkout() {
       </section>
 
       {err && <div className="ns-card ns-bad" style={{ fontWeight: 700, fontSize: 13.5 }} role="alert" data-testid="co-error">{err}</div>}
-      <div style={{ height: 76 }} aria-hidden="true" />
-      <div className="ns-cartbar" style={{ background: "var(--bg-2)", borderTop: "1px solid var(--panel-brd)" }}>
-        <div className="ns-cartbar-in">
+      <StickyBar style={{ background: "var(--bg-2)", borderTop: "1px solid var(--panel-brd)" }} testid="co-paybar">
           {verified ? (
             <button type="button" className="ns-btn ns-btn-block" disabled={!!busy || !ready.length || plans.paused} onClick={submit} data-testid="co-pay">
               {busy ? <><Loader2 size={18} className="spin" /> {t(busy === "confirm" ? "co.confirming" : "co.working")}</> : <><Lock size={17} /> {t("co.payBtn", { amount: rupee(pay) })}</>}
@@ -320,8 +334,7 @@ export default function Checkout() {
           ) : (
             <Link to="/settings" className="ns-btn ns-btn-block" data-testid="co-pay-locked"><ShieldCheck size={17} /> {t("co.verifyToPay")}</Link>
           )}
-        </div>
-      </div>
+      </StickyBar>
     </div>
   );
 }

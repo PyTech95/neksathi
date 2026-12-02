@@ -14,7 +14,7 @@ import { rupee } from "@/lib/pay";
 import { formatPlate } from "@/lib/vehicleData";
 import { waNumber } from "@/lib/whatsapp";
 import { COMPANY } from "@/lib/company";
-import { PRODUCTS, plansOf, productOf } from "@/lib/catalog";
+import { PRODUCTS, plansOf, productOf, serviceProducts, productName, isService } from "@/lib/catalog";
 import { ProductIcon } from "@/components/ShopBits";
 import { planBadge } from "@/pages/MyPlans";
 import { useShopPlans } from "@/pages/Shop";
@@ -107,7 +107,10 @@ export default function Home() {
     api.get("/public/app-config").then((r) => setChat(waNumber(r.data?.whatsapp_chat))).catch(() => {});
   }, []);
 
-  const products = useMemo(() => PRODUCTS.map((p) => ({ ...p, plans: plansOf(p, plans.vehicle, plans.tag) })).filter((p) => p.plans.length), [plans]);
+  const products = useMemo(() => [
+    ...serviceProducts(plans.service),
+    ...PRODUCTS.map((p) => ({ ...p, plans: plansOf(p, plans.vehicle, plans.tag) })).filter((p) => p.plans.length),
+  ], [plans]);
   const slides = useSlides(t, products);
   const list = items || [];
   const covered = list.filter((x) => x.plan_status === "active" || x.plan_status === "grace");
@@ -122,12 +125,12 @@ export default function Home() {
   const doneSteps = steps.filter((s) => s.done).length;
   const call = String(COMPANY.supportPhone || "").replace(/[^\d+]/g, "") || (chat ? `+${chat}` : "");
   const pct = list.length ? covered.length / list.length : 0;
-  const first = (user?.name || "").trim().split(/\s+/)[0];
+  const fullName = (user?.name || "").trim().replace(/\s+/g, " ");
 
   return (
     <div className="ns-page ns-home" data-testid="home-page">
       <header className="ns-hero">
-        <div style={{ fontSize: 13.5, opacity: 0.9 }}>{first ? `${t(greetingKey())}, ${first}` : t(greetingKey())}</div>
+        <div style={{ fontSize: 13.5, opacity: 0.9 }}>{fullName ? `${t(greetingKey())}, ${fullName}` : t(greetingKey())}</div>
         <h1 className="ns-h1" style={{ fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{isNew || items === null ? t("home2.newTitle") : t("home2.title")}</h1>
       </header>
 
@@ -219,10 +222,10 @@ export default function Home() {
             <Link to="/shop" className="ns-link">{t("home2.viewAll")}</Link>
           </div>
           <div className="ns-grid3">
-            {products.slice(0, 9).map((p) => (
+            {[...products.filter(isService).slice(0, 3), ...products.filter((x) => !isService(x)).slice(0, 6)].map((p) => (
               <Link key={p.key} to={`/shop?add=${p.key}`} className="ns-prod" data-testid={`home-product-${p.key}`}>
                 <ProductIcon product={p} size={20} />
-                <b>{t(`act.t.${p.key}`)}</b>
+                <b>{isService(p) ? productName(t, p) : t(`act.t.${p.key}`)}</b>
                 <span>{t("home2.from", { price: rupee(p.plans[0].price_cents) })}</span>
               </Link>
             ))}

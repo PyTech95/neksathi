@@ -7,20 +7,22 @@ import { ChevronDown, ArrowRight, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
-import { PRODUCTS, GROUPS, plansOf, defaultPlan, planFeatures, validityDays, productOf } from "@/lib/catalog";
+import { PRODUCTS, GROUPS, plansOf, defaultPlan, planFeatures, validityDays, productOf, serviceProducts, productName, productLine, serviceFeatures, isService } from "@/lib/catalog";
 import { useCart, newUid } from "@/lib/cart";
 import BottomSheet from "@/components/BottomSheet";
+import StickyBar from "@/components/StickyBar";
 import { ProductIcon, TopBar, BuyActivateTabs, Tick, FeatureList } from "@/components/ShopBits";
 
 export function useShopPlans() {
-  const [data, setData] = useState({ loading: true, vehicle: [], tag: [], paused: false });
+  const [data, setData] = useState({ loading: true, vehicle: [], tag: [], service: [], paused: false });
   useEffect(() => {
     let live = true;
     Promise.all([
       api.get("/plans").then((r) => (Array.isArray(r.data) ? r.data : [])).catch(() => []),
       api.get("/tag-plans").then((r) => r.data?.items || []).catch(() => []),
       api.get("/public/app-config").then((r) => !!r.data?.purchases_paused).catch(() => false),
-    ]).then(([vehicle, tag, paused]) => { if (live) setData({ loading: false, vehicle, tag, paused }); });
+      api.get("/service-plans").then((r) => r.data?.items || []).catch(() => []),
+    ]).then(([vehicle, tag, paused, service]) => { if (live) setData({ loading: false, vehicle, tag, service, paused }); });
     return () => { live = false; };
   }, []);
   return data;
@@ -39,9 +41,10 @@ export default function Shop() {
   const [sheet, setSheet] = useState(null);       // product key whose plan is being changed
   const [pick, setPick] = useState("");
 
-  const products = useMemo(() => PRODUCTS
-    .map((p) => ({ ...p, plans: plansOf(p, plans.vehicle, plans.tag) }))
-    .filter((p) => p.plans.length), [plans]);
+  const products = useMemo(() => [
+    ...serviceProducts(plans.service),
+    ...PRODUCTS.map((p) => ({ ...p, plans: plansOf(p, plans.vehicle, plans.tag) })).filter((p) => p.plans.length),
+  ], [plans]);
 
   // /shop?add=car ticks that product (links from the home screen).
   useEffect(() => {
@@ -88,7 +91,8 @@ export default function Shop() {
       : [...ls, { uid: newUid(), key: sp.key, plan_id: pick }]));
     setSheet(null);
   };
-  const names = [...new Set(valid.map((l) => l.key))].map((k) => t(`shop.p.${k}`));
+  const names = [...new Set(valid.map((l) => l.key))].map((k) => productName(t, products.find((x) => x.key === k)));
+  const firstSticker = shown.find((p) => !isService(p));
 
   return (
     <div className="ns-page" data-testid="shop-page">
@@ -109,21 +113,25 @@ export default function Shop() {
       {plans.loading && <div className="ns-card ns-row" style={{ justifyContent: "center", gap: 8 }}><Loader2 size={18} className="spin" /> {t("common.loading")}</div>}
       {!plans.loading && !products.length && <div className="ns-card ns-sub" data-testid="shop-empty">{t("shop.noPlans")}</div>}
 
-      {shown.map((p) => {
+      {shown.map((p, i) => {
         const mine = inCart(p.key);
         const on = mine.length > 0;
         const plan = on ? planById(p, mine[0].plan_id) || defaultPlan(p.plans) : null;
         const lo = p.plans[0];
         const isOpen = !!open[p.key];
-        const feats = planFeatures(p, plan || p.plans[p.plans.length - 1]);
+        const svc = isService(p);
+        const feats = svc ? serviceFeatures(t, p) : planFeatures(p, plan || p.plans[p.plans.length - 1]);
+        const head = group === "all" && (i === 0 && svc ? "shop.h.services" : p === firstSticker && shown.some(isService) ? "shop.h.stickers" : "");
         return (
-          <article key={p.key} className={`ns-item${on ? " on" : ""}`} data-testid={`shop-item-${p.key}`}>
+          <div key={p.key} style={{ display: "contents" }}>
+          {head && <h2 className="ns-h3" style={{ margin: "6px 4px 0" }}>{t(head)}<span className="ns-sub" style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{t(`${head}.sub`)}</span></h2>}
+          <article className={`ns-item${on ? " on" : ""}`} data-testid={`shop-item-${p.key}`}>
             <button type="button" className="ns-item-row" role="checkbox" aria-checked={on} onClick={() => toggle(p)} data-testid={`shop-tick-${p.key}`}>
               <Tick on={on} />
               <ProductIcon product={p} />
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-                <span style={{ fontWeight: 800, fontSize: 15.5 }}>{t(`shop.p.${p.key}`)}</span>
-                <span className="ns-sub" style={{ fontSize: 12.5 }}>{t(`shop.p.${p.key}.line`)}</span>
+                <span style={{ fontWeight: 800, fontSize: 15.5 }}>{productName(t, p)}{svc && p.plan?.popular ? <span className="ns-pill ns-info" style={{ marginLeft: 6 }}>{t("shop.popular")}</span> : null}</span>
+                <span className="ns-sub" style={{ fontSize: 12.5 }}>{productLine(t, p)}</span>
               </span>
               <span style={{ textAlign: "right", flex: "0 0 auto" }}>
                 <span className="ns-price" style={{ display: "block", fontSize: 18 }}>{rupee(on ? plan.price_cents : lo.price_cents)}{on && mine.length > 1 ? ` ×${mine.length}` : ""}</span>
@@ -135,7 +143,8 @@ export default function Shop() {
                 <button type="button" className="ns-link" onClick={() => openSheet(p)} data-testid={`shop-change-${p.key}`}>{t("shop.planChange", { plan: plan.name })}</button>
               ) : !on && p.plans.length > 1 ? (
                 <button type="button" className="ns-link" onClick={() => openSheet(p)} data-testid={`shop-plans-${p.key}`}>{t("shop.seePlans", { n: p.plans.length })}</button>
-              ) : <span className="ns-sub" style={{ fontSize: 12.5, fontWeight: 700 }}>{(plan || lo).name}</span>}
+              ) : svc ? <span className="ns-sub" style={{ fontSize: 12.5, fontWeight: 700 }}>{(p.services || []).length > 1 ? t("shop.svcBundle", { n: p.services.length }) : t("shop.svcNoSticker")}</span>
+                : <span className="ns-sub" style={{ fontSize: 12.5, fontWeight: 700 }}>{(plan || lo).name}</span>}
               {feats.length > 0 && (
                 <button type="button" className="ns-link" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [p.key]: !isOpen }))} data-testid={`shop-features-${p.key}`}>
                   {t("shop.viewFeatures")} <ChevronDown size={15} style={{ transform: isOpen ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
@@ -144,12 +153,11 @@ export default function Shop() {
             </div>
             {isOpen && <FeatureList items={feats} testid={`shop-featlist-${p.key}`} />}
           </article>
+          </div>
         );
       })}
 
-      <div style={{ height: 84 }} aria-hidden="true" />
-      <div className="ns-cartbar" data-testid="shop-cartbar">
-        <div className="ns-cartbar-in">
+      <StickyBar testid="shop-cartbar">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 12.5, opacity: 0.8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} data-testid="shop-cart-names">
               {valid.length ? t(valid.length === 1 ? "shop.items1" : "shop.itemsN", { n: valid.length, names: names.join(", ") }) : t("shop.nothingYet")}
@@ -159,10 +167,9 @@ export default function Shop() {
           <button type="button" className="ns-btn" disabled={!valid.length || plans.paused} onClick={() => nav("/checkout")} data-testid="shop-continue">
             {t("shop.continue")} <ArrowRight size={18} />
           </button>
-        </div>
-      </div>
+      </StickyBar>
 
-      <BottomSheet open={!!sp} onClose={() => setSheet(null)} title={sp ? t("shop.choosePlanFor", { name: t(`shop.p.${sp.key}`) }) : ""}>
+      <BottomSheet open={!!sp} onClose={() => setSheet(null)} title={sp ? t("shop.choosePlanFor", { name: productName(t, sp) }) : ""}>
         {sp && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 8 }} role="radiogroup" aria-label={t("shop.plans")}>
             {sp.plans.map((pl) => (

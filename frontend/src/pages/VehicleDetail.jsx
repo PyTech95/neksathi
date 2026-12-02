@@ -142,9 +142,9 @@ export default function VehicleDetail() {
 
 function Row({ label, value, cap }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,.05)" }}>
-      <span className="muted">{label}</span>
-      <b style={{ textTransform: cap ? "capitalize" : "none" }}>{value}</b>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid var(--panel-brd)" }}>
+      <span className="muted" style={{ flex: "0 0 auto" }}>{label}</span>
+      <b style={{ textTransform: cap ? "capitalize" : "none", textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{value}</b>
     </div>
   );
 }

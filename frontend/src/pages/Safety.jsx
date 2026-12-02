@@ -11,6 +11,8 @@ import { setCallAuth } from "@/lib/callsetup";
 import { isNativeApp, volumeSosStatus, setVolumeSos, testVolumeSos, requestSosPermissions } from "@/lib/volumesos";
 import SosDisplayCard from "@/components/SosDisplayCard";
 import CrashDetectionCard from "@/components/CrashDetectionCard";
+import ServiceGate, { ServiceOffer } from "@/components/ServiceGate";
+import { useServices } from "@/lib/services";
 import { cacheGet, cacheSet } from "@/lib/cache";
 import { useT } from "@/lib/i18n";
 
@@ -20,6 +22,7 @@ import { useT } from "@/lib/i18n";
 // shows what's missing, and can fire a test SOS.
 function VolumeSosCard({ recipientCount, onSent }) {
   const { t } = useT();
+  const svc = useServices();
   const [st, setSt] = useState(null);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
@@ -32,6 +35,8 @@ function VolumeSosCard({ recipientCount, onSent }) {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
   if (!st || !st.supported) return null;
+  // Part of "SOS plus". Someone who already has it switched on can still switch it off.
+  if (!svc.has("sos_plus") && !st.enabled) return <div style={{ marginTop: 18 }}><ServiceOffer service="sos_plus" compact /></div>;
   const toggle = async () => { setBusy("toggle"); setSt(await setVolumeSos(!st.enabled)); setBusy(""); };
   const test = async () => {
     setBusy("test"); setMsg(t("sf.vs.testSending"));
@@ -690,7 +695,7 @@ export default function Safety() {
       <NearbyPolice />
 
       {/* Surround audio recording */}
-      <AudioRecorder />
+      <ServiceGate service="sos_plus" compact spaced><AudioRecorder /></ServiceGate>
 
       {/* Safe zones / geo-fencing link */}
       <Link to="/safe-zones" data-testid="safe-zones-card" className="glass glass-hover" style={{ display: "flex", alignItems: "center", gap: 14, padding: 20, borderRadius: 18, marginTop: 18, textDecoration: "none", color: "var(--text)" }}>

@@ -20,6 +20,8 @@ class PlanOut(BaseModel):
     popular: bool = False
     # Which vehicle types this plan is for (car, bike…). Empty = every type.
     applies_to: List[str] = []
+    # Safety services this plan also unlocks (None = every service, as before).
+    services: Optional[List[str]] = None
 
 
 VEHICLE_TYPES = ("car", "bike", "tractor", "commercial", "other")
@@ -38,6 +40,7 @@ class PlanIn(BaseModel):
     active: bool = True
     popular: bool = False
     applies_to: List[Literal["car", "bike", "tractor", "commercial", "other"]] = []
+    services: Optional[List[Literal["theft", "family", "zones", "sos_plus", "road"]]] = None
 
 
 class CheckoutIn(BaseModel):

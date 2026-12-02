@@ -215,9 +215,13 @@ async def push_location(vehicle_id: str, payload: LocationIn, user: dict = Depen
     }
     await db.locations.insert_one(dict(doc))
 
-    # Speed alert
+    # Speed alert (part of the "Road safety" service)
     limit = v.get("speed_limit_kmh", 80)
+    road = False
     if payload.speed_kmh > limit:
+        from app.routers.services import has_service
+        road = await has_service(user["id"], "road")
+    if payload.speed_kmh > limit and road:
         alert_doc = {
             "id": new_id(),
             "vehicle_id": vehicle_id,

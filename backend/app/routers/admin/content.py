@@ -415,6 +415,8 @@ async def admin_create_plan(payload: PlanIn, _: dict = Depends(require_admin)):
     if existing:
         raise HTTPException(status_code=409, detail="Plan code already exists")
     data = payload.model_dump(); data["interval"] = "year"   # yearly only
+    if "services" not in payload.model_fields_set:
+        data.pop("services", None)
     doc = {"id": new_id(), "created_at": now_utc(), **data}
     if payload.popular:
         await db.plans.update_many({}, {"$set": {"popular": False}})
@@ -428,6 +430,8 @@ async def admin_update_plan(plan_id: str, payload: PlanIn, _: dict = Depends(req
     if not row:
         raise HTTPException(status_code=404, detail="Plan not found")
     update = payload.model_dump(); update["interval"] = "year"   # yearly only
+    if "services" not in payload.model_fields_set:      # an older admin page: keep the plan's services
+        update.pop("services", None)
     if payload.popular:
         await db.plans.update_many({"id": {"$ne": plan_id}}, {"$set": {"popular": False}})
     await db.plans.update_one({"id": plan_id}, {"$set": update})

@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
 import { productOf } from "@/lib/catalog";
 import { waNumber } from "@/lib/whatsapp";
+import { refreshServices } from "@/lib/services";
 import { ProductIcon } from "@/components/ShopBits";
 
 const STAGES = [
@@ -26,7 +27,7 @@ export default function Paid() {
 
   const load = useCallback(() => {
     setErr("");
-    api.get(`/me/cart/${cartId}`).then((r) => setData(r.data)).catch((e) => setErr(e?.response?.data?.detail || t("paid.loadFail")));
+    api.get(`/me/cart/${cartId}`).then((r) => { setData(r.data); if ((r.data?.services || []).length) refreshServices(); }).catch((e) => setErr(e?.response?.data?.detail || t("paid.loadFail")));
   }, [cartId, t]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api.get("/public/app-config").then((r) => setChat(waNumber(r.data?.whatsapp_chat))).catch(() => {}); }, []);
@@ -37,10 +38,12 @@ export default function Paid() {
   const orders = data.orders || [];
   const ref = `#${String(cartId).slice(0, 6).toUpperCase()}`;
   const items = orders.map((o) => ({ ...o, product: productOf(o.product_type === "tag" ? "tag" : "vehicle", o.product_type === "tag" ? o.tag_type : o.vehicle_type) || productOf("vehicle", "car") }));
-  const names = [...new Set(items.map((o) => t(`shop.p.${o.product.key}`)))].join(", ");
+  const services = (data.services || []).map((s) => ({ ...s, product: { kind: "service", services: s.services, tone: (s.services || []).length > 1 ? "green" : "blue" } }));
+  const names = [...new Set([...items.map((o) => t(`shop.p.${o.product.key}`)), ...services.map((s) => s.plan_name)])].join(", ");
   // The whole basket moves together: show the least advanced order.
-  const at = Math.min(...orders.map((o) => Math.max(0, STAGES.findIndex(([, list]) => list.includes(o.status)))));
+  const at = orders.length ? Math.min(...orders.map((o) => Math.max(0, STAGES.findIndex(([, list]) => list.includes(o.status))))) : 0;
   const first = orders[0];
+  const svcLeft = (s) => (s.expires_at ? Math.max(0, Math.ceil((new Date(s.expires_at) - Date.now()) / 86400000)) : 0);
 
   if (!data.paid) {
     return (
@@ -61,7 +64,7 @@ export default function Paid() {
         <CheckCircle2 size={44} />
         <h1 className="ns-h1" style={{ fontSize: 25 }}>{t("paid.title")}</h1>
         <div style={{ fontSize: 14, opacity: 0.92 }}>{t("paid.amount", { amount: rupee(data.amount_paise), ref })}</div>
-        <div style={{ fontSize: 14, lineHeight: 1.5 }}>{t("paid.activeNow", { names })}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.5 }}>{t(orders.length ? "paid.activeNow" : "paid.activeNowSvc", { names })}</div>
       </section>
 
       <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 10 }} aria-labelledby="paid-items-h">
@@ -76,9 +79,19 @@ export default function Paid() {
             <span className={`ns-pill ${o.plan?.status === "active" ? "ns-ok" : "ns-warn"}`}>{o.plan?.status === "active" ? t("plans.active") : t("plans.starting")}</span>
           </div>
         ))}
+        {services.map((s) => (
+          <div key={s.id} className="ns-row" data-testid={`paid-svc-${s.id}`}>
+            <ProductIcon product={s.product} size={20} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800 }}>{s.plan_name}</div>
+              <div className="ns-sub" style={{ fontSize: 12.5 }}>{(s.services || []).map((k) => t(`svcn.${k}`)).join(" · ")}{svcLeft(s) ? ` · ${t("plans.daysLeft", { n: svcLeft(s) })}` : ""}</div>
+            </div>
+            <span className={`ns-pill ${s.status === "active" ? "ns-ok" : "ns-warn"}`}>{s.status === "active" ? t("plans.active") : t("plans.starting")}</span>
+          </div>
+        ))}
       </section>
 
-      <section className="ns-card" aria-labelledby="paid-track-h">
+      {orders.length > 0 && <section className="ns-card" aria-labelledby="paid-track-h">
         <h2 id="paid-track-h" className="ns-h3" style={{ marginBottom: 10 }}>{t("paid.status")}</h2>
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 12 }}>
           {STAGES.map(([key], i) => {
@@ -96,7 +109,7 @@ export default function Paid() {
             );
           })}
         </ol>
-      </section>
+      </section>}
 
       <Link to="/family" className="ns-card ns-row" style={{ textDecoration: "none", color: "var(--text)" }} data-testid="paid-family">
         <span className="ns-tile tone-green"><Users size={20} /></span>

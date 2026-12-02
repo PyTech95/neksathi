@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Home, Shield, Users, QrCode, LayoutGrid, User, Smartphone, Wallet, Settings as SettingsIcon } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -42,10 +42,23 @@ export default function BottomNav() {
     maybeAutoOpenCallSetup(); // permissions screen at app open while any permission is off
     return () => document.body.classList.remove("has-bottomnav");
   }, []);
+  // The real height of this bar (it differs per phone: gesture bar, font size)
+  // as --nav-h, so pages and the bars above it leave exactly that much room.
+  const navRef = useRef(null);
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return undefined;
+    const set = () => { try { document.documentElement.style.setProperty("--nav-h", `${Math.ceil(el.getBoundingClientRect().height)}px`); } catch (_) { /* ignore */ } };
+    set();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener("resize", set);
+    return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", set); };
+  }, []);
   const isActive = (to) =>
     (to === "/dashboard" || to === "/dealer" || to === "/org") ? pathname === to : pathname.startsWith(to);
   return (
-    <nav className="bottom-nav" data-testid="bottom-nav">
+    <nav ref={navRef} className="bottom-nav" data-testid="bottom-nav">
       {tabs.map(({ to, icon: Icon, label, tkey }) => {
         const active = isActive(to);
         return (

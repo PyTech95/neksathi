@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   Car, Bike, Truck, Tractor, Smartphone, Laptop, Baby, HeartPulse, UserRound, PawPrint,
   Briefcase, Luggage, KeyRound, DoorOpen, IdCard, ChevronLeft, Check,
+  ShieldCheck, Lock, Users, Radar, Siren, Gauge,
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
@@ -13,8 +14,11 @@ const ICONS = {
   keys: KeyRound, door: DoorOpen, staff: IdCard,
 };
 
+const SERVICE_ICONS = { theft: Lock, family: Users, zones: Radar, sos_plus: Siren, road: Gauge };
+
 export function ProductIcon({ product, size = 22 }) {
-  const Icon = ICONS[product?.key] || IdCard;
+  const svc = product?.kind === "service" ? (product.services || []) : null;
+  const Icon = svc ? (svc.length === 1 ? SERVICE_ICONS[svc[0]] || ShieldCheck : ShieldCheck) : ICONS[product?.key] || IdCard;
   return (
     <span className={`ns-tile tone-${product?.tone || "red"}`} aria-hidden="true">
       <Icon size={size} strokeWidth={2.1} />

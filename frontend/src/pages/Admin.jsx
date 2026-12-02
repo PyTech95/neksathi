@@ -141,7 +141,7 @@ export default function Admin() {
   const u = data?.user_numbers, b = data?.business, s = data?.safety;
   const m = data?.money, rt = b?.revenue?.today, rm = b?.revenue?.month;
   // "online orders ₹x · renewals ₹y ..." under a revenue card
-  const revParts = (r) => (r ? [["orders", "orders"], ["renewals", "renewals"], ["wallet_recharges", "wallet recharges"], ["online_activations", "distributor online"]]
+  const revParts = (r) => (r ? [["orders", "orders"], ["renewals", "renewals"], ["wallet_recharges", "wallet recharges"], ["online_activations", "distributor online"], ["services", "safety services"]]
     .filter(([k]) => r[k] > 0).map(([k, l]) => `${l} ${money(r[k])}`).concat(r.refunds > 0 ? [`refunds −${money(r.refunds)}`] : []).join(" · ") : "");
   const activeSos = data?.active_sos || [];
 

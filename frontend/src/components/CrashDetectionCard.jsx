@@ -2,12 +2,15 @@ import { useState } from "react";
 import { CarFront, AlertTriangle } from "lucide-react";
 import { crashEnabled, setCrashEnabled } from "@/components/CrashDetector";
 import { ensureMotionPermission } from "@/lib/crash";
+import { useServices } from "@/lib/services";
+import { ServiceOffer } from "@/components/ServiceGate";
 
 // Toggle for accelerometer crash detection. When on, a hard impact raises a
 // countdown that auto-sends an SOS unless the user cancels.
 export default function CrashDetectionCard() {
   const [on, setOn] = useState(crashEnabled());
   const [busy, setBusy] = useState(false);
+  const svc = useServices();
 
   const toggle = async () => {
     setBusy(true);
@@ -17,6 +20,9 @@ export default function CrashDetectionCard() {
       setOn(!on);
     } finally { setBusy(false); }
   };
+
+  // Part of "Road safety". If it is already on, it can still be switched off.
+  if (!svc.has("road") && !on) return <ServiceOffer service="road" compact />;
 
   return (
     <div className="glass" style={{ padding: "14px 16px", borderRadius: 14, display: "flex", alignItems: "center", gap: 14 }} data-testid="crash-card">

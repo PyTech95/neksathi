@@ -17,7 +17,7 @@ import math
 import os
 import random as _random
 from datetime import timedelta, timezone
-from typing import Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -262,6 +262,8 @@ async def _has_paid_plan(user_id: str) -> bool:
         return True
     if await db.recharges.find_one({"user_id": user_id, "paid": True}):
         return True
+    if await db.service_orders.find_one({"user_id": user_id, "paid": True}):
+        return True
     return bool(await db.vehicles.find_one({"owner_id": user_id, "assigned_by": "vendor"}))
 
 
@@ -305,7 +307,7 @@ async def _supersede_pending(user_id: str, older_than_min: Optional[int] = None)
                "$or": [{"referral_eligible": True}, {"wallet_used_paise": {"$gt": 0}}]}
     if older_than_min is not None:
         q["created_at"] = {"$lt": now_utc() - timedelta(minutes=older_than_min)}
-    for coll in (db.qr_orders, db.recharges):
+    for coll in (db.qr_orders, db.recharges, db.service_orders):
         async for rec in coll.find(q):
             await _release_hold(coll, rec, superseded=True)
 
@@ -399,7 +401,7 @@ async def _settle_customer_money(rec: dict, kind: str, doc: Optional[dict], plan
 
 
 def _coll_for(kind: str):
-    return db.recharges if kind == "recharge" else db.qr_orders
+    return db.recharges if kind == "recharge" else db.service_orders if kind == "service" else db.qr_orders
 
 
 # --------------------------------------------------------------------------- plans
@@ -773,6 +775,10 @@ async def _complete_by_gateway_order(oid: Optional[str], pid: Optional[str]) -> 
     async for order in db.qr_orders.find({"provider_order_id": oid}):
         if not order.get("paid"):
             done = bool(await _mark_order_paid(order, pid)) or done
+    from app.routers.services import mark_service_paid
+    async for so in db.service_orders.find({"provider_order_id": oid}):
+        if not so.get("paid"):
+            done = bool(await mark_service_paid(so, pid)) or done
     rec = await db.recharges.find_one({"provider_order_id": oid})
     if rec and not rec.get("paid"):
         try:
@@ -825,17 +831,24 @@ async def payments_confirm(body: PayConfirmIn, user: dict = Depends(current_user
     this: the server asks the gateway and finishes the order if it is paid."""
     oid = body.provider_order_id
     orders = [o async for o in db.qr_orders.find({"provider_order_id": oid, "user_id": user["id"]})]
-    if orders:
+    svc = [o async for o in db.service_orders.find({"provider_order_id": oid, "user_id": user["id"]})]
+    if orders or svc:
+        from app.routers.services import mark_service_paid
         unpaid = [o for o in orders if not o.get("paid")]
-        if unpaid:
-            # A cart: the gateway order is for the total of all its QR orders.
-            total = sum(int(o.get("amount_paise") or 0) for o in orders)
-            pid = await _confirm_payment(orders[0], body, amount_paise=total if len(orders) > 1 else None)
+        unpaid_svc = [o for o in svc if not o.get("paid")]
+        if unpaid or unpaid_svc:
+            # A cart: the gateway order is for the total of all its orders.
+            both = orders + svc
+            total = sum(int(o.get("amount_paise") or 0) for o in both)
+            pid = await _confirm_payment(both[0], body, amount_paise=total if len(both) > 1 else None)
             for o in unpaid:
                 await _mark_order_paid(o, pid)
-        if orders[0].get("cart_id"):
-            return {"ok": True, "kind": "cart", "id": orders[0]["cart_id"]}
-        return {"ok": True, "kind": "order", "id": orders[0]["id"]}
+            for o in unpaid_svc:
+                await mark_service_paid(o, pid)
+        first = (orders or svc)[0]
+        if first.get("cart_id"):
+            return {"ok": True, "kind": "cart", "id": first["cart_id"]}
+        return {"ok": True, "kind": "order", "id": first["id"]}
     rec = await db.recharges.find_one({"provider_order_id": oid, "user_id": user["id"]})
     if rec:
         if not rec.get("paid"):
@@ -974,6 +987,17 @@ async def my_transactions(user: dict = Depends(current_user)):
             "number_plate": label, "payment_id": r.get("payment_id"),
             "provider": r.get("provider"), "order_ref": r.get("provider_order_id"), "customer": u,
         })
+    async for s in db.service_orders.find({"user_id": user["id"]}).sort("created_at", -1).limit(300):
+        when = s.get("paid_at") or s.get("created_at")
+        txns.append({
+            "id": s["id"], "kind": "service", "title": f'Safety service · {s.get("plan_name") or ""}'.strip(" ·"),
+            "amount_paise": s.get("amount_paise"),
+            "status": "refunded" if s.get("refunded") else "successful" if s.get("paid") else "pending",
+            "date": _aware(when).isoformat() if when else None,
+            "plan_name": s.get("plan_name"), "validity_days": s.get("validity_days"),
+            "number_plate": None, "payment_id": s.get("payment_id"),
+            "provider": s.get("provider"), "order_ref": s.get("provider_order_id"), "customer": u,
+        })
     txns.sort(key=lambda x: x["date"] or "", reverse=True)
     return {"items": txns}
 
@@ -1091,7 +1115,12 @@ async def checkout_quote(product_type: str = "vehicle", plan_id: Optional[str] =
                          user: dict = Depends(current_user)):
     """What the customer will pay for a plan, before they pay: referral
     discount and how much wallet balance can be used."""
-    if product_type == "tag":
+    if product_type == "service":
+        plan = await db.service_plans.find_one({"id": plan_id}) if plan_id else None
+        if not plan:
+            raise HTTPException(404, "Service plan not found")
+        doc = None
+    elif product_type == "tag":
         plan = await _get_tag_plan(plan_id)
         doc = await db.tags.find_one({"id": tag_id, "owner_id": user["id"]}) if tag_id else None
     else:
@@ -1219,7 +1248,7 @@ def _tag_plan_out(p: dict) -> dict:
             "description": p.get("description"), "price_cents": int(p.get("price_cents") or 0),
             "currency": p.get("currency", "INR"), "validity_days": plan_validity(p),
             "features": p.get("features") or [], "active": bool(p.get("active", True)),
-            "popular": bool(p.get("popular", False))}
+            "popular": bool(p.get("popular", False)), "services": p.get("services")}
 
 
 @router.get("/tag-plans")
@@ -1243,6 +1272,17 @@ class TagPlanIn(BaseModel):
     features: list[str] = []
     active: bool = True
     popular: bool = False
+    # Safety services this plan also unlocks (None = every service, as before).
+    services: Optional[List[Literal["theft", "family", "zones", "sos_plus", "road"]]] = None
+
+
+def _plan_dump(body) -> dict:
+    """What to save from a plan form. A form that did not send "services"
+    (an older admin page) leaves the plan's services as they are."""
+    d = body.model_dump()
+    if "services" not in body.model_fields_set:
+        d.pop("services", None)
+    return d
 
 
 @router.get("/admin/tag-plans")
@@ -1257,7 +1297,7 @@ async def admin_tag_plans(_: dict = Depends(require_admin)):
 async def admin_tag_plan_create(body: TagPlanIn, _: dict = Depends(require_admin)):
     if body.tag_type not in TAG_TYPES:
         raise HTTPException(400, "Unknown tag type")
-    doc = {"id": new_id(), **body.model_dump(), "created_at": now_utc()}
+    doc = {"id": new_id(), **_plan_dump(body), "created_at": now_utc()}
     await db.tag_plans.insert_one(dict(doc))
     return _tag_plan_out(doc)
 
@@ -1266,7 +1306,7 @@ async def admin_tag_plan_create(body: TagPlanIn, _: dict = Depends(require_admin
 async def admin_tag_plan_update(plan_id: str, body: TagPlanIn, _: dict = Depends(require_admin)):
     if body.tag_type not in TAG_TYPES:
         raise HTTPException(400, "Unknown tag type")
-    r = await db.tag_plans.update_one({"id": plan_id}, {"$set": body.model_dump()})
+    r = await db.tag_plans.update_one({"id": plan_id}, {"$set": _plan_dump(body)})
     if not r.matched_count:
         raise HTTPException(404, "Tag plan not found")
     p = await db.tag_plans.find_one({"id": plan_id})

@@ -86,6 +86,7 @@ def plan_out(p: dict) -> PlanOut:
         active=bool(p.get("active", True)),
         popular=bool(p.get("popular", False)),
         applies_to=[t for t in (p.get("applies_to") or []) if isinstance(t, str)],
+        services=p.get("services"),
     )
 
 

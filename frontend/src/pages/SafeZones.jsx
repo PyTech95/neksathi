@@ -6,6 +6,7 @@ import { Radar, ArrowLeft, Plus, Trash2, MapPin, Loader2, LocateFixed, LogIn, Lo
   Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import AlertSoundPicker from "@/components/AlertSoundPicker";
+import { ServiceOffer } from "@/components/ServiceGate";
 import { soundOf } from "@/lib/alertSound";
 
 const DOW_KEYS = ["sz.sun", "sz.mon", "sz.tue", "sz.wed", "sz.thu", "sz.fri", "sz.sat"]; // 0=Sun .. 6=Sat
@@ -216,9 +217,9 @@ export default function SafeZones() {
       </div>
 
       {!canCreate && (
-        <div className="glass" data-testid="sz-create-locked" style={{ padding: "11px 14px", borderRadius: 12, marginBottom: 12, fontSize: 13, display: "flex", gap: 10, alignItems: "flex-start" }}>
-          <Shield size={16} style={{ color: "#f5a524", flexShrink: 0, marginTop: 1 }} />
-          <span className="muted">{t("sz.lockedCreate")}</span>
+        <div data-testid="sz-create-locked" style={{ marginBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <span className="muted" style={{ fontSize: 13 }}>{t("sz.lockedCreate")}</span>
+          <ServiceOffer service="zones" compact />
         </div>
       )}
       {checkMsg && <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 12, fontSize: 13.5 }} data-testid="check-msg">{checkMsg}</div>}

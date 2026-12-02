@@ -66,7 +66,7 @@ export default function AlertSoundPicker({ value, onChange, title, testid = "sou
       <button type="button" className="ns-radio" style={{ minHeight: 52 }} onClick={() => { setMsg({ ok: "", err: "" }); setOpen(true); }} data-testid={`${testid}-open`}>
         <span className={`ns-tile ${cur.ringtone === "custom" ? "tone-violet" : "tone-red"}`} style={{ width: 36, height: 36, borderRadius: 10 }}>{cur.ringtone === "custom" ? <Music size={17} /> : <Bell size={17} />}</span>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: "block", fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} data-testid={`${testid}-current`}>{soundLabel(t, cur)}</span>
+          <span style={{ display: "block", fontWeight: 800, overflowWrap: "anywhere", lineHeight: 1.3 }} data-testid={`${testid}-current`}>{soundLabel(t, cur)}</span>
           {cur.ringtone === "custom" && here === false && <span style={{ display: "block", fontSize: 12, color: "var(--warn)" }}>{t("snd.otherPhone")}</span>}
         </span>
         <span className="ns-link">{t("snd.change")}</span>

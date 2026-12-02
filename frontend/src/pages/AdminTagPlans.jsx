@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import ServiceTicks, { servicesText } from "@/components/ServiceTicks";
 import api from "@/lib/api";
 import { TAG_META } from "@/pages/Tags";
 import { Tags as TagsIcon, Plus, X, Pencil, Trash2, Star } from "lucide-react";
@@ -6,7 +7,7 @@ import FeaturePicker from "@/components/FeaturePicker";
 import { TAG_FEATURES, uniqueFeatures } from "@/lib/planFeatures";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString("en-IN")}`;
-const empty = { tag_type: "person", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", features: [], active: true, popular: false };
+const empty = { tag_type: "person", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", features: [], active: true, popular: false, services: ["theft", "family", "zones", "sos_plus", "road"] };
 
 export default function AdminTagPlans() {
   const [plans, setPlans] = useState([]);
@@ -32,6 +33,8 @@ export default function AdminTagPlans() {
       price_rupees: String((p.price_cents || 0) / 100), currency: p.currency || "INR",
       validity_days: p.validity_days || 365, features: [...(p.features || [])],
       active: p.active, popular: !!p.popular,
+      // a plan never given a list unlocks every service: show them all ticked
+      services: p.services == null ? ["theft", "family", "zones", "sos_plus", "road"] : p.services,
     });
     setErr(""); setShow(true);
   };
@@ -44,7 +47,7 @@ export default function AdminTagPlans() {
       price_cents: Math.round(Number(form.price_rupees || 0) * 100), currency: form.currency,
       validity_days: Number(form.validity_days) || 365,
       features: form.features,
-      active: form.active, popular: form.popular,
+      active: form.active, popular: form.popular, services: form.services,
     };
     try {
       if (editing) await api.put(`/admin/tag-plans/${editing.id}`, payload);
@@ -94,6 +97,7 @@ export default function AdminTagPlans() {
                       <h3 style={{ fontSize: 20, margin: "12px 0 4px" }}>{p.name}</h3>
                       <div className="stat-num neon" style={{ fontSize: 28 }}>{rupee(p.price_cents)}<span className="muted" style={{ fontSize: 14 }}> · {p.validity_days} days</span></div>
                       {p.description && <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>{p.description}</p>}
+                      <p style={{ fontSize: 13, marginTop: 6 }} data-testid={`tagplan-unlocks-${p.id}`}><b>Unlocks:</b> {servicesText(p.services)}</p>
                       <ul className="muted" style={{ fontSize: 13, margin: "10px 0 14px", paddingLeft: 18 }}>
                         {(p.features || []).map((f, i) => <li key={i}>{f}</li>)}
                       </ul>
@@ -131,6 +135,7 @@ export default function AdminTagPlans() {
                 <div className="field"><label>Price (₹)</label><input className="input" type="number" min="0" step="1" value={form.price_rupees} onChange={set("price_rupees")} required data-testid="tagplan-price" placeholder="99" /></div>
                 <div className="field"><label>Validity (days)</label><input className="input" type="number" min="1" max="3650" value={form.validity_days} onChange={set("validity_days")} required data-testid="tagplan-validity" placeholder="365" /><small className="muted" style={{ fontSize: 11 }}>e.g. 30 = 1 month, 365 = 1 year</small></div>
               </div>
+              <ServiceTicks testid="tagplan-services" value={form.services} onChange={(services) => setForm({ ...form, services })} />
               <div className="field"><label>Currency</label><input className="input" value={form.currency} onChange={set("currency")} data-testid="tagplan-currency" /></div>
               <FeaturePicker testid="tagplan-features" value={form.features} onChange={(features) => setForm({ ...form, features })}
                 options={uniqueFeatures(TAG_FEATURES[form.tag_type] || [], plans.filter((p) => p.tag_type === form.tag_type && p.id !== editing?.id).flatMap((p) => p.features || []))}

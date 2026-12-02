@@ -215,7 +215,7 @@ async def revenue_csv(_: dict = Depends(require_admin), date_from: Optional[str]
     for name, filt, tfield, afield, key in _REVENUE_SOURCES:
         async for r in db[name].find({**filt, tfield: {"$gte": a, "$lt": b}}, {"_id": 0, tfield: 1, afield: 1}):
             add(_ist(r.get(tfield), False), key, r.get(afield))
-    for coll in (db.qr_orders, db.recharges):
+    for coll in (db.qr_orders, db.recharges, db.service_orders):
         async for r in coll.find({"refunded": True, "refunded_at": {"$gte": a, "$lt": b}}, {"_id": 0, "refunded_at": 1, "amount_paise": 1}):
             add(_ist(r.get("refunded_at"), False), "refunds", r.get("amount_paise"))
     rows = []
@@ -223,7 +223,7 @@ async def revenue_csv(_: dict = Depends(require_admin), date_from: Optional[str]
         v = days[day]
         rows.append([day] + [_rs(v[k]) for k in keys] + [_rs(v["refunds"]), _rs(sum(v[k] for k in keys) - v["refunds"])])
     return _csv(["Date", "QR orders (Rs)", "Renewals (Rs)", "Distributor wallet recharges (Rs)", "Online activations (Rs)",
-                 "Refunds (Rs)", "Net received (Rs)"], rows, "neksathi-money-received.csv")
+                 "Safety services (Rs)", "Refunds (Rs)", "Net received (Rs)"], rows, "neksathi-money-received.csv")
 
 
 # ---------------------------------------------------------------- renewal refund

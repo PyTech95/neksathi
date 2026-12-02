@@ -70,6 +70,7 @@ _REVENUE_SOURCES = [
     ("recharges", {"paid": True}, "paid_at", "amount_paise", "renewals"),
     ("wallet_recharges", {"paid": True}, "paid_at", "amount_paise", "wallet_recharges"),
     ("assign_requests", {"payment_mode": "online", "paid": True, "used": True}, "used_at", "plan_price_paise", "online_activations"),
+    ("service_orders", {"paid": True}, "paid_at", "amount_paise", "services"),
 ]
 
 
@@ -79,7 +80,8 @@ async def _revenue_since(since: datetime) -> dict:
     for name, filt, tfield, afield, key in _REVENUE_SOURCES:
         out[key] = await _sum(db[name], {**filt, tfield: {"$gte": since}}, afield)
     out["refunds"] = (await _sum(db.qr_orders, {"refunded": True, "refunded_at": {"$gte": since}})
-                      + await _sum(db.recharges, {"refunded": True, "refunded_at": {"$gte": since}}))
+                      + await _sum(db.recharges, {"refunded": True, "refunded_at": {"$gte": since}})
+                      + await _sum(db.service_orders, {"refunded": True, "refunded_at": {"$gte": since}}))
     out["total"] = sum(out[k] for _n, _f, _t, _a, k in _REVENUE_SOURCES) - out["refunds"]
     return out
 

@@ -8,7 +8,9 @@ import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
 import { renewPlan } from "@/lib/recharge";
 import { formatPlate } from "@/lib/vehicleData";
-import { productOf, plansOf, defaultPlan, planFeatures, validityDays } from "@/lib/catalog";
+import { productOf, plansOf, defaultPlan, planFeatures, validityDays, SERVICE_KEYS } from "@/lib/catalog";
+import { useNavigate } from "react-router-dom";
+import { useServices, offersFor, addServiceToCart } from "@/lib/services";
 import BottomSheet from "@/components/BottomSheet";
 import { ProductIcon, TopBar, FeatureList } from "@/components/ShopBits";
 import { useShopPlans, daysText } from "@/pages/Shop";
@@ -28,6 +30,8 @@ export function planBadge(t, item) {
 export default function MyPlans() {
   const { t } = useT();
   const plans = useShopPlans();
+  const svcState = useServices();
+  const anyService = Object.values(svcState.services || {}).some((s) => s?.active);
   const [items, setItems] = useState(null);
   const [sheet, setSheet] = useState(null);     // item being renewed
   const [pick, setPick] = useState("");
@@ -78,8 +82,10 @@ export default function MyPlans() {
       {msg.ok && <div className="ns-card ns-ok" style={{ fontWeight: 700 }} role="status" data-testid="myplans-ok">{msg.ok}</div>}
       {msg.err && !sheet && <div className="ns-card ns-bad" style={{ fontWeight: 700 }} role="alert">{msg.err}</div>}
 
+      <ServicesCard />
+
       {items === null && <div className="ns-card ns-row" style={{ justifyContent: "center" }}><Loader2 size={18} className="spin" /> {t("common.loading")}</div>}
-      {items && !items.length && (
+      {items && !items.length && !anyService && (
         <div className="ns-card" style={{ textAlign: "center", display: "flex", flexDirection: "column", gap: 8 }} data-testid="myplans-empty">
           <b>{t("plans.emptyTitle")}</b><span className="ns-sub">{t("plans.emptySub")}</span>
         </div>
@@ -138,5 +144,39 @@ export default function MyPlans() {
         )}
       </BottomSheet>
     </div>
+  );
+}
+
+// The five safety services: which are on (and until when), renew or get each.
+function ServicesCard() {
+  const { t } = useT();
+  const nav = useNavigate();
+  const svc = useServices();
+  if (!svc.ready || !svc.services) return null;
+  const planOf = (k) => {
+    const sub = (svc.subscriptions || []).find((s) => (s.services || []).includes(k) && s.status !== "expired");
+    return sub ? (svc.plans || []).find((p) => p.id === sub.plan_id) : null;
+  };
+  return (
+    <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 4 }} aria-labelledby="mp-svc-h" data-testid="myplans-services">
+      <h2 id="mp-svc-h" className="ns-h3">{t("svc.title")}</h2>
+      <div className="ns-sub" style={{ fontSize: 12.5, marginBottom: 4 }}>{t("svc.titleSub")}</div>
+      {SERVICE_KEYS.map((k) => {
+        const s = svc.services[k] || {};
+        const renew = s.active && s.days_left <= 15 ? planOf(k) : null;
+        const offer = offersFor(svc.plans, k).any;
+        return (
+          <div key={k} className="ns-row" style={{ padding: "8px 0", borderTop: "1px solid var(--panel-brd)", flexWrap: "wrap" }} data-testid={`myplans-svc-${k}`}>
+            <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 14.5 }}>{t(`svcn.${k}`)}</div>
+              <div className="ns-sub" style={{ fontSize: 12.5 }}>{s.active ? `${t("plans.daysLeft", { n: s.days_left })}${s.source && s.source !== s.name && s.source !== t(`svcn.${k}`) ? ` · ${s.source}` : ""}` : t(`svcn.${k}.line`)}</div>
+            </div>
+            {s.active && !renew && <span className="ns-pill ns-ok">{t("plans.active")}</span>}
+            {renew && <button type="button" className="ns-btn" style={{ minHeight: 38, fontSize: 13, padding: "0 12px" }} onClick={() => nav(addServiceToCart(renew))} data-testid={`myplans-svc-renew-${k}`}>{t("plans.renewNow")}</button>}
+            {!s.active && offer && <button type="button" className="ns-btn ns-btn-ghost" style={{ minHeight: 38, fontSize: 13, padding: "0 12px" }} onClick={() => nav(`/shop?add=svc_${(offersFor(svc.plans, k).single || offer).id}`)} data-testid={`myplans-svc-get-${k}`}>{t("svc.getFrom", { price: rupee((offersFor(svc.plans, k).single || offer).price_cents) })}</button>}
+          </div>
+        );
+      })}
+    </section>
   );
 }

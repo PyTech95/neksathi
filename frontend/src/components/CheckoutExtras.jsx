@@ -58,9 +58,9 @@ export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact
       ) : (
         <div data-testid="coupon-box">
           <div style={{ display: "flex", gap: 8 }}>
-            <input className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))} placeholder={t("pay.couponPlaceholder")} aria-label={t("pay.couponPlaceholder")} data-testid="coupon-input"
+            <input className="input" style={{ flex: "1 1 auto", minWidth: 0 }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))} placeholder={t("pay.couponPlaceholder")} aria-label={t("pay.couponPlaceholder")} data-testid="coupon-input"
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
-            <button type="button" className="btn btn-ghost" onClick={apply} disabled={code.trim().length < 3} data-testid="coupon-apply">{t("pay.couponApply")}</button>
+            <button type="button" className="btn btn-ghost" style={{ flex: "0 0 auto", whiteSpace: "nowrap" }} onClick={apply} disabled={code.trim().length < 3} data-testid="coupon-apply">{t("pay.couponApply")}</button>
           </div>
           {quote.coupon_error && quote.coupon_tried && <p style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }} data-testid="coupon-error">{quote.coupon_error}</p>}
         </div>

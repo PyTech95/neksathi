@@ -105,6 +105,7 @@ import AdminSystem from "@/pages/AdminSystem";
 import AppNotice from "@/components/AppNotice";
 import AdminSafetySetup from "@/pages/AdminSafetySetup";
 import AdminTagPlans from "@/pages/AdminTagPlans";
+import AdminServicePlans from "@/pages/AdminServicePlans";
 import DealerAssign from "@/pages/DealerAssign";
 import AdminVendorView from "@/pages/AdminVendorView";
 import Transactions from "@/pages/Transactions";
@@ -324,6 +325,7 @@ function Shell() {
             <Route path="/admin/incidents" element={<AdminIncidents />} />
             <Route path="/admin/plans" element={<AdminPlans />} />
             <Route path="/admin/tag-plans" element={<AdminTagPlans />} />
+            <Route path="/admin/service-plans" element={<AdminServicePlans />} />
             <Route path="/admin/support" element={<AdminSupport />} />
             <Route path="/admin/contacts" element={<AdminContacts />} />
             <Route path="/admin/feedback" element={<AdminFeedback />} />

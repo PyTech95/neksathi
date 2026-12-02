@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useServices } from "@/lib/services";
+import { ServiceOffer } from "@/components/ServiceGate";
 import api, { API } from "@/lib/api";
 import { ShieldCheck, Smartphone, Plus, Trash2, Pencil, Lock, Unlock, X, Loader2, MapPin, Camera, AlertTriangle, Info, Volume2, VolumeX, Signal, CheckCircle2, Circle, RefreshCw } from "lucide-react";
 import { isNativeApp, theftStatus, setTheftConfig, requestTheftPermissions, openDeviceAdmin, removeDeviceAdmin, openOverlaySettings, testIntruderCapture, theftReady } from "@/lib/theft";
@@ -167,6 +169,7 @@ function PhotoThumb({ eventId, onOpen }) {
 }
 
 export default function TheftProtection() {
+  const svc = useServices();
   const [devices, setDevices] = useState([]);
   const [events, setEvents] = useState([]);
   const [simEvents, setSimEvents] = useState([]);
@@ -231,12 +234,16 @@ export default function TheftProtection() {
         </div>
       </div>
 
-      {isNativeApp() && !loading && <ThisPhoneCard devices={devices} onCreateDevice={createThisPhone} onEvents={loadEvents} />}
+      {/* Protecting a new phone needs "Phone theft protection"; phones already
+          protected keep every control (lock, siren, recovery). */}
+      {svc.ready && !svc.has("theft") && <div style={{ marginBottom: 18 }}><ServiceOffer service="theft" /></div>}
+
+      {isNativeApp() && !loading && (svc.has("theft") || devices.length > 0) && <ThisPhoneCard devices={devices} onCreateDevice={createThisPhone} onEvents={loadEvents} />}
 
       {/* Devices */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>My devices</h2>
-        <button className="btn btn-primary btn-sm" onClick={openAdd} data-testid="add-device-btn"><Plus size={16} /> Add device</button>
+        {svc.has("theft") && <button className="btn btn-primary btn-sm" onClick={openAdd} data-testid="add-device-btn"><Plus size={16} /> Add device</button>}
       </div>
       {loading ? <div className="spinner" data-testid="theft-loading" /> : devices.length === 0 ? (
         <p className="muted" data-testid="devices-empty" style={{ textAlign: "center", padding: "16px 0" }}>No devices yet. Add the phone you want to protect.</p>

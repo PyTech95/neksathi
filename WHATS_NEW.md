@@ -1,3 +1,18 @@
+# December 2026: safety services on their own, no code on stickers, screen fixes
+
+- **Safety services sold on their own or as a bundle** (no sticker needed): Phone theft protection, Family and live location, Safe zones, SOS plus (volume-button SOS, SOS video), Road safety (crash and over-speed alert).
+  - **Admin → Safety services** (new menu item, needs the "plans" right): make a plan, tick one service for a single plan or several for a bundle, set price, days, feature lines, "Most popular", order. Switch a plan off or delete it (a plan someone bought is only switched off). Recent purchases are listed with a Refund button (marks it refunded and takes the days back; return the money from the payment gateway as usual).
+  - **Admin → Vehicle plans / Tag plans**: new "Also unlocks these safety services" tick boxes. Plans made before this change unlock every service (shown with all boxes ticked), so nobody loses anything. New plans start with all ticked; untick what the plan should not include.
+  - **Customer**: "Buy a QR" shows "Safety services" first, then "QR stickers". Services go in the same basket and the same single payment; a basket with only services does not ask for an address. The service starts the moment the payment is complete; buying again adds days after the current end. "My plans" shows each service with days left, Renew or Get.
+  - **Locked screens**: Phone theft protection (adding a new phone), creating a family circle, creating a safe zone, volume-button SOS, SOS video and crash detection show a short "Get …" card with the price instead. **Basic SOS (alert family with location and photo) stays free.** Joining a family or a zone with a code stays free. A phone already protected keeps its lock and siren; volume SOS / crash alert already turned on can still be turned off.
+  - Server: `GET /api/service-plans`, `GET /api/me/services`, `GET/POST/PUT/DELETE /api/admin/service-plans`, `GET /api/admin/service-orders`, `POST /api/admin/service-orders/{id}/refund`; the cart takes `{"kind": "service", "id": <plan id>}`; vehicle and tag plans accept `services`. Service sales are counted in admin revenue, refunds and the revenue CSV.
+- **No 6-digit code or NS serial is printed anywhere**: the customer's QR card, admin order stickers (PNG / PDF) and bulk stock stickers show only the QR. Activation is by scanning only (customer "Activate my QR" and distributor "Assign a QR to a customer"). Serials still show on admin / distributor / organisation stock lists, for stock keeping only.
+- **Greeting shows the full name** ("Good morning, Sunil Kumar") on Home and Help.
+- **The bell opens the Alert feed directly** (one tap, no drop-down); the red count clears once the feed is opened.
+- **Bottom bars never cover the last item**: the total bar on Buy a QR and the Pay bar on Checkout leave room for the last row (e.g. Staff ID) on every phone. The coupon "Apply" button no longer breaks into two lines on small phones.
+- **No screen is cut off or slides sideways** on small phones (320–430 px): grids, long values (vehicle page) and sound names now wrap inside the screen.
+- No native change: the website updates with the server build; build a new APK / AAB so the app carries the new screens.
+
 # December 2026: one short Settings page (Profile tab is now Settings)
 
 - **Bottom menu: "Profile" is now "Settings"** (gear icon). Everything about the account and the app is in it.

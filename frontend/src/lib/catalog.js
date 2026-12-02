@@ -21,7 +21,7 @@ export const PRODUCTS = [
   { key: "staff", kind: "tag", type: "staff", group: "things", tone: "violet" },
 ];
 
-export const GROUPS = ["all", "vehicle", "phone", "family", "things", "home"];
+export const GROUPS = ["all", "services", "vehicle", "phone", "family", "things", "home"];
 
 export const productByKey = (key) => PRODUCTS.find((p) => p.key === key);
 // The product a vehicle or tag belongs to ("other" vehicles count as cars).
@@ -52,3 +52,22 @@ export function planFeatures(product, plan) {
 }
 
 export const validityDays = (plan) => Number(plan?.validity_days) || 365;
+
+// ---- Safety services (no sticker): one product per service plan made by admin.
+export const SERVICE_KEYS = ["theft", "family", "zones", "sos_plus", "road"];
+export const isService = (p) => p?.kind === "service";
+export function serviceProducts(servicePlans) {
+  return (servicePlans || []).filter((p) => p.active !== false).map((p) => ({
+    key: `svc_${p.id}`, kind: "service", type: p.id, group: "services", tone: (p.services || []).length > 1 ? "green" : "blue",
+    services: p.services || [], plans: [p], plan: p,
+  }));
+}
+// The name and line shown for any product (services use admin's own words).
+export const productName = (t, p) => (isService(p) ? p.plan?.name : t(`shop.p.${p.key}`));
+export const productLine = (t, p) => (isService(p)
+  ? (p.plan?.description || ((p.services || []).length === 1 ? t(`svcn.${p.services[0]}.line`) : (p.services || []).map((s) => t(`svcn.${s}`)).join(" · ")))
+  : t(`shop.p.${p.key}.line`));
+export const serviceFeatures = (t, p) => {
+  const own = (p?.plan?.features || []).filter(Boolean);
+  return own.length ? own : (p?.services || []).map((s) => `${t(`svcn.${s}`)}: ${t(`svcn.${s}.line`)}`);
+};
