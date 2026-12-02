@@ -1,3 +1,7 @@
+# December 2026: third full check before the report
+
+All pages and flows were run again on the real server with a test database: API journeys (0 failures), 153 read endpoints, 341 access checks, 21 hand-driven steps, all 99 app screens in English and in Hindi + dark on the smallest phone, and 104 screens on 22 device sizes. One thing was found and fixed: on a 280 px folded phone the Alerts page scrolled 2 px sideways when an alert title had a long vehicle number (the title wraps now).
+
 # December 2026: responsive check on all device sizes (website and app)
 
 Every screen was opened with real data and resized through 22 device sizes: folded phone 280, small phones 320 to 375, tall phones 390 to 430, landscape phones, small tablet 600, iPad 768 / 820 / 1024, unfolded fold 884, laptops 1280 / 1366 and desktops 1440 / 1920. Website 19 pages, public 9, customer 39, admin 29, distributor 6, organisation 2 (104 screens, 2,288 checks in English + light; 54 app screens again in Hindi + dark). Checked: sideways scroll, anything sticking out of the screen, text cut without "…", buttons too small to tap, and the end of a page hidden behind the bottom bar. The script is `tools/e2e/responsive.cjs`.

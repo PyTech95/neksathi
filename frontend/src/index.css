@@ -893,7 +893,7 @@ html[data-theme="light"] svg.neon { color: #e92546; background: none; -webkit-ba
   .admin-seg button, button.pill { display: inline-flex; align-items: center; justify-content: center; }
   .nav-hamburger { min-width: 36px; min-height: 36px; flex-shrink: 0; }
   .tap-area { position: relative; }
-  .tap-area::after { content: ""; position: absolute; inset: -9px -6px; }
+  .tap-area::after { content: ""; position: absolute; inset: -9px 0; }      /* taller only: a wider area could push a narrow page sideways */
 }
 
 /* Very narrow screens (a folded phone, 280 to 340px): a list row puts its

@@ -144,8 +144,8 @@ export default function Alerts() {
                 <div key={a.id} className="glass" data-testid={`alert-row-${a.id}`} style={{ borderRadius: 14, padding: "12px 14px", display: "flex", gap: 12, alignItems: "flex-start" }}>
                   <span style={{ width: 38, height: 38, borderRadius: 11, flexShrink: 0, display: "grid", placeItems: "center", background: `${m.color}1f`, color: m.color }}>{m.icon}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                      <span style={{ fontWeight: 700, fontSize: 14 }}>{label}{a.number_plate ? ` · ${a.number_plate}` : ""}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "2px 10px", flexWrap: "wrap" }}>
+                      <span style={{ fontWeight: 700, fontSize: 14, minWidth: 0, overflowWrap: "anywhere" }}>{label}{a.number_plate ? ` · ${a.number_plate}` : ""}</span>
                       <span className="muted" style={{ fontSize: 11.5, flexShrink: 0, textAlign: "right" }}>{fmt(a.created_at)}</span>
                     </div>
                     {a.scanner_note && <p className="muted" style={{ fontSize: 12.5, margin: "3px 0 0" }}>{a.scanner_note}</p>}
