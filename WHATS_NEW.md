@@ -3,6 +3,7 @@
 - **The end of every page is above the bottom menu** on every phone (tall Xiaomi / Oppo / Realme and short Pixel alike). The page height was fixed to the screen, so the room kept for the bottom menu was not at the end of the page; on Buy a QR the last item (Staff ID) stayed under the black bar.
 - **Share opens the phone's share sheet** (WhatsApp, Telegram, SMS, email…) in the app: Refer & earn and the business card QR. It used to copy the link instead.
 - **Downloads work in the app**: QR sticker PNG / PDF (vehicle and tag), business card QR, payment bill, wallet / admin CSV files. In the app the file is saved in **Downloads › Nek Sathi**, a "Saved" message shows and the file opens. On the website it downloads as before.
+- **Side menu (☰ next to the language switch) is readable in the light theme**: it was always dark, so its dark text could not be seen (for example on a scanned QR page in the browser). It now follows the theme, the red "Launch Nek Sathi" button shows again, and the list scrolls on short phones.
 - **Payment bill is a PDF**: Settings → Transactions → a payment → "Download bill (PDF)". On the website there is also "Print bill".
 - Needs a new APK / AAB (new native code for saving and sharing). An older app says "Please update the Nek Sathi app to save files."
 

@@ -869,3 +869,14 @@ body.has-bottomnav .ns-cartbar { bottom: var(--nav-h, 64px); padding-bottom: 12p
 .ns-page, .ns-card, .glass { min-width: 0; overflow-wrap: break-word; }
 .ns-page > * { min-width: 0; }
 img, video, canvas, svg { max-width: 100%; }
+
+/* ---- side menu (☰ next to the language switch) ----
+   It was always dark, so in the light theme its dark text could not be seen.
+   It now follows the theme, and its list scrolls on short phones. */
+.mobile-drawer { bottom: 0; height: auto; max-height: 100dvh; }
+.mobile-drawer-body { flex: 1 1 auto; min-height: 0; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+html[data-theme="light"] .mobile-drawer { background: #ffffff; color: var(--text); border-left-color: rgba(233,37,70,.18); box-shadow: -20px 0 60px rgba(20,20,50,.28); }
+html[data-theme="light"] .mobile-drawer-body a:hover, html[data-theme="light"] .mobile-drawer-body button:hover { background: rgba(233,37,70,.06); }
+html[data-theme="light"] .mobile-drawer-body [data-testid="m-safety"], html[data-theme="light"] .mobile-drawer-body [data-testid="m-logout"] { color: #c8102e !important; }
+/* the menu's link style (no background) was also wiping the red "Launch Nek Sathi" button */
+.mobile-drawer-body a.btn-primary { background: linear-gradient(100deg, var(--violet-2), var(--cyan-2)); color: #fff; font-weight: 800; }
