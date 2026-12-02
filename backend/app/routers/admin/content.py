@@ -499,12 +499,17 @@ async def admin_reply_ticket(ticket_id: str, payload: SupportReplyIn, admin: dic
 
 
 @router.get("/admin/contacts")
-async def admin_list_contacts(_: dict = Depends(require_admin), limit: int = 200, skip: int = 0, status: Optional[str] = None):
+async def admin_list_contacts(_: dict = Depends(require_admin), limit: int = 200, skip: int = 0, status: Optional[str] = None,
+                              kind: Optional[str] = None):
     filt: dict = {}
     if status == "new":                      # older enquiries were saved without a status: they are new too
         filt["status"] = {"$in": ["new", None]}
     elif status:
         filt["status"] = status
+    if kind == "contact":                    # older contact-page enquiries have no kind
+        filt["kind"] = {"$in": ["contact", None]}
+    elif kind in ("general", "job"):
+        filt["kind"] = kind
     items = []
     async for c in db.contact_enquiries.find(filt).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 500))):
         items.append(clean(c))

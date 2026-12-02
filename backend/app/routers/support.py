@@ -1,27 +1,82 @@
 from __future__ import annotations
 
 from typing import List, Literal, Optional
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile
 from app.db import db
 from app.ratelimit import rate_limit
 from app.schemas import ContactFormIn, SupportTicketIn
 from app.security import current_user
 from app.utils import clean, new_id, now_utc
+from app.services.enquiry_alerts import send_enquiry_alerts, digits_phone
 
 router = APIRouter()
 
 
 @router.post("/contact")
 @rate_limit("5/hour")
-async def contact_submit(request: Request, payload: ContactFormIn):
+async def contact_submit(request: Request, payload: ContactFormIn, background: BackgroundTasks):
     doc = {
         "id": new_id(),
         "created_at": now_utc(),
         "status": "new",
+        "kind": "contact",
         **payload.model_dump(),
     }
     await db.contact_enquiries.insert_one(dict(doc))
+    # Email / WhatsApp / push to the team, after the visitor already has the answer.
+    background.add_task(send_enquiry_alerts, "contact", doc)
     return {"ok": True, "id": doc["id"]}
+
+
+# ------------------------------------------------- Quick enquiry from the website's WhatsApp button
+from pydantic import BaseModel, EmailStr as _EmailStr, Field
+
+
+class QuickEnquiryIn(BaseModel):
+    kind: Literal["general", "job"]
+    name: str = Field(min_length=1, max_length=80)
+    phone: str = Field(min_length=8, max_length=20)
+    email: Optional[_EmailStr] = None
+    city: Optional[str] = Field(default=None, max_length=80)
+    position: Optional[str] = Field(default=None, max_length=80)      # job: which work
+    experience: Optional[str] = Field(default=None, max_length=40)    # job: how much experience
+    message: Optional[str] = Field(default=None, max_length=2000)
+    page: Optional[str] = Field(default=None, max_length=200)         # the website page it was sent from
+    website: Optional[str] = Field(default=None, max_length=200)      # hidden field: only robots fill it
+
+
+async def save_quick_enquiry(payload: "QuickEnquiryIn") -> Optional[dict]:
+    """Checks and saves an enquiry. Returns None for a robot (hidden field filled):
+    it gets the same "ok" answer, but nothing is saved or sent."""
+    if (payload.website or "").strip():
+        return None
+    phone = digits_phone(payload.phone)
+    if len(phone) != 10 or phone[0] not in "6789":
+        raise HTTPException(422, "Please enter a valid 10-digit mobile number.")
+    message = " ".join((payload.message or "").split()) if payload.kind == "job" else (payload.message or "").strip()
+    if payload.kind == "general" and len(message) < 5:
+        raise HTTPException(422, "Please write your question (at least 5 letters).")
+    tidy = lambda v: (" ".join(v.split()) or None) if isinstance(v, str) else v  # noqa: E731
+    position = tidy(payload.position)
+    doc = {
+        "id": new_id(), "created_at": now_utc(), "status": "new",
+        "kind": payload.kind, "source": "website_whatsapp_button",
+        "subject": (f"Job enquiry: {position}" if position else "Job enquiry") if payload.kind == "job" else "General enquiry",
+        "name": tidy(payload.name), "phone": "+91" + phone, "email": str(payload.email) if payload.email else None,
+        "city": tidy(payload.city), "position": position, "experience": tidy(payload.experience),
+        "message": message or "", "page": tidy(payload.page),
+    }
+    await db.contact_enquiries.insert_one(dict(doc))
+    return doc
+
+
+@router.post("/enquiries")
+@rate_limit("5/hour")
+async def quick_enquiry_submit(request: Request, payload: QuickEnquiryIn, background: BackgroundTasks):
+    doc = await save_quick_enquiry(payload)
+    if doc:
+        background.add_task(send_enquiry_alerts, doc["kind"], doc)
+    return {"ok": True, "id": doc["id"] if doc else new_id()}
 
 
 # ------------------------------------------------------------ Partner registration (pt 9-web)
@@ -59,8 +114,10 @@ async def _save_partner_lead(payload: "PartnerLeadIn") -> dict:
 
 @router.post("/partner-leads")
 @rate_limit("5/hour")
-async def partner_lead_submit(request: Request, payload: PartnerLeadIn):
+async def partner_lead_submit(request: Request, payload: PartnerLeadIn, background: BackgroundTasks):
     doc = await _save_partner_lead(payload)
+    # The admins already get a push above; this adds the email / WhatsApp alert.
+    background.add_task(send_enquiry_alerts, "partner", doc, "partner_leads", False)
     return {"ok": True, "id": doc["id"]}
 
 

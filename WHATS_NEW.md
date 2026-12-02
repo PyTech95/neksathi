@@ -1,3 +1,16 @@
+# December 2026 (small update): website enquiries reach you by email and WhatsApp
+
+- **The green WhatsApp button on the website** now opens a short form for **Job / Career** and **General enquiry** (before, it only opened a WhatsApp chat, so those enquiries never reached the admin panel). Job asks which job and how much experience; both ask name, mobile, city, email (optional) and a message. "Become a Partner" opens the Partner page as before, and "Just chat on WhatsApp" is still there.
+- **Every sent form is saved** on admin → **Enquiries** (now called "Website enquiries"), with a type filter (Job / General / Contact page), the job details, a WhatsApp reply link, and whether the email and WhatsApp alerts went out.
+- **Alerts to the team** for job, general, Contact page and Partner enquiries:
+  - **Email** to up to 5 addresses (needs email set up on the server: SMTP settings in `backend/.env`). Replying to the email answers the person directly when they gave an email.
+  - **WhatsApp** to up to 3 numbers, through the MSG91 WhatsApp setup already in admin → OTP settings (WhatsApp number + approved template). Each alert is a paid WhatsApp message.
+  - **Push** to admins who can open Enquiries.
+- **Super Admin → Enquiries → "Where new enquiries are sent"**: set the email addresses, WhatsApp numbers and the website's "Chat on WhatsApp" number, and **Send a test alert**. The Health page shows whether alerts are set up.
+- After sending, the visitor can tap **Also send it on WhatsApp**: their WhatsApp opens with the details already typed to your chat number (free).
+- Robots: a hidden field catches simple spam bots, and one visitor can send at most 5 enquiries an hour.
+- New server address: `POST /api/enquiries` (website form). Nothing changes in the mobile app (no new APK needed for this).
+
 # December 2026 (small update): distributor camera scan
 
 - **Scan the sticker's QR.** On Activate a QR, the "QR serial number" box now has a **Scan** button. Point the camera at the QR on the sticker and the serial fills in by itself. Typing still works, and the 6-digit code printed on the sticker is now accepted too (it is turned into the serial).

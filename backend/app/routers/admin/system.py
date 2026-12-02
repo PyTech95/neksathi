@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from app.db import db
 from app.security import require_admin, require_super_admin
 from app.services import wallet as W
+from app.services import enquiry_alerts as EA
 from app.utils import new_id, now_utc
 
 router = APIRouter()
@@ -52,10 +53,75 @@ async def app_settings() -> dict:
 async def public_app_config():
     """Read by the app at launch. Nothing here can stop SOS, scanning or calls."""
     s = await app_settings()
+    ea = await EA.alert_settings(db)
     return {"maintenance": {"on": bool(s["maintenance_on"]), "message": s["maintenance_message"] or ""},
+            # the website's "Chat on WhatsApp" number (empty = the number built into the website, if any)
+            "whatsapp_chat": EA.digits_phone(ea.get("chat_number")),
             "purchases_paused": bool(s["pause_purchases"]),
             "update": {"min_version": s["min_version"] or "", "latest_version": s["latest_version"] or "",
                        "message": s["update_message"] or "", "store_url": s["store_url"] or APP_DEFAULTS["store_url"]}}
+
+
+# ------------------------------------------------------- where website enquiries are sent
+class EnquiryAlertsIn(BaseModel):
+    emails: list[str] = Field(default_factory=list, max_length=5)
+    whatsapp: list[str] = Field(default_factory=list, max_length=3)
+    email_on: bool = True
+    whatsapp_on: bool = True
+    chat_number: Optional[str] = Field(default="", max_length=20)
+
+
+_EMAIL_RX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _alerts_view(st: dict) -> dict:
+    from app.services import comms
+    return {**st, "email_ready": EA.email_ready(), "whatsapp_ready": comms.whatsapp_live()}
+
+
+@router.get("/admin/settings/enquiry-alerts")
+async def admin_enquiry_alerts(_: dict = Depends(require_super_admin)):
+    return _alerts_view(await EA.alert_settings(db))
+
+
+@router.put("/admin/settings/enquiry-alerts")
+async def admin_set_enquiry_alerts(body: EnquiryAlertsIn, admin: dict = Depends(require_super_admin)):
+    emails = []
+    for e in body.emails:
+        e = (e or "").strip().lower()
+        if not e:
+            continue
+        if not _EMAIL_RX.match(e) or len(e) > 254:
+            raise HTTPException(422, f"This is not an email address: {e}")
+        if e not in emails:
+            emails.append(e)
+    numbers = []
+    for n in body.whatsapp:
+        d = EA.digits_phone(n)
+        if not d:
+            continue
+        if len(d) != 10 or d[0] not in "6789":
+            raise HTTPException(422, f"Enter a 10-digit Indian mobile number for WhatsApp: {n}")
+        if d not in numbers:
+            numbers.append(d)
+    chat = EA.digits_phone(body.chat_number)
+    if chat and (len(chat) != 10 or chat[0] not in "6789"):
+        raise HTTPException(422, "Enter a 10-digit Indian mobile number for the website's WhatsApp chat.")
+    doc = {"emails": emails, "whatsapp": numbers, "email_on": body.email_on, "whatsapp_on": body.whatsapp_on,
+           "chat_number": chat, "updated_at": now_utc(), "updated_by": admin.get("id")}
+    await db.app_settings.update_one({"_id": "enquiry_alerts"}, {"$set": doc}, upsert=True)
+    return _alerts_view(await EA.alert_settings(db))
+
+
+@router.post("/admin/settings/enquiry-alerts/test")
+async def admin_test_enquiry_alerts(_: dict = Depends(require_super_admin)):
+    """Send a sample enquiry alert to the saved email and WhatsApp numbers (nothing is saved)."""
+    sample = {"id": "test-" + new_id(), "name": "Test from the admin panel", "phone": "+919800000000",
+              "email": None, "city": "Gurugram", "message": "This is a test of the enquiry alerts. You can ignore it."}
+    out = await EA.deliver("general", sample, await EA.alert_settings(db))
+    return {"email": out["email"], "whatsapp": out["whatsapp"],
+            "email_text": EA.RESULT_TEXT.get(out["email"], out["email"]),
+            "whatsapp_text": EA.RESULT_TEXT.get(out["whatsapp"], out["whatsapp"])}
 
 
 class AppSettingsIn(BaseModel):
@@ -426,6 +492,19 @@ async def admin_health(_: dict = Depends(require_super_admin)):
         "Every wallet balance matches its entries." if wrong == 0 else f"{wrong} wallet(s) do not match their entries. Tell your developer.", "/admin/wallets")
 
     add("backup", "Database backup", *backup_check())
+
+    ea = await EA.alert_settings(db)
+    from app.services import comms as _comms
+    mail_ok = bool(ea["email_on"] and ea["emails"] and EA.email_ready())
+    wa_ok = bool(ea["whatsapp_on"] and ea["whatsapp"] and _comms.whatsapp_live())
+    if mail_ok or wa_ok:
+        where = " and ".join(x for x in (f"{len(ea['emails'])} email address(es)" if mail_ok else "",
+                                         f"{len(ea['whatsapp'])} WhatsApp number(s)" if wa_ok else "") if x)
+        add("enquiries", "Website enquiry alerts", "ok", f"New enquiries are sent to {where}.", "/admin/contacts")
+    elif ea["emails"] and ea["email_on"] and not EA.email_ready():
+        add("enquiries", "Website enquiry alerts", "warn", "An email address is set, but email is not set up on the server, so no alert email goes out.", "/admin/contacts")
+    else:
+        add("enquiries", "Website enquiry alerts", "warn", "No email or WhatsApp number is set. New website enquiries only show on the Enquiries page.", "/admin/contacts")
 
     app = await app_settings()
     if app["maintenance_on"] or app["pause_purchases"]:

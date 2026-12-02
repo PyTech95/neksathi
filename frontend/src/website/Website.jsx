@@ -8,6 +8,7 @@ import { stories, solutionScene } from './stories';
 import { mountExperience } from './experience';
 import './website.css';
 import './motion.css';
+import WhatsAppWidget from './EnquiryWidget';
 export { Icon, Brand } from './Icons';
 
 export function isWebsitePath(path) {
@@ -15,38 +16,8 @@ export function isWebsitePath(path) {
   return ['/', '/about', '/contact', '/how-it-works', '/help', '/download', '/solutions', '/privacy', '/terms', '/refund-policy', '/shipping-policy', '/delete-account', '/partner'].includes(path) || path.startsWith('/solutions/') || path.startsWith('/for/');
 }
 
-// Floating WhatsApp chat entry (pt 9-web). Opens a quick menu for Job / Enquiry /
-// Partner. Number comes from REACT_APP_WHATSAPP; if unset, options fall back to
-// the /contact and /partner pages so the widget is never a dead link.
-const WA_NUMBER = (process.env.REACT_APP_WHATSAPP || '').replace(/[^\d]/g, '');
-const waItemStyle = { display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px', borderRadius: 10, color: '#111', textDecoration: 'none', fontWeight: 600, fontSize: 14.5 };
-function waLink(text) { return WA_NUMBER ? `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}` : '/contact'; }
-export function WhatsAppWidget() {
-  const [open, setOpen] = useState(false);
-  const items = [
-    ['💼', 'Job / Career', waLink('Hi Nek Sathi, I am interested in a job / career opportunity.')],
-    ['❓', 'General enquiry', waLink('Hi Nek Sathi, I have an enquiry about your product.')],
-    ['🤝', 'Become a Partner', '/partner'],
-  ];
-  return (
-    <div style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 900 }}>
-      {open && (
-        <div role="menu" style={{ marginBottom: 12, background: '#fff', borderRadius: 16, boxShadow: '0 12px 40px rgba(0,0,0,.22)', overflow: 'hidden', width: 264 }}>
-          <div style={{ background: '#128C7E', color: '#fff', padding: '12px 16px', fontWeight: 700 }}>Chat with Nek Sathi<div style={{ fontWeight: 400, fontSize: 12, opacity: .9 }}>Job · Enquiry · Partnership</div></div>
-          <div style={{ padding: 8 }}>
-            {items.map(([emo, label, href]) => href.startsWith('http')
-              ? <a key={label} href={href} target="_blank" rel="noreferrer" style={waItemStyle} onClick={() => setOpen(false)}><span style={{ fontSize: 20 }}>{emo}</span> {label}</a>
-              : <Link key={label} to={href} style={waItemStyle} onClick={() => setOpen(false)}><span style={{ fontSize: 20 }}>{emo}</span> {label}</Link>
-            )}
-          </div>
-        </div>
-      )}
-      <button type="button" aria-label="Chat on WhatsApp" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ width: 58, height: 58, borderRadius: '50%', background: '#25D366', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,.25)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
-        <svg viewBox="0 0 32 32" width="31" height="31" fill="#fff" aria-hidden="true"><path d="M16 .4C7.4.4.5 7.3.5 15.9c0 2.8.7 5.4 2 7.7L.4 31.6l8.2-2.1c2.2 1.2 4.8 1.9 7.4 1.9 8.6 0 15.5-6.9 15.5-15.5S24.6.4 16 .4zm0 28.3c-2.4 0-4.6-.6-6.5-1.8l-.5-.3-4.9 1.3 1.3-4.8-.3-.5c-1.3-2-2-4.4-2-6.9C3.2 8.8 8.9 3.1 16 3.1S28.8 8.8 28.8 15.9 23.1 28.7 16 28.7zm7.1-9.6c-.4-.2-2.3-1.1-2.6-1.3-.3-.1-.6-.2-.8.2-.2.4-.9 1.3-1.1 1.5-.2.2-.4.3-.8.1-.4-.2-1.6-.6-3.1-1.9-1.1-1-1.9-2.3-2.1-2.6-.2-.4 0-.6.2-.7.2-.2.4-.4.5-.6.2-.2.2-.4.4-.6.1-.2.1-.5 0-.6-.1-.2-.8-2-1.2-2.7-.3-.7-.6-.6-.8-.6h-.7c-.2 0-.6.1-.9.4-.3.4-1.2 1.2-1.2 2.9s1.2 3.4 1.4 3.6c.2.2 2.5 3.8 6 5.3.8.4 1.5.6 2 .7.8.3 1.6.2 2.2.1.7-.1 2.3-.9 2.6-1.8.3-.9.3-1.6.2-1.8-.1-.1-.3-.2-.7-.4z" /></svg>
-      </button>
-    </div>
-  );
-}
+// Floating WhatsApp button with the Job / Enquiry / Partner forms (see EnquiryWidget.jsx).
+export { default as WhatsAppWidget } from './EnquiryWidget';
 export function SiteHeader() {
   const { pathname } = useLocation();
   const ref = useRef(null);
