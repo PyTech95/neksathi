@@ -736,7 +736,7 @@ export default function Safety() {
             <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>{t("sf.helplinesSub")}</p>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%, 210px),1fr))", gap: 10 }}>
           {HELPLINES.map((h) => (
             <a key={h.num} href={`tel:${h.num}`} data-testid={`helpline-${h.num}`} className="glass glass-hover"
               style={{ padding: "12px 14px", borderRadius: 12, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "var(--text)" }}>

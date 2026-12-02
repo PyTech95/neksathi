@@ -87,10 +87,10 @@ export default function AdminTeam() {
               <div key={m.id} className="glass card-pad" style={{ padding: 18, opacity: m.active ? 1 : 0.6 }} data-testid={`team-card-${m.id}`}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
                   <div style={{ minWidth: 0 }}>
-                    <h3 style={{ fontSize: 17, overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}{m.id === user?.id && <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}> (you)</span>}</h3>
-                    <p className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis" }}>{m.email}</p>
+                    <h3 style={{ fontSize: 17, overflow: "hidden", textOverflow: "ellipsis", overflowWrap: "anywhere" }}>{m.name}{m.id === user?.id && <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}> (you)</span>}</h3>
+                    <p className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", overflowWrap: "anywhere" }}>{m.email}</p>
                   </div>
-                  <span className={`pill ${m.active ? "pill-ok" : "pill-muted"}`}>{m.active ? "Active" : "Off"}</span>
+                  <span className={`pill ${m.active ? "pill-ok" : "pill-muted"}`} style={{ flex: "0 0 auto" }}>{m.active ? "Active" : "Off"}</span>
                 </div>
                 <div style={{ margin: "12px 0 6px", fontWeight: 700, fontSize: 13 }}>{m.full_access ? "Super Admin" : (m.title || "Admin")}</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>

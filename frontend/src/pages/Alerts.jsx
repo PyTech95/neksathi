@@ -174,7 +174,7 @@ export default function Alerts() {
                     )}
                     {a.type === "sos" && (
                       <div style={{ marginTop: 8 }}>
-                        <button onClick={() => toggleSos(a.id)} data-testid={`sos-expand-${a.id}`} style={{ background: "none", border: "none", cursor: "pointer", color: "#ff5a74", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
+                        <button className="tap-area" onClick={() => toggleSos(a.id)} data-testid={`sos-expand-${a.id}`} style={{ background: "none", border: "none", cursor: "pointer", color: "#ff5a74", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
                           <ChevronDown size={13} style={{ transform: openSos.has(a.id) ? "rotate(180deg)" : "none", transition: "transform .2s" }} /> {openSos.has(a.id) ? t("alerts.hideDetails") : t("alerts.viewDetails")}
                         </button>
                         {openSos.has(a.id) && (

@@ -633,7 +633,7 @@ html[data-theme="light"] .nk-modal { background: rgba(20,20,40,.45); }
 @media (max-width: 560px) { .nk-checklist { grid-template-columns: 1fr; } .nk-modal-card { padding: 18px; } }
 .nk-title { display: flex; align-items: center; gap: 10px; font-size: 30px; line-height: 1.2; }
 .nk-title svg { flex: 0 0 auto; }
-.nk-cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.nk-cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; }
 @media (max-width: 560px) { .nk-title { font-size: 24px; } }
 /* ---- wallet screens ---- */
 .nk-ledger-row { display: flex; justify-content: space-between; gap: 14px; padding: 12px 4px; border-top: 1px solid var(--panel-brd); }
@@ -884,3 +884,22 @@ html[data-theme="light"] .mobile-drawer-body [data-testid="m-safety"], html[data
 /* Icons marked "neon" vanished in the light theme: the gradient-text rule makes
    the colour transparent, and an icon draws with that colour. Icons get the red. */
 html[data-theme="light"] svg.neon { color: #e92546; background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+
+/* ---- Tap targets on phones and tablets (Dec 2026) ---------------------------
+   Everything a finger taps is at least 36px high. Switches and small text
+   buttons get an invisible larger tap area (.tap-area). Desktop looks the same. */
+@media (max-width: 1024px), (pointer: coarse) {
+  .admin-seg button, .btn-sm, button.pill, .nk-lang-toggle, .nk-toggle { min-height: 36px; }
+  .admin-seg button, button.pill { display: inline-flex; align-items: center; justify-content: center; }
+  .nav-hamburger { min-width: 36px; min-height: 36px; flex-shrink: 0; }
+  .tap-area { position: relative; }
+  .tap-area::after { content: ""; position: absolute; inset: -9px -6px; }
+}
+
+/* Very narrow screens (a folded phone, 280 to 340px): a list row puts its
+   status under the name instead of cutting the name to a few letters. */
+@media (max-width: 340px) {
+  .ns-wrap-xs { flex-wrap: wrap; row-gap: 4px; }
+  .ns-wrap-xs .ns-title { min-width: calc(100% - 66px) !important; }   /* the row sets min-width in its own style */
+  .ns-wrap-xs .ns-pill { margin-left: 58px; }
+}

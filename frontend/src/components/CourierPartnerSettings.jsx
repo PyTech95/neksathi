@@ -63,7 +63,7 @@ export default function CourierPartnerSettings() {
           {sr && (
             <>
               {d.from_server && <div className="nk-banner ok" style={{ marginBottom: 12 }}><Info size={18} /> <span>The API user is set on the server, so the email and password below are not used.</span></div>}
-              <div className="nk-cardgrid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
+              <div className="nk-cardgrid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))", gap: 12 }}>
                 <div className="field" style={{ marginBottom: 0 }}><label>API user email</label><input className="input" type="email" value={f.email} onChange={set("email")} placeholder="api@yourcompany.in" autoComplete="off" data-testid="courier-email" /></div>
                 <div className="field" style={{ marginBottom: 0 }}><label>API user password</label><input className="input" type="password" value={f.password} onChange={set("password")} placeholder={d.has_password ? `Saved (${d.password_masked}) — type to change` : "Password"} autoComplete="new-password" data-testid="courier-password" /></div>
                 <div className="field" style={{ marginBottom: 0 }}><label>Pickup address name (as saved in Shiprocket)</label><input className="input" value={f.pickup_location} onChange={set("pickup_location")} placeholder="Office" maxLength={80} data-testid="courier-pickup" /></div>

@@ -219,7 +219,7 @@ export default function DealerAssign() {
             )}
             <div className="field"><label>Plan customer is taking</label>
               {/* One box per plan (same look as the admin's plan cards); tap a box to choose it. */}
-              <div role="radiogroup" aria-label="Plan customer is taking" data-testid="assign-plan" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div role="radiogroup" aria-label="Plan customer is taking" data-testid="assign-plan" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 12 }}>
                 {shownPlans.map((p) => {
                   const on = form.plan_id === p.id;
                   return (

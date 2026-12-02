@@ -1,3 +1,12 @@
+# December 2026: responsive check on all device sizes (website and app)
+
+Every screen was opened with real data and resized through 22 device sizes: folded phone 280, small phones 320 to 375, tall phones 390 to 430, landscape phones, small tablet 600, iPad 768 / 820 / 1024, unfolded fold 884, laptops 1280 / 1366 and desktops 1440 / 1920. Website 19 pages, public 9, customer 39, admin 29, distributor 6, organisation 2 (104 screens, 2,288 checks in English + light; 54 app screens again in Hindi + dark). Checked: sideways scroll, anything sticking out of the screen, text cut without "…", buttons too small to tap, and the end of a page hidden behind the bottom bar. The script is `tools/e2e/responsive.cjs`.
+
+Fixed:
+- **Website home, How it works and Download scrolled sideways on tablets and landscape phones** (768 to 1024 px): a story picture pushed its grid wider than the screen.
+- **Folded phone (280 px)**: the phone mock-up and its circle on the website, the admin Team and Referral report cards, and every card grid (`.nk-cardgrid` and six more grids) were wider than the screen; they shrink now. On Home the item names were cut to a few letters ("DL…"); the status now goes under the full name.
+- **Buttons too small to tap** on phones and tablets: admin tabs and filters, small buttons ("Copy", "Open map"), the EN / हिं switch, the menu button, the website story arrows are at least 36 px high; switches and small text links ("View details", crash detection switch, customer source link) have a larger invisible tap area. Desktop looks the same.
+
 # December 2026: second whole-app check, three more fixes
 
 A second pass, done differently from the first: a scan of all backend code for names used without an import, all text keys used by the app against the English and Hindi lists (1,552 keys in each, none missing), every write endpoint (241) called with data built from its own schema, 341 access checks (a customer, a distributor or a visitor without login cannot read or change what is not theirs), all 99 screens in Hindi + dark on the smallest phone width with real data, and seven more journeys by hand (reset password, My papers, Activate my QR, timer, fake call, lost mode, scan languages). The native patch script was run on a throwaway Android project.

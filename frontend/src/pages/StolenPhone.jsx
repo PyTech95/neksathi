@@ -46,7 +46,7 @@ export default function StolenPhone() {
       </div>
 
       <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>Official Government portals</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%, 240px),1fr))", gap: 12 }}>
         {LINKS.map((l) => (
           <a key={l.url} href={l.url} target="_blank" rel="noreferrer" data-testid={`gov-link-${l.url}`} className="glass glass-hover"
             style={{ padding: 16, borderRadius: 12, textDecoration: "none", color: "var(--text)", display: "flex", flexDirection: "column", gap: 4 }}>

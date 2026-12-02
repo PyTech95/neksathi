@@ -534,7 +534,7 @@ export default function Family() {
           {intruders.length === 0 ? (
             <p className="muted" data-testid="family-intruder-empty" style={{ textAlign: "center", padding: "14px 0", fontSize: 13.5 }}>{t("fam.intruderEmpty")}</p>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(230px,1fr))", gap: 12 }} data-testid="family-intruder-list">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%, 230px),1fr))", gap: 12 }} data-testid="family-intruder-list">
               {intruders.map((ev) => (
                 <div key={ev.id} data-testid={`family-intruder-${ev.id}`} className="glass" style={{ padding: 12, borderRadius: 14 }}>
                   {ev.photo_base64 ? (

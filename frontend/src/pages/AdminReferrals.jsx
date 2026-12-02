@@ -33,7 +33,7 @@ export default function AdminReferrals() {
           <div><b style={{ color: "var(--ok)" }}>{inr(d.rewards_paid_paise)}</b><small>Rewards paid to referrers</small></div>
         </div>
 
-        <div className="admin-grid2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
+        <div className="admin-grid2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 16 }}>
           <div className="glass card-pad" style={{ padding: 20 }} data-testid="referrals-top">
             <h2 style={{ fontSize: 18, marginBottom: 6, display: "flex", gap: 8, alignItems: "center" }}><Trophy size={18} /> Top referrers</h2>
             {d.top_referrers.length === 0 ? <p className="muted" style={{ fontSize: 13.5 }}>No referrals yet.</p> : d.top_referrers.map((t, i) => (

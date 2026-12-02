@@ -79,7 +79,7 @@ export default function AdminSafetySetup() {
           <form className="glass card-pad" style={{ padding: 20 }} onSubmit={saveNums} data-testid="helplines-form">
             <h2 className="nk-inline" style={{ fontSize: 17, gap: 8, marginBottom: 4 }}><PhoneCall size={17} /> Numbers the app dials</h2>
             <p className="muted" style={{ fontSize: 13.5, marginBottom: 14 }}>Shown on the Helplines page and used by the SOS buttons. Change one only if the official number changes.</p>
-            <div className="nk-cardgrid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
+            <div className="nk-cardgrid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))" }}>
               {LINES.map(([k, label, def]) => (
                 <div className="field" key={k} style={{ marginBottom: 0 }}><label>{label} <span className="muted" style={{ fontWeight: 400 }}>(India: {def})</span></label>
                   <input className="input" inputMode="tel" value={nums[k] || ""} onChange={(e) => setNums((n) => ({ ...n, [k]: e.target.value.replace(/[^\d+]/g, "") }))} required minLength={2} maxLength={20} data-testid={`helpline-input-${k}`} /></div>

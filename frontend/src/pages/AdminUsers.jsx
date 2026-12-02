@@ -120,7 +120,7 @@ export default function AdminUsers() {
                     <td style={td} className="muted">{u.email || "—"}</td>
                     <td style={td} className="muted">{u.phone || "—"}</td>
                     <td style={td}>{u.source ? (
-                      <button type="button" onClick={() => openChain(u)} data-testid={`admin-user-source-${u.id}`} title="See who referred this customer and whom they referred"
+                      <button type="button" className="tap-area" onClick={() => openChain(u)} data-testid={`admin-user-source-${u.id}`} title="See who referred this customer and whom they referred"
                         style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit", font: "inherit", textAlign: "left" }}>
                         <span className={`pill ${u.source === "referral" ? "pill-ok" : u.source === "dealer" ? "pill-info" : "pill-muted"}`} style={{ padding: "2px 9px" }}>{SOURCE[u.source] || u.source}</span>
                         {u.source_name && <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>{u.source_name}</span>}

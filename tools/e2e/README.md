@@ -16,6 +16,8 @@ node tools/e2e/ui.cjs 9811100050   #   the main journey by hand: OTP login -> Bu
 node tools/e2e/ui2.cjs             #   reset password, My papers, Activate my QR, timer, fake call, lost mode, scan languages
 node tools/e2e/access.cjs          #   nobody reads or changes what is not theirs (customer / distributor / no login)
 node tools/e2e/crawl.cjs public,customer,admin,dealer hi dark 320   # every screen in Hindi, dark, smallest phone
+node tools/e2e/responsive.cjs      #   every screen (website + app + admin + distributor) on 22 device sizes: fold 280 … desktop 1920
+node tools/e2e/responsive.cjs customer,public,dealer hi dark   # the same in Hindi + dark
 node tools/e2e/fuzz.cjs            #   LAST: every write endpoint with schema-built data (it spoils the test data; restart the backend after it)
 node tools/e2e/getsweep.cjs        #   every GET again on that data
 ```

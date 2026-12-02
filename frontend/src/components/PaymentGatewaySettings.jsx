@@ -60,7 +60,7 @@ export default function PaymentGatewaySettings() {
             : <><b>{NAME[d.active]} is in test mode.</b> Payments use test money, not real money.</>}</span></div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 290px), 1fr))", gap: 16 }}>
         <form className="glass card-pad" style={{ padding: 18 }} onSubmit={(e) => { e.preventDefault(); save("razorpay", "/admin/integrations/razorpay", rz); }} data-testid="rzp-settings">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
             <h3 style={{ fontSize: 17 }}>Razorpay</h3>

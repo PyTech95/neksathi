@@ -36,6 +36,7 @@ export default function CrashDetectionCard() {
         </div>
       </div>
       <button
+        className="tap-area"
         type="button"
         onClick={toggle}
         disabled={busy}

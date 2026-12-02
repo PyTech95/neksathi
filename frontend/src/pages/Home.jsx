@@ -153,9 +153,9 @@ export default function Home() {
               {[...list].sort((a, b) => (needs.includes(b) ? 1 : 0) - (needs.includes(a) ? 1 : 0)).slice(0, 4).map((it) => {
                 const b = planBadge(t, it);
                 return (
-                  <Link key={`${it.kind}-${it.id}`} to={it.link} className="ns-row" style={{ padding: "8px 0", color: "var(--text)", textDecoration: "none", borderTop: "1px solid var(--panel-brd)" }} data-testid={`home-item-${it.id}`}>
+                  <Link key={`${it.kind}-${it.id}`} to={it.link} className="ns-row ns-wrap-xs" style={{ padding: "8px 0", color: "var(--text)", textDecoration: "none", borderTop: "1px solid var(--panel-brd)" }} data-testid={`home-item-${it.id}`}>
                     <ProductIcon product={it.product} size={18} />
-                    <span style={{ flex: 1, minWidth: 0, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.title}</span>
+                    <span className="ns-title" style={{ flex: 1, minWidth: 0, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.title}</span>
                     <span className={`ns-pill ${b.cls}`}>{b.text}</span>
                   </Link>
                 );
