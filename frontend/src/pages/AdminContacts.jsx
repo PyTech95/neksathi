@@ -4,7 +4,7 @@ import Pager from "@/components/Pager";
 import EnquiryAlertSettings from "@/components/EnquiryAlertSettings";
 import { useAuth } from "@/context/AuthContext";
 import { isSuper } from "@/lib/adminPerms";
-import { Mail, Filter, Phone, ExternalLink, MessageCircle } from "lucide-react";
+import { Mail, Filter, Phone, ExternalLink, MessageCircle, FileDown } from "lucide-react";
 
 const STATUS = ["new", "in_progress", "replied", "closed"];
 const STATUS_COLOR = { new: "#f5a524", in_progress: "#e92546", replied: "#34d399", closed: "#8891a7" };
@@ -19,6 +19,7 @@ const ALERT = {
   sent: "sent", partly: "sent to some", failed: "could not be sent", not_set: "no address set", off: "off",
   no_server_email: "email not set up on the server", not_live: "WhatsApp not set up",
 };
+const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`);
 const digits = (v) => String(v || "").replace(/\D/g, "");
 const ten = (v) => { const d = digits(v); return d.length === 12 && d.startsWith("91") ? d.slice(2) : d; };
 
@@ -38,6 +39,19 @@ export default function AdminContacts() {
     setItems(r.results); setTotal(r.total ?? r.results.length);
   }, [skip, limit, statusFilter, kindFilter]);
   useEffect(() => { load(); }, [load]);
+
+  const [fileErr, setFileErr] = useState("");
+  // The résumé needs the admin login, so it is fetched and then saved (not a plain link).
+  const downloadResume = async (c) => {
+    setFileErr("");
+    try {
+      const r = await api.get(`/admin/contacts/${c.id}/resume`, { responseType: "blob", timeout: 60000 });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url; a.download = c.resume?.name || "resume"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch { setFileErr(c.id); }
+  };
 
   const setStatus = async (id, status) => {
     await api.patch(`/admin/contacts/${id}`, { status });
@@ -87,6 +101,13 @@ export default function AdminContacts() {
                   </div>
                 )}
                 {c.message && <p className="muted" style={{ fontSize: 14, marginTop: 8, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{c.message}</p>}
+                {c.resume && (
+                  <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadResume(c)} data-testid={`enquiry-resume-${c.id}`}><FileDown size={14} /> Download résumé</button>
+                    <span className="muted" style={{ fontSize: 12.5, wordBreak: "break-all" }}>{c.resume.name} · {sizeText(c.resume.size)}</span>
+                    {fileErr === c.id && <span style={{ color: "var(--danger)", fontSize: 12.5 }}>Could not download. Try again.</span>}
+                  </div>
+                )}
                 <div className="muted" style={{ fontSize: 13, marginTop: 10, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
                   <span><b style={{ color: "var(--text)" }}>{c.name}</b></span>
                   {c.phone && <a href={`tel:${c.phone}`} className="nav-link" style={{ display: "inline-flex", gap: 4 }} data-testid={`enquiry-call-${c.id}`}><Phone size={12} /> {c.phone}</a>}

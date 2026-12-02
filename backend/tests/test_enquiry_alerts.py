@@ -25,8 +25,8 @@ def _env(monkeypatch, smtp=True, wa_live=True):
         monkeypatch.setattr(mod, "db", db)
     sent = {"email": [], "whatsapp": [], "push": []}
 
-    async def fake_email(to, subject, html, reply_to=None):
-        sent["email"].append({"to": to, "subject": subject, "html": html, "reply_to": reply_to})
+    async def fake_email(to, subject, html, reply_to=None, attachments=None):
+        sent["email"].append({"to": to, "subject": subject, "html": html, "reply_to": reply_to, "attachments": attachments})
         return "sent"
 
     async def fake_wa(to, text, meta=None):
@@ -180,3 +180,65 @@ def test_contact_page_and_partner_form_also_alert(monkeypatch):
     assert lead["alerts"]["email"] == "sent" and "partner enquiry" in sent["email"][0]["subject"]
     assert "/admin/partners" in sent["email"][0]["html"]
     assert [c["id"] for c in contacts["results"]] == ["OLD1"]       # old contact-page enquiries (no kind) still listed
+
+
+PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+
+
+def _data_url(raw, mime="application/pdf"):
+    import base64
+    return f"data:{mime};base64," + base64.b64encode(raw).decode()
+
+
+def test_job_resume_is_checked_saved_emailed_and_downloadable(monkeypatch):
+    db, sent = _env(monkeypatch)
+
+    async def go():
+        await sy.admin_set_enquiry_alerts(sy.EnquiryAlertsIn(emails=["rajeev@example.com"]), admin=SUPER)
+        doc = await sp.save_quick_enquiry(_job(resume_name="../../My CV<1>.PDF", resume_base64=_data_url(PDF)))
+        await EA.send_enquiry_alerts("job", doc)
+        listed = (await ct.admin_list_contacts(_=SUPER, kind="job"))["results"][0]
+        resp = await ct.admin_contact_resume(doc["id"], _=SUPER)
+        return doc, listed, resp
+
+    doc, listed, resp = asyncio.run(go())
+    assert doc["resume"]["name"] == "My CV_1_.pdf" and doc["resume"]["mime"] == "application/pdf"
+    assert "data" not in listed["resume"]                       # the list never carries the file itself
+    att = sent["email"][0]["attachments"]
+    assert att and att[0][0] == "My CV_1_.pdf" and att[0][1] == PDF and att[0][2] == "application/pdf"
+    assert "Résumé" in sent["email"][0]["html"]
+    assert resp.body == PDF and resp.media_type == "application/pdf"
+    assert "attachment" in resp.headers["content-disposition"] and resp.headers["x-content-type-options"] == "nosniff"
+
+
+def test_bad_or_big_resume_is_refused_and_general_enquiry_ignores_it(monkeypatch):
+    db, sent = _env(monkeypatch)
+
+    async def go():
+        errors = []
+        for name, data in (("cv.pdf", _data_url(b"<script>alert(1)</script>", "application/pdf")),   # not really a PDF
+                           ("cv.exe", _data_url(b"MZ\x90\x00" + b"0" * 100)),
+                           ("cv.pdf", "data:application/pdf;base64,@@not base64@@"),
+                           ("big.pdf", _data_url(b"%PDF" + b"0" * (5 * 1024 * 1024)))):
+            with pytest.raises(HTTPException) as ei:
+                await sp.save_quick_enquiry(_job(resume_name=name, resume_base64=data))
+            errors.append(ei.value.status_code)
+        general = await sp.save_quick_enquiry(sp.QuickEnquiryIn(kind="general", name="A", phone="9876543210", message="Hello there",
+                                                                resume_name="cv.pdf", resume_base64=_data_url(PDF)))
+        return errors, general, await db.enquiry_files.count_documents({})
+
+    errors, general, files = asyncio.run(go())
+    assert errors == [422, 422, 422, 422]
+    assert "resume" not in general and files == 0
+
+
+def test_website_chat_number_falls_back_to_the_alert_number(monkeypatch):
+    db, sent = _env(monkeypatch)
+
+    async def go():
+        before = await sy.public_app_config()
+        await sy.admin_set_enquiry_alerts(sy.EnquiryAlertsIn(whatsapp=["97111 23456"]), admin=SUPER)
+        return before, await sy.public_app_config()
+
+    before, after = asyncio.run(go())
+    assert before["whatsapp_chat"] == "" and after["whatsapp_chat"] == "9711123456"

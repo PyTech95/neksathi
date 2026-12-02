@@ -43,6 +43,59 @@ class QuickEnquiryIn(BaseModel):
     message: Optional[str] = Field(default=None, max_length=2000)
     page: Optional[str] = Field(default=None, max_length=200)         # the website page it was sent from
     website: Optional[str] = Field(default=None, max_length=200)      # hidden field: only robots fill it
+    # job: a résumé / CV as a data URL ("data:application/pdf;base64,...") and its file name
+    resume_name: Optional[str] = Field(default=None, max_length=200)
+    resume_base64: Optional[str] = Field(default=None, max_length=7_200_000)
+
+
+RESUME_MAX_BYTES = 5 * 1024 * 1024
+RESUME_TYPES = {  # what the file really is (its first bytes) -> type and file ending
+    "pdf": ("application/pdf", ".pdf"),
+    "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"),
+    "doc": ("application/msword", ".doc"),
+    "jpg": ("image/jpeg", ".jpg"),
+    "png": ("image/png", ".png"),
+}
+
+
+def _resume_kind(data: bytes, name: str) -> Optional[str]:
+    if data.startswith(b"%PDF"):
+        return "pdf"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return "doc"
+    if data.startswith(b"PK\x03\x04") and name.lower().endswith(".docx"):
+        return "docx"
+    return None
+
+
+def read_resume(name: Optional[str], data_url: Optional[str]) -> Optional[dict]:
+    """Checks an uploaded résumé. Returns {name, mime, size, data} or None when
+    nothing was sent; a wrong or too large file is refused with a clear message."""
+    if not data_url:
+        return None
+    import base64
+    import binascii
+    import re as _re
+    raw = data_url.split(",", 1)[1] if data_url.startswith("data:") and "," in data_url else data_url
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(422, "The résumé file could not be read. Please choose it again.")
+    if not data:
+        return None
+    if len(data) > RESUME_MAX_BYTES:
+        raise HTTPException(422, "The résumé is too large. Please upload a file under 5 MB.")
+    base = _re.sub(r"[^A-Za-z0-9._ -]+", "_", (name or "resume").replace("\\", "/").split("/")[-1]).strip(" .") or "resume"
+    kind = _resume_kind(data, base)
+    if not kind:
+        raise HTTPException(422, "Please upload the résumé as a PDF, Word (.doc / .docx) or photo (JPG / PNG) file.")
+    mime, ending = RESUME_TYPES[kind]
+    stem = base.rsplit(".", 1)[0][:80] or "resume"
+    return {"name": stem + ending, "mime": mime, "size": len(data), "data": data}
 
 
 async def save_quick_enquiry(payload: "QuickEnquiryIn") -> Optional[dict]:
@@ -58,6 +111,7 @@ async def save_quick_enquiry(payload: "QuickEnquiryIn") -> Optional[dict]:
         raise HTTPException(422, "Please write your question (at least 5 letters).")
     tidy = lambda v: (" ".join(v.split()) or None) if isinstance(v, str) else v  # noqa: E731
     position = tidy(payload.position)
+    resume = read_resume(payload.resume_name, payload.resume_base64) if payload.kind == "job" else None
     doc = {
         "id": new_id(), "created_at": now_utc(), "status": "new",
         "kind": payload.kind, "source": "website_whatsapp_button",
@@ -66,6 +120,12 @@ async def save_quick_enquiry(payload: "QuickEnquiryIn") -> Optional[dict]:
         "city": tidy(payload.city), "position": position, "experience": tidy(payload.experience),
         "message": message or "", "page": tidy(payload.page),
     }
+    if resume:
+        # The file is kept apart from the enquiry so the Enquiries list stays light.
+        fid = new_id()
+        await db.enquiry_files.insert_one({"id": fid, "enquiry_id": doc["id"], "name": resume["name"], "mime": resume["mime"],
+                                           "size": resume["size"], "data": resume["data"], "created_at": now_utc()})
+        doc["resume"] = {"id": fid, "name": resume["name"], "mime": resume["mime"], "size": resume["size"]}
     await db.contact_enquiries.insert_one(dict(doc))
     return doc
 

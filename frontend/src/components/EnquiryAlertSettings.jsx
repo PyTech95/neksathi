@@ -67,6 +67,7 @@ export default function EnquiryAlertSettings() {
   const mailOn = s.email_on && s.emails.length > 0;
   const waOn = s.whatsapp_on && s.whatsapp.length > 0;
   const nothing = !mailOn && !waOn;
+  const chat = s.chat_number || s.whatsapp[0] || "";
   const where = [
     mailOn && `${s.emails.join(", ")}${s.email_ready ? "" : " (email is not set up on the server)"}`,
     waOn && `WhatsApp ${s.whatsapp.map(pretty).join(", ")}${s.whatsapp_ready ? "" : " (WhatsApp sending is not set up)"}`,
@@ -80,6 +81,9 @@ export default function EnquiryAlertSettings() {
           <b style={{ fontSize: 14.5 }}>Where new enquiries are sent</b>
           <div className="muted" style={{ fontSize: 13, marginTop: 2, wordBreak: "break-word" }} data-testid="enq-alerts-summary">
             {nothing ? "Nowhere yet. New enquiries only show on this page. Add your email and WhatsApp number." : where}
+          </div>
+          <div style={{ fontSize: 12.5, marginTop: 4, color: chat ? "var(--muted)" : "var(--warn)" }} data-testid="enq-alerts-chat">
+            {chat ? `Website WhatsApp chat: ${pretty(chat)}` : "No WhatsApp number for the website yet, so its WhatsApp buttons stay hidden."}
           </div>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={open} data-testid="enq-alerts-change">{nothing ? "Set up" : "Change"}</button>
@@ -113,7 +117,7 @@ export default function EnquiryAlertSettings() {
           <div className="field">
             <label htmlFor="enq-chat">Website "Chat on WhatsApp" number</label>
             <input id="enq-chat" className="input" type="tel" inputMode="numeric" value={edit.chat_number} placeholder="10-digit mobile" onChange={(e) => setEdit({ ...edit, chat_number: e.target.value })} data-testid="enq-chat" />
-            <small className="muted" style={{ fontSize: 12, display: "block", marginTop: 5, lineHeight: 1.45 }}>Visitors chat with this number from the website's green button. Free: the visitor sends the message from their own WhatsApp. Leave empty to keep the number built into the website.</small>
+            <small className="muted" style={{ fontSize: 12, display: "block", marginTop: 5, lineHeight: 1.45 }}>Visitors chat with this number from the website's green button ("Just chat on WhatsApp" and "Also send it on WhatsApp"). Free: the visitor sends the message from their own WhatsApp. Leave empty to use the first WhatsApp number above.</small>
           </div>
 
           {err && <p style={{ color: "var(--danger)", fontSize: 13, margin: "0 0 10px" }} data-testid="enq-alerts-error">{err}</p>}

@@ -56,7 +56,8 @@ async def public_app_config():
     ea = await EA.alert_settings(db)
     return {"maintenance": {"on": bool(s["maintenance_on"]), "message": s["maintenance_message"] or ""},
             # the website's "Chat on WhatsApp" number (empty = the number built into the website, if any)
-            "whatsapp_chat": EA.digits_phone(ea.get("chat_number")),
+            # (not set: the first number that gets the enquiry alerts)
+            "whatsapp_chat": EA.digits_phone(ea.get("chat_number")) or EA.digits_phone((ea.get("whatsapp") or [""])[0]),
             "purchases_paused": bool(s["pause_purchases"]),
             "update": {"min_version": s["min_version"] or "", "latest_version": s["latest_version"] or "",
                        "message": s["update_message"] or "", "store_url": s["store_url"] or APP_DEFAULTS["store_url"]}}

@@ -45,7 +45,7 @@ def _cfg() -> dict:
     }
 
 
-def _send_sync(cfg: dict, to: str, subject: str, html: str, reply_to: Optional[str]) -> None:
+def _send_sync(cfg: dict, to: str, subject: str, html: str, reply_to: Optional[str], attachments=None) -> None:
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = f'{cfg["from_name"]} <{cfg["from"]}>'
@@ -54,6 +54,10 @@ def _send_sync(cfg: dict, to: str, subject: str, html: str, reply_to: Optional[s
         msg["Reply-To"] = reply_to
     msg.set_content("This email requires an HTML-capable client.")
     msg.add_alternative(html, subtype="html")
+    # attachments: [(file name, bytes, "type/subtype")]
+    for name, data, mime in (attachments or []):
+        main, _, sub = (mime or "application/octet-stream").partition("/")
+        msg.add_attachment(data, maintype=main, subtype=sub or "octet-stream", filename=name)
 
     if cfg["port"] == 465:
         with smtplib.SMTP_SSL(cfg["host"], cfg["port"], context=ssl.create_default_context(), timeout=20) as s:
@@ -78,6 +82,7 @@ async def send_email(
     subject: str,
     html: str,
     reply_to: Optional[str] = None,
+    attachments=None,
 ) -> Optional[str]:
     """Send a transactional email via SMTP. Returns a message id on success, None on failure."""
     cfg = _cfg()
@@ -85,7 +90,7 @@ async def send_email(
         logger.warning("SMTP not configured (SMTP_HOST / EMAIL_FROM); skipping email to %s", to)
         return None
     try:
-        await asyncio.to_thread(_send_sync, cfg, to, subject, html, reply_to)
+        await asyncio.to_thread(_send_sync, cfg, to, subject, html, reply_to, attachments)
         return "sent"
     except Exception as e:
         logger.warning("email send to %s failed: %s", to, e)

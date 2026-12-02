@@ -69,6 +69,8 @@ def _rows(kind: str, doc: dict) -> list[tuple[str, str]]:
             ("City", doc.get("city"))]
     if kind == "job":
         rows += [("Job", doc.get("position")), ("Experience", doc.get("experience"))]
+        if doc.get("resume"):
+            rows += [("Résumé", f"{doc['resume'].get('name')} (attached to the email, and on the admin page)")]
     if kind == "partner":
         rows += [("Company", doc.get("company")), ("Partner type", doc.get("partner_type"))]
     if kind == "contact":
@@ -121,9 +123,14 @@ async def deliver(kind: str, doc: dict, settings: Optional[dict] = None) -> dict
         else:
             subject, body = alert_email(kind, doc)
             reply_to = doc.get("email") if _EMAIL.match(str(doc.get("email") or "")) else None
+            files = []
+            if (doc.get("resume") or {}).get("id"):
+                f = await db.enquiry_files.find_one({"id": doc["resume"]["id"]})
+                if f and f.get("data"):
+                    files.append((f["name"], bytes(f["data"]), f["mime"]))
             ok = 0
             for to in emails:
-                if await send_email(to=to, subject=subject, html=body, reply_to=reply_to):
+                if await send_email(to=to, subject=subject, html=body, reply_to=reply_to, attachments=files or None):
                     ok += 1
             out["email"] = "sent" if ok == len(emails) else "partly" if ok else "failed"
     if s["whatsapp_on"]:

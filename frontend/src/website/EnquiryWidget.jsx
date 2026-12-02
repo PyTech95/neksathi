@@ -3,15 +3,33 @@
 // for the admin Enquiries page and the team gets an email / WhatsApp alert
 // (set by the Super Admin). After sending, the visitor can also continue on
 // WhatsApp with the same details already typed.
-import React, { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
+import { waNumber } from '../lib/whatsapp';
 
-const BUILT_IN_NUMBER = (process.env.REACT_APP_WHATSAPP || '').replace(/[^\d]/g, '');
+const BUILT_IN_NUMBER = waNumber(process.env.REACT_APP_WHATSAPP);
+const RESUME_MAX = 5 * 1024 * 1024;
+const RESUME_ACCEPT = '.pdf,.doc,.docx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png';
 const GREEN = '#128C7E';
 const JOBS = ['Sales / field executive', 'Telecaller / customer support', 'Office / admin', 'Software / IT', 'Marketing / social media', 'Delivery / installation', 'Other'];
 const EXPERIENCE = ['Fresher', 'Less than 1 year', '1–3 years', '3–5 years', 'More than 5 years'];
 const EMPTY = { name: '', phone: '', email: '', city: '', position: '', experience: '', message: '', website: '' };
+const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const readAsDataUrl = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+
+// A photo of a résumé is made smaller (long side 1800 px, JPEG) before it is sent.
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
 
 const S = {
   item: { display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px', borderRadius: 10, color: '#111', textDecoration: 'none', fontWeight: 600, fontSize: 14.5, width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' },
@@ -30,17 +48,19 @@ const digits = (v) => String(v || '').replace(/\D/g, '');
 const tenDigits = (v) => { const d = digits(v); return d.length === 12 && d.startsWith('91') ? d.slice(2) : d; };
 const pretty = (d) => (d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d);
 
-function waText(kind, f) {
+function waText(kind, f, hasResume) {
   const parts = [`Hi Nek Sathi, I just sent a ${kind === 'job' ? 'job' : 'general'} enquiry on your website.`, `Name: ${f.name.trim()}`, `Mobile: ${pretty(tenDigits(f.phone))}`];
   if (f.city.trim()) parts.push(`City: ${f.city.trim()}`);
   if (kind === 'job' && f.position) parts.push(`Job: ${f.position}`);
   if (kind === 'job' && f.experience) parts.push(`Experience: ${f.experience}`);
   if (f.message.trim()) parts.push(f.message.trim());
+  if (hasResume) parts.push('I have uploaded my résumé with the form.');
   return parts.join('\n');
 }
 
 export default function EnquiryWidget() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState('menu');     // menu | general | job | done
   const [sentKind, setSentKind] = useState('');
@@ -48,19 +68,75 @@ export default function EnquiryWidget() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [number, setNumber] = useState(BUILT_IN_NUMBER);
+  const [resume, setResume] = useState(null);   // {name, size, dataUrl}
+  const [resumeErr, setResumeErr] = useState('');
 
   // The chat number set by the admin (falls back to the number built into the website).
   useEffect(() => {
-    if (!open) return undefined;
     let live = true;
-    api.get('/public/app-config').then((r) => { const n = digits(r.data?.whatsapp_chat); if (live && n) setNumber(n.length === 10 ? `91${n}` : n); }).catch(() => {});
+    api.get('/public/app-config').then((r) => { const n = waNumber(r.data?.whatsapp_chat); if (live && n) setNumber(n); }).catch(() => {});
     return () => { live = false; };
-  }, [open]);
+  }, []);
+
+  // The phone's / browser's Back button: from a form back to the menu, from the
+  // menu it closes the box (it does not leave the page). Each step the box opens
+  // adds one history entry; going back removes it.
+  const depthRef = useRef(0);
+  const afterBackRef = useRef(null);       // 'close' or a page to open, once our entries are gone
+  const push = () => {
+    try { window.history.pushState({ ...(window.history.state || {}), nkEnquiry: depthRef.current + 1 }, ''); depthRef.current += 1; } catch (_) { /* old browser */ }
+  };
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const resetAfterDone = useCallback(() => {
+    if (viewRef.current === 'done') { setForm(EMPTY); setResume(null); setResumeErr(''); }
+    setView('menu');
+  }, []);
+  useEffect(() => {
+    const onPop = () => {
+      if (depthRef.current <= 0) return;
+      const d = Number(window.history.state?.nkEnquiry) || 0;
+      depthRef.current = d;
+      setError('');
+      if (d <= 0) {
+        setOpen(false); resetAfterDone();
+        const next = afterBackRef.current; afterBackRef.current = null;
+        if (next && next !== 'close') navigate(next);
+      } else if (d === 1) {
+        resetAfterDone();
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [navigate, resetAfterDone]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const start = (kind) => { setError(''); setView(kind); };
-  const close = () => { setOpen(false); if (view === 'done') { setView('menu'); setForm(EMPTY); } };
+  const openBox = () => { setOpen(true); setView('menu'); if (depthRef.current === 0) push(); };
+  const start = (kind) => { setError(''); setView(kind); if (depthRef.current === 1) push(); };
+  const back = () => { setError(''); if (depthRef.current >= 2) window.history.back(); else resetAfterDone(); };
+  const leave = (next) => {           // close the box (and optionally open another page)
+    if (depthRef.current > 0) { afterBackRef.current = next || 'close'; window.history.go(-depthRef.current); return; }
+    setOpen(false); resetAfterDone();
+    if (next) navigate(next);
+  };
+  const close = () => leave(null);
   const waLink = (text) => (number ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : null);
+
+  const pickResume = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    setResumeErr('');
+    if (!file) return;
+    const okType = /\.(pdf|docx?|jpe?g|png)$/i.test(file.name) || /^(application\/(pdf|msword|vnd\.openxmlformats)|image\/(jpeg|png))/.test(file.type);
+    if (!okType) { setResumeErr('Please choose a PDF, Word (.doc / .docx) or photo (JPG / PNG) file.'); return; }
+    try {
+      const isPhoto = /^image\//.test(file.type) || /\.(jpe?g|png)$/i.test(file.name);
+      const dataUrl = isPhoto ? await shrinkPhoto(file) : await readAsDataUrl(file);
+      const size = Math.round(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
+      if (size > RESUME_MAX) { setResumeErr('This file is larger than 5 MB. Please choose a smaller file.'); return; }
+      setResume({ name: isPhoto ? file.name.replace(/\.(png|jpe?g)$/i, '') + '.jpg' : file.name, size, dataUrl });
+    } catch (_) { setResumeErr('This file could not be read. Please choose it again.'); }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -74,24 +150,27 @@ export default function EnquiryWidget() {
     if (kind === 'job' && !form.position) { setError('Please choose the job you are looking for.'); return; }
     setBusy(true);
     try {
+      const withResume = kind === 'job' && resume;
       const { data } = await api.post('/enquiries', {
         kind, name: form.name.trim(), phone, email: form.email.trim() || null, city: form.city.trim() || null,
         position: kind === 'job' ? form.position || null : null, experience: kind === 'job' ? form.experience || null : null,
         message: form.message.trim() || null, page: pathname, website: form.website || null,
-      }, { timeout: 15000 });
+        resume_name: withResume ? resume.name : null, resume_base64: withResume ? resume.dataUrl : null,
+      }, { timeout: withResume ? 90000 : 15000 });
       if (data?.ok !== true) { setError('Your enquiry could not be confirmed. Please try again.'); return; }
       setSentKind(kind); setView('done');
     } catch (err) {
       const d = err?.response?.data?.detail;
       setError(err?.response?.status === 429 ? 'Please wait a little before sending another enquiry.'
+        : err?.response?.status === 413 ? 'The résumé file is too large for our server. Please choose a smaller file, or send it on WhatsApp after this.'
         : typeof d === 'string' ? d : Array.isArray(d) && /email/i.test(JSON.stringify(d)) ? 'Please check the email address, or leave it empty.'
           : err?.response ? 'Your enquiry could not be sent. Please check your details.' : 'No internet connection. Your enquiry was not sent. Please try again.');
     } finally { setBusy(false); }
   };
 
-  const header = (title, sub, back) => (
+  const header = (title, sub, withBack) => (
     <div style={{ background: GREEN, color: '#fff', padding: '12px 14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
-      {back && <button type="button" onClick={() => { setError(''); setView('menu'); }} aria-label="Back" data-testid="enq-back" style={{ background: 'rgba(255,255,255,.15)', border: 'none', color: '#fff', width: 30, height: 30, borderRadius: 8, cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>‹</button>}
+      {withBack && <button type="button" onClick={back} data-testid="enq-back" style={{ background: 'rgba(255,255,255,.18)', border: 'none', color: '#fff', minHeight: 32, padding: '0 10px 0 6px', borderRadius: 8, cursor: 'pointer', fontSize: 13.5, fontWeight: 700, fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 2 }}><span style={{ fontSize: 20, lineHeight: 1 }}>‹</span> Back</button>}
       <div style={{ flex: 1, minWidth: 0 }}>{title}{sub && <div style={{ fontWeight: 400, fontSize: 12, opacity: 0.9 }}>{sub}</div>}</div>
       <button type="button" onClick={close} aria-label="Close" data-testid="enq-close" style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>×</button>
     </div>
@@ -99,7 +178,7 @@ export default function EnquiryWidget() {
 
   const job = view === 'job';
   const done = view === 'done';
-  const sentWa = done ? waLink(waText(sentKind, form)) : null;
+  const sentWa = done ? waLink(waText(sentKind, form, sentKind === 'job' && !!resume)) : null;
   const directWa = waLink('Hi Nek Sathi, I have a question.');
 
   return (
@@ -114,12 +193,13 @@ export default function EnquiryWidget() {
               <>
                 <button type="button" style={S.item} onClick={() => start('job')} data-testid="wa-item-job"><span style={{ fontSize: 20 }}>💼</span> Job / Career</button>
                 <button type="button" style={S.item} onClick={() => start('general')} data-testid="wa-item-general"><span style={{ fontSize: 20 }}>❓</span> General enquiry</button>
-                <Link to="/partner" style={S.item} onClick={() => setOpen(false)} data-testid="wa-item-partner"><span style={{ fontSize: 20 }}>🤝</span> Become a Partner</Link>
+                <a href="/partner" style={S.item} onClick={(e) => { e.preventDefault(); leave('/partner'); }} data-testid="wa-item-partner"><span style={{ fontSize: 20 }}>🤝</span> Become a Partner</a>
                 {directWa && (
-                  <a href={directWa} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} data-testid="wa-direct"
-                    style={{ ...S.item, color: GREEN, fontSize: 13.5, borderTop: '1px solid #eee', borderRadius: 0, marginTop: 4, paddingTop: 12 }}>
-                    <WaIcon size={18} color={GREEN} /> Just chat on WhatsApp
-                  </a>
+                  <div style={{ borderTop: '1px solid #eee', marginTop: 4, padding: '10px 4px 4px' }}>
+                    <a href={directWa} target="_blank" rel="noreferrer" data-testid="wa-direct" style={{ ...S.wa, marginTop: 0 }}>
+                      <WaIcon /> Just chat on WhatsApp
+                    </a>
+                  </div>
                 )}
               </>
             )}
@@ -144,6 +224,24 @@ export default function EnquiryWidget() {
                     </select>
                   </>
                 )}
+                {job && (
+                  <>
+                    <span style={S.label}>Résumé / CV (optional)</span>
+                    {resume ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #cfe9da', background: '#effaf3', borderRadius: 10, padding: '8px 10px' }} data-testid="enq-resume-file">
+                        <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📄 {resume.name} <span style={{ color: '#555' }}>· {sizeText(resume.size)}</span></span>
+                        <button type="button" onClick={() => setResume(null)} data-testid="enq-resume-remove" style={{ border: 'none', background: 'none', color: '#c2183a', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}>Remove</button>
+                      </div>
+                    ) : (
+                      <label style={{ ...S.input, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', borderStyle: 'dashed', color: '#333', fontWeight: 600 }} data-testid="enq-resume-pick">
+                        Upload résumé (PDF, Word or photo)
+                        <input type="file" accept={RESUME_ACCEPT} onChange={pickResume} style={{ display: 'none' }} data-testid="enq-resume-input" />
+                      </label>
+                    )}
+                    {resumeErr && <p role="alert" style={{ color: '#c2183a', fontSize: 12.5, margin: '6px 0 0' }} data-testid="enq-resume-error">{resumeErr}</p>}
+                    {!resumeErr && !resume && <p style={{ color: '#666', fontSize: 12, margin: '5px 0 0' }}>Up to 5 MB.</p>}
+                  </>
+                )}
                 <label style={S.label} htmlFor="enq-city">City</label>
                 <input id="enq-city" style={S.input} value={form.city} onChange={set('city')} maxLength={80} autoComplete="address-level2" data-testid="enq-city" />
                 <label style={S.label} htmlFor="enq-email">Email (optional)</label>
@@ -164,6 +262,7 @@ export default function EnquiryWidget() {
                 <div style={{ fontSize: 40, lineHeight: 1 }}>✅</div>
                 <p style={{ fontSize: 15, fontWeight: 700, margin: '10px 0 4px' }}>Your enquiry has reached our team.</p>
                 <p style={{ fontSize: 13.5, color: '#555', margin: 0 }}>We will call you on {pretty(tenDigits(form.phone))}.</p>
+                {sentKind === 'job' && resume && <p style={{ fontSize: 13, color: '#17683f', margin: '6px 0 0', fontWeight: 600 }} data-testid="enq-done-resume">Your résumé was sent too.</p>}
                 {sentWa && (
                   <a href={sentWa} target="_blank" rel="noreferrer" style={S.wa} data-testid="enq-whatsapp"><WaIcon /> Also send it on WhatsApp</a>
                 )}
@@ -173,7 +272,7 @@ export default function EnquiryWidget() {
           </div>
         </div>
       )}
-      <button type="button" aria-label="Chat on WhatsApp" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} data-testid="wa-widget-btn"
+      <button type="button" aria-label="Chat on WhatsApp" aria-expanded={open} onClick={() => (open ? close() : openBox())} data-testid="wa-widget-btn"
         style={{ width: 58, height: 58, borderRadius: '50%', background: '#25D366', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,.25)', cursor: 'pointer', display: 'grid', placeItems: 'center', marginLeft: 'auto' }}>
         <WaIcon size={31} />
       </button>

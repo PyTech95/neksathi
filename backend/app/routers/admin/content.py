@@ -516,6 +516,20 @@ async def admin_list_contacts(_: dict = Depends(require_admin), limit: int = 200
     return {"count": len(items), "results": items, "total": await db.contact_enquiries.count_documents(filt)}
 
 
+@router.get("/admin/contacts/{enquiry_id}/resume")
+async def admin_contact_resume(enquiry_id: str, _: dict = Depends(require_admin)):
+    """Download the résumé sent with a job enquiry."""
+    e = await db.contact_enquiries.find_one({"id": enquiry_id})
+    fid = ((e or {}).get("resume") or {}).get("id")
+    f = await db.enquiry_files.find_one({"id": fid}) if fid else None
+    if not f:
+        raise HTTPException(status_code=404, detail="No résumé with this enquiry")
+    safe = "".join(ch for ch in (f.get("name") or "resume") if ch.isalnum() or ch in "._- ") or "resume"
+    return Response(content=bytes(f["data"]), media_type=f.get("mime") or "application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{safe}"', "X-Content-Type-Options": "nosniff",
+                             "Cache-Control": "no-store"})
+
+
 @router.patch("/admin/contacts/{enquiry_id}")
 async def admin_update_contact(enquiry_id: str, payload: ContactStatusIn, _: dict = Depends(require_admin)):
     r = await db.contact_enquiries.update_one({"id": enquiry_id}, {"$set": {"status": payload.status, "updated_at": now_utc()}})

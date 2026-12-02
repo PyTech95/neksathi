@@ -1,3 +1,11 @@
+# December 2026 (fix): website WhatsApp button
+
+- **WhatsApp buttons now work.** A number saved without the country code (for example `9711123456`) made an invalid WhatsApp link; the 91 is now added by itself. If no website chat number is set, the first WhatsApp alert number (admin → Enquiries → "Where new enquiries are sent") is used. With no number at all, the WhatsApp buttons stay hidden, and the settings card says so.
+- **"Just chat on WhatsApp"** is now a clear green button in the menu.
+- **Back works like an app:** in the Job or General form, the phone's or browser's Back button (and the new "‹ Back" button) returns to the menu instead of leaving the page; Back again closes the box. "Become a Partner" opens the Partner page from the menu.
+- **Résumé upload for job enquiries:** PDF, Word (.doc / .docx) or a photo (JPG / PNG), up to 5 MB (photos are made smaller first). The file is checked by its content, saved with the enquiry, **attached to the alert email**, and can be downloaded on admin → Enquiries ("Download résumé").
+- Server: if résumé uploads fail with "too large", nginx's upload limit is too small: add `client_max_body_size 10m;` to the API server block, run `nginx -t`, then `systemctl reload nginx`.
+
 # December 2026 (small update): website enquiries reach you by email and WhatsApp
 
 - **The green WhatsApp button on the website** now opens a short form for **Job / Career** and **General enquiry** (before, it only opened a WhatsApp chat, so those enquiries never reached the admin panel). Job asks which job and how much experience; both ask name, mobile, city, email (optional) and a message. "Become a Partner" opens the Partner page as before, and "Just chat on WhatsApp" is still there.
