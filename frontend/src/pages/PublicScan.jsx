@@ -4,7 +4,8 @@ import { Capacitor } from "@capacitor/core";
 import api from "@/lib/api";
 import CameraCapture from "@/components/CameraCapture";
 import InAppCall from "@/components/InAppCall";
-import { Car, ParkingCircle, Siren, ShieldAlert, Phone, BellRing, CheckCircle2, Clock, MapPin, Loader2, ArrowLeft, Camera, ImagePlus, X, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Volume2, Key, Bike, Package, Video } from "lucide-react";
+import { AlertStatus, PlateHeader, WINDOW_TYPES } from "@/components/ScanFlow";
+import { Car, ParkingCircle, Siren, ShieldAlert, Phone, BellRing, Loader2, Lock, ArrowLeft, Camera, ImagePlus, X, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package, Video } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
 // Reliable scan location. In the native app the Capacitor Geolocation plugin
@@ -34,86 +35,11 @@ const geo = (setC) => {
   getLocation().then((c) => { if (c) setC(c); });
 };
 
-const WINDOW_SECONDS = 15 * 60;
-
-function softBeep(freq = 880, dur = 0.35) {
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const ctx = new AC();
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = "sine"; o.frequency.value = freq; o.connect(g); g.connect(ctx.destination);
-    const t = ctx.currentTime;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.3, t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.start(t); o.stop(t + dur + 0.05);
-    setTimeout(() => { try { ctx.close(); } catch (_) {} }, (dur + 0.2) * 1000);
-  } catch (_) {}
-}
-
-// Visible circular countdown for the 15-minute owner window, with soft beeps
-// near the end so the waiting reporter knows time is almost up.
-function CountdownRing({ expiresAt, minutesLeft }) {
-  const { t } = useT();
-  // End time comes from the server's expires_at (precise); if it ever fails to
-  // parse, fall back to the server-computed minutes_left. Re-synced whenever the
-  // 5s poll delivers a new value, so an owner's "+10 min" extension shows within
-  // seconds instead of the ring sitting at 00:00 "window over".
-  const endAt = () => {
-    // Our backend's timestamps are UTC. If one arrives without a timezone
-    // suffix, say so explicitly — otherwise the browser reads it as LOCAL time
-    // (5.5h early in IST) and the ring shows "window over" immediately.
-    const s = expiresAt == null ? "" : String(expiresAt);
-    const hasTz = /([zZ]|[+-]\d{2}:?\d{2})$/.test(s);
-    const d = new Date(hasTz ? s : s + "Z").getTime();
-    if (Number.isFinite(d)) return d;
-    return Date.now() + (Number(minutesLeft) || 0) * 60000;
-  };
-  const endRef = useRef(endAt());
-  const [left, setLeft] = useState(() => Math.max(0, Math.round((endRef.current - Date.now()) / 1000)));
-  const beep60 = useRef(false);
-  const beep10 = useRef(false);
-  useEffect(() => {
-    endRef.current = endAt();
-    const tick = () => setLeft(Math.max(0, Math.round((endRef.current - Date.now()) / 1000)));
-    tick();
-    const tmr = setInterval(tick, 1000);
-    return () => clearInterval(tmr);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expiresAt, minutesLeft]);
-  useEffect(() => {
-    if (left <= 60 && left > 10 && !beep60.current) { beep60.current = true; softBeep(760, 0.3); }
-    if (left <= 10 && left > 0 && !beep10.current) { beep10.current = true; softBeep(1040, 0.5); }
-  }, [left]);
-  const R = 54, C = 2 * Math.PI * R;
-  const frac = Math.max(0, Math.min(1, left / WINDOW_SECONDS));
-  const mm = String(Math.floor(left / 60)).padStart(2, "0");
-  const ss = String(left % 60).padStart(2, "0");
-  const urgent = left <= 60;
-  const col = urgent ? "#ff3b5c" : "#f5a524";
-  return (
-    <div data-testid="countdown-ring" style={{ display: "grid", placeItems: "center", margin: "6px 0 4px" }}>
-      <svg width="130" height="130" viewBox="0 0 130 130" style={{ transform: "rotate(-90deg)" }}>
-        <circle cx="65" cy="65" r={R} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="9" />
-        <circle cx="65" cy="65" r={R} fill="none" stroke={col} strokeWidth="9" strokeLinecap="round"
-          strokeDasharray={C} strokeDashoffset={C * (1 - frac)} style={{ transition: "stroke-dashoffset 1s linear, stroke .3s" }} />
-      </svg>
-      <div style={{ marginTop: -92, textAlign: "center", height: 80, display: "grid", placeItems: "center" }}>
-        <div style={{ fontSize: 26, fontWeight: 800, fontFamily: "Chakra Petch", color: col }} data-testid="countdown-time">{left > 0 ? `${mm}:${ss}` : "00:00"}</div>
-        <div className="muted" style={{ fontSize: 11 }}>{left > 0 ? t("ps.windowLeft") : t("ps.windowOver")}</div>
-      </div>
-    </div>
-  );
-}
-
 // Masked-call routing is paused for now. The scan flow currently only alerts the
 // owner. The call feature (web/portal -> owner via Vobiz, and later the internal
 // web<->mobile-app call) is kept in code and can be re-enabled by flipping this flag.
 const CALL_ENABLED = false;
 
-const WINDOW_TYPES = ["wrong_parking", "vehicle_blocking"];
 const REASONS = [
   { key: "wrong_parking", lkey: "ps.r.wrong_parking", dkey: "ps.r.wrong_parking.d", icon: <ParkingCircle size={26} />, grad: "linear-gradient(100deg,#f59e0b,#f5a524)" },
   { key: "vehicle_blocking", lkey: "ps.r.vehicle_blocking", dkey: "ps.r.vehicle_blocking.d", icon: <Ban size={26} />, grad: "linear-gradient(100deg,#f97316,#fb923c)" },
@@ -163,8 +89,12 @@ export default function PublicScan() {
   const [showCam, setShowCam] = useState(false);
   const [showCall, setShowCall] = useState(false);
   const [callVideo, setCallVideo] = useState(false);
+  // Lets this person (and only them: it is in their link) mark the problem solved and rate us.
+  const [ft, setFt] = useState(() => searchParams.get("ft") || "");
   const poll = useRef(null);
   const arrivalAnnounced = useRef(false);
+  const etaRef = useRef(10);
+  etaRef.current = incident?.eta_minutes || 10;
 
   const speakArrival = () => {
     try {
@@ -172,12 +102,13 @@ export default function PublicScan() {
       window.speechSynthesis.cancel();
       const voices = window.speechSynthesis.getVoices();
       const pick = (langRe) => voices.find((x) => langRe.test(x.lang));
+      const n = etaRef.current;
       // Hindi first, then English — queued so both play in order.
-      const hi = new SpeechSynthesisUtterance("मालिक 15 मिनट में आ रहे हैं। कृपया प्रतीक्षा करें।");
+      const hi = new SpeechSynthesisUtterance(`मालिक ${n} मिनट में आ रहे हैं। कृपया प्रतीक्षा करें।`);
       hi.lang = "hi-IN"; hi.rate = 0.96; hi.volume = 1;
       const hiVoice = pick(/hi[-_]IN/i) || pick(/^hi/i);
       if (hiVoice) hi.voice = hiVoice;
-      const en = new SpeechSynthesisUtterance("The owner is coming in 15 minutes. Please wait.");
+      const en = new SpeechSynthesisUtterance(`The owner is coming in ${n} minutes. Please wait.`);
       en.lang = "en-IN"; en.rate = 0.98; en.volume = 1;
       const enVoice = pick(/en[-_]IN/i) || voices.find((x) => x.lang && x.lang.toLowerCase().startsWith("en"));
       if (enVoice) en.voice = enVoice;
@@ -223,6 +154,9 @@ export default function PublicScan() {
       arrivalAnnounced.current = true;
       playArrivalAlarm();
     }
+    // After "Alert again" the owner answers afresh, so announce again.
+    if (incident && incident.owner_response !== "coming") arrivalAnnounced.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incident?.owner_response]);
 
   useEffect(() => {
@@ -233,7 +167,7 @@ export default function PublicScan() {
       api.get(`/public/incident/${existing}`).then((r) => {
         setIncident(r.data);
         setScreen("waiting");
-        startPolling(existing);
+        if (r.data.status !== "resolved") startPolling(existing);
       }).catch(() => {});
     }
     return () => { if (poll.current) clearInterval(poll.current); };
@@ -243,8 +177,28 @@ export default function PublicScan() {
   const startPolling = (id) => {
     if (poll.current) clearInterval(poll.current);
     poll.current = setInterval(async () => {
-      try { setIncident((await api.get(`/public/incident/${id}`)).data); } catch { /* noop */ }
+      try {
+        const d = (await api.get(`/public/incident/${id}`)).data;
+        setIncident(d);
+        if (d.status === "resolved" && poll.current) { clearInterval(poll.current); poll.current = null; }
+      } catch { /* noop */ }
     }, 5000);
+  };
+  // Timer reached 0: ask the server straight away instead of waiting for the next poll.
+  const refresh = async () => {
+    if (!incident) return;
+    try { setIncident((await api.get(`/public/incident/${incident.id}`)).data); } catch { /* noop */ }
+  };
+  const setIncidentLive = (d) => {
+    setIncident(d);
+    if (d.status === "resolved") { if (poll.current) { clearInterval(poll.current); poll.current = null; } }
+    else if (!poll.current) startPolling(d.id);
+  };
+  const closeAlert = () => {
+    if (poll.current) { clearInterval(poll.current); poll.current = null; }
+    setIncident(null); setFt(""); setNote(""); setCarPhoto(null); setSelfiePhoto(null); setCall(null);
+    setSearchParams({}, { replace: true });
+    setScreen("choose");
   };
 
   const createIncident = async (type) => {
@@ -260,9 +214,11 @@ export default function PublicScan() {
         scanner_lat: c?.lat ?? null, scanner_lng: c?.lng ?? null,
         evidence_photo_base64: carPhoto || null, reporter_photo_base64: selfiePhoto || null,
       });
+      const token = r.data.feedback_token || "";
+      setFt(token);
       setIncident(r.data);
       setScreen("waiting");
-      setSearchParams({ incident: r.data.id }, { replace: true });
+      setSearchParams(token ? { incident: r.data.id, ft: token } : { incident: r.data.id }, { replace: true });
       startPolling(r.data.id);
     } catch (e) { alert(e?.response?.data?.detail || t("ps.couldNotSend")); } finally { setBusy(false); }
   };
@@ -330,16 +286,8 @@ export default function PublicScan() {
     </div></div>
   );
 
-  const Header = () => (
-    <div className="glass card-pad" style={{ padding: 22, marginBottom: 18 }}>
-      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-        <div className="brand-badge" style={{ width: 50, height: 50, borderRadius: 14 }}><Car size={24} /></div>
-        <div><div className="chip" data-testid="scan-plate">{vehicle.number_plate}</div>
-          <p className="muted" style={{ marginTop: 6, fontSize: 13, textTransform: "capitalize" }}>{vehicle.vehicle_type}{vehicle.make_model ? ` · ${vehicle.make_model}` : ""}</p></div>
-      </div>
-      <p className="muted" style={{ marginTop: 12, fontSize: 13 }}><MapPin size={12} style={{ verticalAlign: "-2px" }} /> {coords ? <span style={{ color: "#16a34a", fontWeight: 700 }}>{t("ps.locReady")}</span> : <span style={{ color: "#f5a524" }}>{t("ps.locGetting")}</span>} · {t("ps.ownerPrivate")}</p>
-    </div>
-  );
+  const activeReason = REASONS.find((x) => x.key === (screen === "waiting" ? incident?.type : screen));
+  const headerTag = activeReason ? t(activeReason.lkey) : t("ps.secureScan");
 
   const photoBlock = (required) => (
     <div className="glass card-pad" style={{ padding: 18, marginTop: 14 }} data-testid="scan-photo-block">
@@ -361,7 +309,7 @@ export default function PublicScan() {
   return (
     <div className="page" data-testid="public-scan-page">
       <div className="container-nk" style={{ maxWidth: 540 }}>
-        <Header />
+        <PlateHeader vehicle={vehicle} tag={headerTag} coords={coords} showLocation={screen !== "waiting"} />
 
         {screen === "choose" && (
           <div data-testid="scan-choose">
@@ -382,110 +330,85 @@ export default function PublicScan() {
           const windowed = WINDOW_TYPES.includes(r.key);
           return (
             <div data-testid={`scan-${r.key}`}>
-              <button className="nav-link" style={{ display: "inline-flex", marginBottom: 8 }} onClick={goChoose}><ArrowLeft size={15} /> {t("common.back")}</button>
+              {!r.urgent && (
+                <div className="glass card-pad" style={{ padding: 14, display: "flex", alignItems: "center", gap: 12 }} data-testid="scan-reason-card">
+                  <span className="ps-reason-icon" style={{ background: r.grad }}>{r.icon}</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: 16 }}>{t(r.lkey)}</div>
+                    <div className="muted" style={{ fontSize: 13, lineHeight: 1.45 }}>{t(r.dkey)}</div>
+                  </div>
+                  <button className="btn btn-ghost btn-sm" onClick={goChoose} data-testid="scan-reason-change">{t("ps.change")}</button>
+                </div>
+              )}
+              {r.urgent && <button className="nav-link" style={{ display: "inline-flex", marginBottom: 8 }} onClick={goChoose}><ArrowLeft size={15} /> {t("common.back")}</button>}
               {r.urgent ? (
                 <div className="glass card-pad center" style={{ padding: 26, borderColor: "rgba(255,59,92,.5)" }}>
                   <Siren size={48} color="#ff3b5c" />
                   <h2 style={{ fontSize: 26, margin: "12px 0 6px", color: "#ff3b5c" }}>{t(r.lkey)}</h2>
                   <p className="muted">{t(r.dkey)}</p>
                 </div>
-              ) : (
-                <>
-                  <h2 style={{ fontSize: 22, marginBottom: 6 }}>{t(r.lkey)}</h2>
-                  <p className="muted" style={{ marginBottom: 4 }}>{t(r.dkey)}</p>
-                </>
-              )}
+              ) : null}
               {photoBlock(true)}
               <div className="glass card-pad" style={{ padding: 18, marginTop: 14 }} data-testid="scan-note-block">
-                <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 700 }}>{t("ps.msgOwner")}</label>
+                <label htmlFor="scan-note" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 700 }}>{t("ps.msgOwner")}</label>
                 <textarea
+                  id="scan-note"
                   className="input"
                   data-testid="scan-note-input"
                   value={note}
                   onChange={(e) => setNote(e.target.value.slice(0, 300))}
-                  placeholder={t("ps.msgPh")}
-                  rows={2}
+                  rows={3}
                   style={{ resize: "vertical", width: "100%" }}
                 />
-                <label style={{ display: "block", margin: "12px 0 8px", fontSize: 14, fontWeight: 700 }}>{t("ps.yourMobile")}</label>
+                <label htmlFor="scan-phone" style={{ display: "block", margin: "12px 0 8px", fontSize: 14, fontWeight: 700 }}>{t("ps.yourMobile")}</label>
                 <input
+                  id="scan-phone"
                   className="input"
                   data-testid="scan-phone-input"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, "").slice(0, 15))}
-                  placeholder={t("ps.mobilePh")}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d+ ]/g, "").slice(0, 16))}
                   inputMode="tel"
+                  type="tel"
+                  autoComplete="tel"
                   style={{ width: "100%" }}
                 />
-                <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>{t("ps.mobileNote")}</p>
               </div>
               <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
                 <button className="big-action" style={{ background: r.grad, opacity: !carPhoto ? 0.55 : 1 }} disabled={busy || !carPhoto} onClick={() => createIncident(r.key)} data-testid={`alert-${r.key}-btn`}>
                   {busy ? <Loader2 size={24} className="spin" /> : (r.urgent ? <Siren size={26} /> : <BellRing size={26} />)}
-                  {r.urgent ? ` ${t("ps.sendEmergency")}` : windowed ? ` ${t("ps.alertOwner15")}` : ` ${t("ps.alertOwner")}`}
+                  {r.urgent ? ` ${t("ps.sendEmergency")}` : ` ${t("ps.alertOwner")}`}
                 </button>
-                <button className="big-action" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)" }} onClick={() => { setCallVideo(false); setShowCall(true); }} data-testid={`call-${r.key}-btn`}>
-                  <Phone size={24} /> {t("ps.callOwner")}
-                </button>
-                <button className="big-action" style={{ background: "linear-gradient(100deg,#1d4ed8,#2563eb)" }} onClick={() => { setCallVideo(true); setShowCall(true); }} data-testid={`videocall-${r.key}-btn`}>
-                  <Video size={24} /> {t("ps.videoCall")}
-                </button>
+                {/* Wrong parking / blocking: the call comes after the owner's time is over (mobile number needed then). */}
+                {!windowed && (
+                  <>
+                    <button className="big-action" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)" }} onClick={() => { setCallVideo(false); setShowCall(true); }} data-testid={`call-${r.key}-btn`}>
+                      <Phone size={24} /> {t("ps.callOwner")}
+                    </button>
+                    <button className="big-action" style={{ background: "linear-gradient(100deg,#1d4ed8,#2563eb)" }} onClick={() => { setCallVideo(true); setShowCall(true); }} data-testid={`videocall-${r.key}-btn`}>
+                      <Video size={24} /> {t("ps.videoCall")}
+                    </button>
+                  </>
+                )}
               </div>
-              {!carPhoto && <p className="center muted" style={{ fontSize: 12, marginTop: 8 }}>{t("ps.takePhotoFirst")}</p>}
+              {!carPhoto && <p className="center muted" style={{ fontSize: 12, marginTop: 8 }}>{windowed ? t("ps.takePhotoFirstShort") : t("ps.takePhotoFirst")}</p>}
+              {windowed && <p className="muted ps-iconline" style={{ fontSize: 12, marginTop: 8 }}><Lock size={12} /> <span>{t("ps.ownerPrivate")}</span></p>}
             </div>
           );
         })()}
 
         {screen === "waiting" && incident && (
-          <div data-testid="scan-waiting">
-            {incident.status === "resolved" ? (
-              // Resolved is terminal — it must win even after the owner said "coming"
-              // (resolving does not clear owner_response, so this check comes first).
-              <div className="glass card-pad center" style={{ padding: 34 }} data-testid="incident-resolved">
-                <CheckCircle2 size={56} color="#e92546" /><h2 style={{ fontSize: 24, marginTop: 12 }}>{t("ps.resolved")}</h2>
-                <p className="muted">{t("ps.resolvedSub")}</p>
-              </div>
-            ) : incident.owner_response === "coming" ? (
-              <div className="glass card-pad center" style={{ padding: 34, borderColor: "rgba(233,37,70,.5)" }} data-testid="owner-coming">
-                <CheckCircle2 size={56} color="#e92546" />
-                <h2 style={{ fontSize: 24, margin: "12px 0 8px" }}>{t("ps.ownerComing")}</h2>
-                <p className="muted">{t("ps.ownerComingSub")}</p>
-                {WINDOW_TYPES.includes(incident.type) && incident.expires_at && <CountdownRing expiresAt={incident.expires_at} minutesLeft={incident.minutes_left} />}
-                <button className="btn btn-ghost btn-sm" onClick={playArrivalAlarm} data-testid="owner-coming-replay" style={{ marginTop: 12 }}><Volume2 size={15} /> {t("ps.playAgain")}</button>
-              </div>
-            ) : (
-              <div className="glass card-pad center" style={{ padding: 30 }} data-testid="alert-sent">
-                <BellRing size={48} color="#f5a524" />
-                <h2 style={{ fontSize: 23, margin: "12px 0 6px" }}>{t("ps.ownerAlerted")}</h2>
-                <p className="muted">
-                  {WINDOW_TYPES.includes(incident.type)
-                    ? t("ps.notifiedWaiting")
-                    : t("ps.notified")}
-                </p>
-                {WINDOW_TYPES.includes(incident.type) && incident.expires_at && (
-                  <CountdownRing expiresAt={incident.expires_at} minutesLeft={incident.minutes_left} />
-                )}
-                {WINDOW_TYPES.includes(incident.type) && (
-                  <div className="chip" style={{ marginTop: 6 }}><Clock size={13} /> {incident.status === "no_response" ? t("ps.noResponse") : t("ps.alertSent")}</div>
-                )}
-              </div>
-            )}
-
-            <p className="center" data-testid="scan-thanks" style={{ marginTop: 16, fontSize: 14, fontWeight: 800, color: "#16a34a" }}>
-              {t("ps.thanks")}
-            </p>
-
-            {incident.status !== "resolved" && (
-              <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-                <button className="big-action" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)" }} onClick={() => { setCallVideo(false); setShowCall(true); }} data-testid="waiting-call-owner-btn">
-                  <Phone size={24} /> {t("ps.callNow")}
-                </button>
-                <button className="big-action" style={{ background: "linear-gradient(100deg,#1d4ed8,#2563eb)" }} onClick={() => { setCallVideo(true); setShowCall(true); }} data-testid="waiting-videocall-owner-btn">
-                  <Video size={24} /> {t("ps.videoCall")}
-                </button>
-              </div>
-            )}
-
+          <>
+            <AlertStatus
+              incident={incident}
+              setIncident={setIncidentLive}
+              ft={ft}
+              phone={phone}
+              setPhone={setPhone}
+              onCall={(video) => { setCallVideo(video); setShowCall(true); }}
+              onClose={closeAlert}
+              onReplay={playArrivalAlarm}
+              refresh={refresh}
+            />
             {CALL_ENABLED && (call ? (
               <div className="glass card-pad center" style={{ padding: 24, marginTop: 14 }} data-testid="call-connecting">
                 {call.status === "calling" ? (
@@ -523,7 +446,7 @@ export default function PublicScan() {
                 </div>
               )
             ))}
-          </div>
+          </>
         )}
 
         <p className="center muted" style={{ marginTop: 26, fontSize: 12 }}>{t("ps.poweredBy")}</p>

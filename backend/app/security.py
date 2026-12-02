@@ -121,6 +121,7 @@ _PERM_RULES = [
     ("/admin/call-records", {"safety"}), ("/admin/emergency-numbers", {"safety"}),
     ("/admin/notifications", {"safety", "support"}),
     ("/admin/support", {"support"}), ("/admin/contacts", {"support"}),
+    ("/admin/feedback", {"support", "safety"}),     # ratings from people who scanned a QR
     ("/admin/faqs", {"support", "content"}),
     ("/admin/blog", {"content"}), ("/admin/social", {"content"}),
     ("/admin/wallets", {"finance", "dealers"}), ("/admin/withdrawals", {"finance"}),

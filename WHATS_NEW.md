@@ -1,3 +1,26 @@
+# December 2026: new scan alert flow (wrong parking / vehicle blocking) and scan feedback
+
+**Person who scans the QR (web page, no app needed)**
+- New top of the page: the vehicle's **number plate** (IND style), make and colour, and the reason (for example "Wrong Parking").
+- Wrong parking / blocking form: "Message for the owner" and "Your mobile number" without "(optional)", no grey example text, and the button just says **Alert owner**. The Call buttons are not on this form any more; calling comes after the owner's time is over (see below). Emergency, theft and other reasons work as before.
+- **The owner has 2 minutes to reply** (was 15). A red countdown shows "left to reply", with the steps (Alert sent → Waiting for the owner's reply) and the person's own message.
+- **Owner is coming in N minutes**: the owner picks 2 / 5 / 10 / 15 / 30 minutes, and a green countdown shows "until arrival" with "Expected by …". If the owner taps **Take more time**, the countdown grows and the page says "The owner asked for 5 more minutes." The voice note now says the owner's minutes (Hindi + English).
+- **The owner's messages** show live on the page (and the first 3 also go to the person's WhatsApp if they gave their number).
+- **Time over** (no reply in 2 minutes, the owner's time ran out, or the owner tapped "Can't come"): **Alert again** (up to 3 times, at least 1 minute apart; each one starts a new 2-minute reply time and rings the owner and family again) or **Call owner** / Video call. **A valid mobile number is required** for both.
+- **Problem solved** button (asks "Is the problem solved?" first). Either side can close the alert and **both sides are told**: the owner and family get a push; the person's page changes at once (and if they left a number and closed the page, WhatsApp brings a **rating link**).
+- **Are you satisfied with Nek Sathi?** Yes → 1 to 5 stars → Send. No → "What went wrong?" → Send. Then **Thank you** + **Chat on WhatsApp** (opens your website chat number from admin → Enquiries, with "Hi Nek Sathi" typed).
+
+**Vehicle owner (app)**
+- On a wrong parking / blocking alert: **"I'm coming in"** 2 / 5 / 10 / 15 / 30 min → **I'm coming · 10 min**, or **Can't come**. The card shows "Reply in 1:42", then "On the way · 9:12", "Time over", "Alerted 2 times".
+- **Need more time?** + 2 / 5 / 10 / 15 / 30 minutes → **Send**.
+- **Send a message** to the person who scanned: quick replies (Coming now / Please wait 5 minutes / Not my vehicle) or your own text.
+- **Vehicle moved: mark as solved**, and **What happened** (alert received, who replied and when, more time, who marked it solved). The alarm rings again in the open app when the person taps "Alert again".
+- **Needs the new APK / AAB** for these owner buttons. Older app versions keep working: their "I'm coming" counts as 10 minutes and "Need more time" as +10.
+
+**Admin**
+- New **Scan feedback** page (Support & content menu, with a "new" badge): today's average, ratings today, not satisfied, the 30-day average; filters All / New / 5 stars / 1–2 stars or not satisfied / Not satisfied; each rating shows the reason, number plate, what the owner said, how long it took, who solved it, the comment and the person's number (call / WhatsApp). Admins with Support or Safety rights get a push "New feedback: 4 out of 5 stars".
+- New server addresses: `POST /api/incidents/{id}/message`, `POST /api/public/incident/{id}/realert`, `/phone`, `/resolve`, `/feedback`, `GET /api/admin/feedback`, `POST /api/admin/feedback/seen`. `respond` and `extend` now accept `minutes` (older apps send nothing and still work).
+
 # December 2026 (fix): website WhatsApp button
 
 - **WhatsApp buttons now work.** A number saved without the country code (for example `9711123456`) made an invalid WhatsApp link; the 91 is now added by itself. If no website chat number is set, the first WhatsApp alert number (admin → Enquiries → "Where new enquiries are sent") is used. With no number at all, the WhatsApp buttons stay hidden, and the settings card says so.

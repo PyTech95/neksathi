@@ -59,9 +59,10 @@ export default function Alerts() {
       setIncMap(map);
     } catch { /* feed still works without respond */ }
   };
-  const respond = async (id, response) => { await api.post(`/incidents/${id}/respond`, { response }); loadIncidents(); };
+  const respond = async (id, response, minutes) => { await api.post(`/incidents/${id}/respond`, minutes ? { response, minutes } : { response }); loadIncidents(); };
   const resolve = async (id) => { await api.post(`/incidents/${id}/resolve`); loadIncidents(); };
-  const extend = async (id) => { await api.post(`/incidents/${id}/extend`); loadIncidents(); };
+  const extend = async (id, minutes) => { await api.post(`/incidents/${id}/extend`, minutes ? { minutes } : undefined); loadIncidents(); };
+  const message = async (id, text) => { await api.post(`/incidents/${id}/message`, { text }); loadIncidents(); };
 
   const load = async () => {
     // Show the last view instantly (if any); otherwise show the spinner.
@@ -135,7 +136,7 @@ export default function Alerts() {
               const inc = a.incident_id ? incMap[a.incident_id] : null;
               if (inc) {
                 return <IncidentCard key={a.id} incident={inc} isOpen={openInc.has(inc.id)} onToggle={() => toggleInc(inc.id)}
-                  onRespond={respond} onResolve={resolve} onExtend={extend} />;
+                  onRespond={respond} onResolve={resolve} onExtend={extend} onMessage={message} />;
               }
               const m = META[a.type] || { icon: <Bell size={17} />, color: "#ff4d67", label: pretty(a.type) };
               const label = m.lkey ? t(m.lkey) : m.label;

@@ -44,9 +44,10 @@ export default function Incidents() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [load, syncStatuses]);
 
-  const respond = async (id, response) => { await api.post(`/incidents/${id}/respond`, { response }); syncStatuses(); };
+  const respond = async (id, response, minutes) => { await api.post(`/incidents/${id}/respond`, minutes ? { response, minutes } : { response }); syncStatuses(); };
   const resolve = async (id) => { await api.post(`/incidents/${id}/resolve`); syncStatuses(); };
-  const extend = async (id) => { await api.post(`/incidents/${id}/extend`); syncStatuses(); };
+  const extend = async (id, minutes) => { await api.post(`/incidents/${id}/extend`, minutes ? { minutes } : undefined); syncStatuses(); };
+  const message = async (id, text) => { await api.post(`/incidents/${id}/message`, { text }); syncStatuses(); };
 
   return (
     <div className="page" data-testid="incidents-page">
@@ -79,7 +80,7 @@ export default function Incidents() {
             <div className="grid" style={{ gap: 12 }}>
             {items.slice(0, visible).map((it) => (
               <IncidentCard key={it.id} incident={it} isOpen={open.has(it.id)} onToggle={() => toggle(it.id)}
-                onRespond={respond} onResolve={resolve} onExtend={extend} />
+                onRespond={respond} onResolve={resolve} onExtend={extend} onMessage={message} />
             ))}
             {items.length > visible && (
               <button type="button" onClick={() => setVisible((v) => v + MORE)} data-testid="incidents-view-more"

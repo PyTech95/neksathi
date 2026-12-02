@@ -55,6 +55,7 @@ import AdminPlans from "@/pages/AdminPlans";
 import AdminSupport from "@/pages/AdminSupport";
 import Contact from "@/pages/Contact";
 import AdminContacts from "@/pages/AdminContacts";
+import AdminFeedback from "@/pages/AdminFeedback";
 import AdminCalls from "@/pages/AdminCalls";
 import Settings from "@/pages/Settings";
 import Safety from "@/pages/Safety";
@@ -305,6 +306,7 @@ function Shell() {
             <Route path="/admin/tag-plans" element={<AdminTagPlans />} />
             <Route path="/admin/support" element={<AdminSupport />} />
             <Route path="/admin/contacts" element={<AdminContacts />} />
+            <Route path="/admin/feedback" element={<AdminFeedback />} />
             <Route path="/admin/orgs" element={<AdminOrgs />} />
             <Route path="/admin/calls" element={<AdminCalls />} />
             <Route path="/admin/comms" element={<AdminComms />} />

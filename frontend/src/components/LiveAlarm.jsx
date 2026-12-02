@@ -47,6 +47,7 @@ export default function LiveAlarm() {
   const [banner, setBanner] = useState(null);
   const [muted, setMuted] = useState(() => localStorage.getItem("nk_alarm_muted") === "1");
   const seen = useRef(null);          // Set of known incident ids (null = not baseline'd yet)
+  const again = useRef({});          // incident id -> how many times it was sent again
   const audioCtx = useRef(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -59,9 +60,12 @@ export default function LiveAlarm() {
       if (seen.current === null) {
         // First load — baseline existing incidents so we only alarm on NEW ones.
         seen.current = new Set(results.map((r) => r.id));
+        results.forEach((r) => { again.current[r.id] = r.realerts_used || 0; });
         return;
       }
-      const fresh = results.filter((r) => !seen.current.has(r.id));
+      // A new alert, or "Alert again" from the person who scanned (same alert, one more reminder).
+      const fresh = results.filter((r) => !seen.current.has(r.id) || (r.realerts_used || 0) > (again.current[r.id] || 0));
+      results.forEach((r) => { again.current[r.id] = r.realerts_used || 0; });
       if (fresh.length) {
         fresh.forEach((r) => seen.current.add(r.id));
         setBanner(fresh[0]);

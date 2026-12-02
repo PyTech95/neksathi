@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from app.db import db
@@ -548,9 +548,70 @@ async def admin_inbox_summary(_: dict = Depends(require_admin)):
     # QR orders the desk has to act on: paid but not printed yet, plus parcels with a delivery problem
     to_print = await db.qr_orders.count_documents({"paid": True, "status": {"$in": ["paid", "generating"]}, "refunded": {"$ne": True}})
     ship_attention = await db.qr_orders.count_documents({"shipment.attention": True, "status": {"$ne": "delivered"}})
+    new_feedback = await db.scan_feedback.count_documents({"seen": {"$ne": True}})
     return {"open_tickets": open_tickets, "new_enquiries": new_enquiries, "total": open_tickets + new_enquiries,
             "pending_withdrawals": pending_withdrawals, "new_partners": new_partners,
-            "orders_to_print": to_print, "ship_attention": ship_attention, "orders_todo": to_print + ship_attention}
+            "orders_to_print": to_print, "ship_attention": ship_attention, "orders_todo": to_print + ship_attention,
+            "new_feedback": new_feedback}
+
+
+# ----------------------------------------------------------- scan feedback
+# Ratings from people who scanned a vehicle QR, after the problem was solved.
+_IST = timedelta(hours=5, minutes=30)
+
+
+def _ist_midnight_utc(days_ago: int = 0) -> datetime:
+    local = datetime.now(timezone.utc) + _IST
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days_ago)
+    return start - _IST
+
+
+def _feedback_filter(rating: Optional[str]) -> dict:
+    if rating == "5":
+        return {"satisfied": True, "stars": 5}
+    if rating == "low":
+        return {"$or": [{"stars": {"$lte": 2}}, {"satisfied": False}]}
+    if rating == "unhappy":
+        return {"satisfied": False}
+    if rating == "new":
+        return {"seen": {"$ne": True}}
+    return {}
+
+
+async def _feedback_stats(since: datetime) -> dict:
+    n = stars_n = stars_sum = unhappy = 0
+    async for f in db.scan_feedback.find({"created_at": {"$gte": since}}, {"satisfied": 1, "stars": 1}):
+        n += 1
+        if f.get("satisfied") and f.get("stars"):
+            stars_n += 1
+            stars_sum += int(f["stars"])
+        if f.get("satisfied") is False:
+            unhappy += 1
+    return {"count": n, "rated": stars_n, "not_satisfied": unhappy,
+            "average": round(stars_sum / stars_n, 1) if stars_n else None}
+
+
+@router.get("/admin/feedback")
+async def admin_feedback(_: dict = Depends(require_admin), rating: Optional[str] = None, days: int = 30,
+                         limit: int = 100, skip: int = 0):
+    filt = _feedback_filter(rating)
+    if days > 0:
+        filt = {**filt, "created_at": {"$gte": now_utc() - timedelta(days=days)}}
+    items = []
+    async for f in db.scan_feedback.find(filt).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 300))):
+        items.append(clean(f))
+    total = await db.scan_feedback.count_documents(filt)
+    return {"items": items, "total": total,
+            "summary": {"today": await _feedback_stats(_ist_midnight_utc()),
+                        "last_30_days": await _feedback_stats(now_utc() - timedelta(days=30)),
+                        "new": await db.scan_feedback.count_documents({"seen": {"$ne": True}})}}
+
+
+@router.post("/admin/feedback/seen")
+async def admin_feedback_seen(_: dict = Depends(require_admin)):
+    """Clears the "new" badge once an admin has opened the page."""
+    r = await db.scan_feedback.update_many({"seen": {"$ne": True}}, {"$set": {"seen": True, "seen_at": now_utc()}})
+    return {"ok": True, "marked": r.modified_count}
 
 
 @router.get("/admin/notifications")
