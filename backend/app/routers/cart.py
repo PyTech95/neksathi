@@ -32,6 +32,8 @@ class CartItemIn(BaseModel):
     # the vehicle or tag (created first in the app); for a safety service, the service plan
     id: str = Field(min_length=1, max_length=64)
     plan_id: str = Field(min_length=1, max_length=64)
+    # set on every item that came from a pack (combo), so the pack price applies
+    pack_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class CartIn(BaseModel):
@@ -87,8 +89,10 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
         raise HTTPException(422, "The same item is in the cart twice.")
     if body.address is None and any(i.kind != "service" for i in body.items):
         raise HTTPException(422, "Please add a delivery address for the sticker.")
+    from app.routers.packs import apply_packs
     lines = [await _line(user, i) for i in body.items]
-    lines.sort(key=lambda x: -x["price"])                   # discounts go on the most expensive item
+    pack_saving = await apply_packs(lines)                  # a pack's saving comes off its own items
+    lines.sort(key=lambda x: -x["price"])                   # other discounts go on the most expensive item
 
     await C._supersede_pending(user["id"])
     cart_id = new_id()
@@ -96,6 +100,8 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
     docs = []
     for n, ln in enumerate(lines):
         item, doc, plan, price = ln["item"], ln["doc"], ln["plan"], ln["price"]
+        pack, pack_disc = ln["pack"], ln["pack_disc"]
+        pack_fields = {"pack_id": pack["id"], "pack_name": pack.get("name"), "pack_discount_paise": pack_disc} if pack else {}
         oid = new_id()
         if n == 0:
             c_disc, coupon = await C._coupon(user, body.coupon_code, price, doc, "new")
@@ -108,7 +114,8 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
             "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
             "referral_eligible": ref_ok, **C._coupon_fields(coupon, c_disc),
             "plan_id": plan["id"], "plan_name": plan.get("name"), "validity_days": C.plan_validity(plan),
-            "amount_paise": amount, "base_amount_paise": price, "discount_paise": ref_disc + wallet_used + c_disc,
+            "amount_paise": amount, "base_amount_paise": ln["full"], "discount_paise": ref_disc + wallet_used + c_disc + pack_disc,
+            **pack_fields,
             "currency": "INR", "payment_id": None, "paid": False, "created_at": now,
         }
         if item.kind == "service":
@@ -122,8 +129,9 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
             "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,
             "referral_eligible": ref_ok, **C._coupon_fields(coupon, c_disc),
             "plan_id": plan["id"], "plan_code": plan.get("code"), "plan_name": plan.get("name"),
-            "validity_days": C.plan_validity(plan), "amount_paise": amount, "base_amount_paise": price,
-            "tokens_used": 0, "discount_paise": ref_disc + wallet_used + c_disc, "currency": "INR",
+            "validity_days": C.plan_validity(plan), "amount_paise": amount, "base_amount_paise": ln["full"],
+            **pack_fields,
+            "tokens_used": 0, "discount_paise": ref_disc + wallet_used + c_disc + pack_disc, "currency": "INR",
             "address": body.address.model_dump(), "status": "pending_payment",
             "payment_id": None, "paid": False, "sticker_code": None,
             "timeline": [{"status": "pending_payment", "at": now}], "created_at": now,
@@ -147,6 +155,7 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
         "base_amount_paise": sum(d["base_amount_paise"] for d in docs),
         "referral_discount_paise": first["referral_discount_paise"], "wallet_used_paise": first["wallet_used_paise"],
         "coupon_discount_paise": int(first.get("coupon_discount_paise") or 0),
+        "pack_discount_paise": pack_saving,
         "currency": "INR", "key_id": prov["key_id"], "dry_run": prov["dry_run"], **C._checkout_fields(prov),
         "name": "Nek Sathi", "description": names[:250],
         "prefill": {"name": name, "contact": phone},

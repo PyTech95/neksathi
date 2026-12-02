@@ -21,7 +21,7 @@ export default function DealerLayout() {
       { title: "Money", items: [{ to: "/dealer/wallet", label: "Wallet", icon: Wallet }] },
     ];
     if (!w?.is_sub) g.push({ title: "Team", items: [{ to: "/dealer/subs", label: "Sub-distributors", icon: Network }] });
-    g.push({ title: "Account", items: [{ to: "/dealer/profile", label: "Profile", icon: User }] });
+    g.push({ title: "Account", items: [{ to: "/dealer/profile", label: "Settings", icon: User }] });
     return g;
   }, [w?.is_sub]);
 

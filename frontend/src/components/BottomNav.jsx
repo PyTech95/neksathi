@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Home, Shield, Users, QrCode, LayoutGrid, User, Smartphone, Wallet, Settings as SettingsIcon } from "lucide-react";
+import { Home, Shield, Users, QrCode, LayoutGrid, Smartphone, Wallet, Settings as SettingsIcon } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { maybeAutoOpenCallSetup } from "@/lib/callsetup";
@@ -21,13 +21,13 @@ const DEALER_TABS = [
   { to: "/dealer/assign", icon: Smartphone, label: "Activate", tkey: "nav.dealerActivate" },
   { to: "/dealer/customers", icon: Users, label: "Customers", tkey: "nav.dealerCustomers" },
   { to: "/dealer/wallet", icon: Wallet, label: "Wallet", tkey: "nav.dealerWallet" },
-  { to: "/dealer/profile", icon: User, label: "Profile", tkey: "nav.profile" },
+  { to: "/dealer/profile", icon: SettingsIcon, label: "Settings", tkey: "nav.settings" },
 ];
 
 // An organization is likewise limited to its own portal.
 const ORG_TABS = [
   { to: "/org", icon: Home, label: "Home", tkey: "nav.home" },
-  { to: "/org/profile", icon: User, label: "Profile", tkey: "nav.profile" },
+  { to: "/org/profile", icon: SettingsIcon, label: "Settings", tkey: "nav.settings" },
 ];
 
 // Fixed bottom tab bar for the mobile app (logged-in users).

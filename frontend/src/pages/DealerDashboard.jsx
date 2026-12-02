@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { Store, QrCode, PackageCheck, PackageOpen, Ban, Smartphone, LogOut, Users, Wallet, AlertTriangle, Network } from "lucide-react";
+import { Store, QrCode, PackageCheck, PackageOpen, Ban, Smartphone, LogOut, Users, Wallet, AlertTriangle, Network, Settings as SettingsIcon } from "lucide-react";
+import QuickTiles from "@/components/QuickTiles";
 import { inr as rupee } from "@/lib/money";
 
 const STATUS_LABEL = { sold: "Available", assigned: "Activated", blocked: "Blocked", unclaimed: "Available" };
@@ -61,11 +62,13 @@ export default function DealerDashboard() {
         </div>
         <h1 style={{ fontSize: 34, marginTop: 12 }}>{me?.vendor?.name || "Dealer"} <span className="neon">stock</span></h1>
         <p className="muted" style={{ marginBottom: 16 }}>{me?.vendor?.city ? `${me.vendor.city} · ` : ""}Your QR sticker inventory.</p>
-        <div style={{ display: "flex", gap: 10, marginBottom: 22, flexWrap: "wrap" }}>
-          <Link to="/dealer/assign" className="btn btn-primary" data-testid="dealer-assign-btn"><Smartphone size={16} /> Sell to a customer (QR or safety service)</Link>
-          <Link to="/dealer/customers" className="btn btn-ghost" data-testid="dealer-customers-btn"><Users size={16} /> My customers</Link>
-          {wallet && !wallet.is_sub && <Link to="/dealer/subs" className="btn btn-ghost" data-testid="dealer-subs-btn"><Network size={16} /> Sub-distributors</Link>}
-        </div>
+        <QuickTiles title="What do you want to do?" testid="dealer-quick" tiles={[
+          { to: "/dealer/assign", Icon: Smartphone, title: "Sell to a customer", sub: "Vehicle QR, tag QR or a safety service", primary: true, tid: "dealer-assign-btn" },
+          { to: "/dealer/customers", Icon: Users, title: "My customers", sub: "Who bought, plan and days left", tid: "dealer-customers-btn" },
+          { to: "/dealer/wallet", Icon: Wallet, title: "My wallet", sub: "Balance, recharge, commission", tid: "dealer-wallet-btn" },
+          ...(wallet && !wallet.is_sub ? [{ to: "/dealer/subs", Icon: Network, title: "Sub-distributors", sub: "Your team and their sales", tid: "dealer-subs-btn" }] : []),
+          { to: "/dealer/profile", Icon: SettingsIcon, title: "Settings", sub: "Profile, language, password", tid: "dealer-settings-btn" },
+        ]} />
 
         {wallet && (wallet.enabled || wallet.balance_paise > 0) && (
           <Link to="/dealer/wallet" className="glass card-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: 18, marginBottom: 16, textDecoration: "none", color: "inherit", borderColor: wallet.low_balance ? "#e92546" : undefined }} data-testid="dealer-wallet-card">

@@ -1112,6 +1112,7 @@ async def my_wallet(user: dict = Depends(current_user), skip: int = 0, limit: in
 async def checkout_quote(product_type: str = "vehicle", plan_id: Optional[str] = None, plan_code: Optional[str] = None,
                          vehicle_id: Optional[str] = None, tag_id: Optional[str] = None,
                          coupon: Optional[str] = None, kind: str = "new",
+                         price_paise: Optional[int] = None,
                          user: dict = Depends(current_user)):
     """What the customer will pay for a plan, before they pay: referral
     discount and how much wallet balance can be used."""
@@ -1127,6 +1128,8 @@ async def checkout_quote(product_type: str = "vehicle", plan_id: Optional[str] =
         plan = await _get_plan(plan_id, plan_code)
         doc = await db.vehicles.find_one({"id": vehicle_id, "owner_id": user["id"]}) if vehicle_id else None
     price = int(plan["price_cents"])
+    if price_paise is not None:          # the item is part of a pack: quote on what is left after the pack saving
+        price = max(0, min(price, int(price_paise)))
     disc = await _referral_discount(user, price, doc)
     c_disc, c_code, c_err = 0, None, None
     if (coupon or "").strip():

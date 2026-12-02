@@ -10,7 +10,7 @@ import LegalLine from "@/components/LegalLine";
 // Ask the server what this plan will cost this customer, before they pay.
 // `kind` is "new" (a QR order) or "renewal". The coupon the customer typed
 // lives here too: the pages only send `quote.coupon_code` when they pay.
-export function useQuote({ product_type, plan_id, vehicle_id, tag_id, kind = "new" }) {
+export function useQuote({ product_type, plan_id, vehicle_id, tag_id, kind = "new", price_paise }) {
   const [quote, setQuote] = useState(null);
   const [coupon, setCoupon] = useState("");
   useEffect(() => {
@@ -20,9 +20,10 @@ export function useQuote({ product_type, plan_id, vehicle_id, tag_id, kind = "ne
     if (coupon) p.set("coupon", coupon);
     if (vehicle_id) p.set("vehicle_id", vehicle_id);
     if (tag_id) p.set("tag_id", tag_id);
+    if (price_paise != null) p.set("price_paise", String(price_paise));     // part of a pack: quote on what is left
     api.get(`/me/checkout/quote?${p.toString()}`).then((r) => { if (live) setQuote({ ...r.data, setCoupon, coupon_tried: coupon }); }).catch(() => { if (live) setQuote(null); });
     return () => { live = false; };
-  }, [product_type, plan_id, vehicle_id, tag_id, kind, coupon]);
+  }, [product_type, plan_id, vehicle_id, tag_id, kind, coupon, price_paise]);
   return quote;
 }
 

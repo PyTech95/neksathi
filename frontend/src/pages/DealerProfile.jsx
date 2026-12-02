@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import StaffSettings from "@/components/StaffSettings";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -74,11 +75,11 @@ export default function DealerProfile() {
       <div className="container-nk" style={{ maxWidth: 560 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <span className="chip"><Store size={13} /> Dealer portal</span>
-          <button className="btn btn-ghost btn-sm" data-testid="dealer-logout" onClick={doLogout}><LogOut size={15} /> Logout</button>
         </div>
-        <h1 style={{ fontSize: 30, marginTop: 14 }}>My <span className="neon">profile</span></h1>
+        <h1 style={{ fontSize: 30, marginTop: 14 }}>Settings</h1>
+        <h2 className="ns-sub" style={{ margin: "14px 4px 0", fontSize: 12.5, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase" }}>My profile</h2>
 
-        <div className="glass card-pad" style={{ padding: 24, marginTop: 14, textAlign: "center" }}>
+        <div className="glass card-pad" style={{ padding: 24, marginTop: 6, textAlign: "center" }}>
           <div style={{ width: 110, height: 110, borderRadius: "50%", margin: "0 auto", background: "linear-gradient(135deg,#b3122f,#e92546)", display: "grid", placeItems: "center", overflow: "hidden", fontSize: 44, fontWeight: 700, color: "#fff", border: "2px solid rgba(255,255,255,.15)" }}>
             {avatar ? <img src={avatar} alt="dp" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (vendor?.name?.[0] || user?.name?.[0] || "?")}
           </div>
@@ -101,7 +102,7 @@ export default function DealerProfile() {
           <Row icon={<MapPin size={17} />} label="City" value={[vendor?.city, vendor?.state].filter(Boolean).join(", ")} />
         </div>
 
-        <button className="btn btn-danger btn-block" style={{ marginTop: 16 }} onClick={doLogout} data-testid="dealer-profile-logout"><LogOut size={16} /> Logout</button>
+        <StaffSettings onLogout={doLogout} />
       </div>
       <style>{`.spin{animation:spin 1s linear infinite;display:inline-block}@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </div>

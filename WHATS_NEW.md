@@ -1,3 +1,13 @@
+# December 2026: packs (combos), Settings tab for distributors, quick actions
+
+- **Packs**: Admin → **Packs** → "Create a pack". Choose the items (any vehicle QR plan, tag QR plan or safety service, with quantity for stickers), set one price for all of them; the page shows what the customer saves. A pack can be marked "Most popular", switched off, or deleted (a pack that was bought is only switched off). A pack hides itself while one of its plans is off sale.
+  - **App**: "Buy a QR" shows "Packs: more for less" first (and a "Packs" filter). "Add this pack" puts all its items in the basket; the bar and Checkout show the pack price and "Pack saving". The customer fills the vehicle number or tag name for each sticker as usual and pays once. If an item of the pack is removed, the rest are charged at their normal price.
+  - **Website**: the home page shows the packs on sale with "Get this pack"; after login the customer lands on Buy a QR with the pack added.
+  - Server: `GET /api/packs`, `GET/POST/PUT/DELETE /api/admin/packs`; cart items take `pack_id`; orders keep `pack_id`, `pack_name`, `pack_discount_paise`; the quote takes `price_paise`.
+- **Distributor and organisation apps: the last tab is "Settings"** (was Profile). The page has My profile (photo, details), App (Appearance, Language) and Account (Change password, Help, Logout), in the same look as the customer's Settings. The customer app already had the Settings tab.
+- **"What do you want to do?"** big buttons on the admin dashboard (Make QR stickers, QR orders, Distributors, Plans and prices, Create a pack, Customers) and on the distributor home (Sell to a customer, My customers, My wallet, Sub-distributors, Settings).
+- A page opened before login (for example a pack link) opens again after the OTP login.
+
 # December 2026: full walk-through — simpler first steps, distributors sell everything, admin plan tabs
 
 **Customer app**

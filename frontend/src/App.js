@@ -106,6 +106,7 @@ import AppNotice from "@/components/AppNotice";
 import AdminSafetySetup from "@/pages/AdminSafetySetup";
 import AdminTagPlans from "@/pages/AdminTagPlans";
 import AdminServicePlans from "@/pages/AdminServicePlans";
+import AdminPacks from "@/pages/AdminPacks";
 import DealerAssign from "@/pages/DealerAssign";
 import AdminVendorView from "@/pages/AdminVendorView";
 import Transactions from "@/pages/Transactions";
@@ -193,9 +194,15 @@ function AppChrome() {
 
 function Protected({ children, adminOnly, dealerOnly, orgOnly }) {
   const { user, loading } = useAuth();
+  const here = useLocation();
   if (loading) return <div className="spinner" data-testid="auth-loading" />;
-  // Customers log in with their mobile number (OTP); staff pages keep the password login.
-  if (!user) return <Navigate to={adminOnly || dealerOnly || orgOnly ? "/login" : "/otp-login"} replace />;
+  // Customers log in with their mobile number (OTP) and come back to the page
+  // they wanted (for example a pack picked on the website); staff pages keep the password login.
+  if (!user) {
+    if (adminOnly || dealerOnly || orgOnly) return <Navigate to="/login" replace />;
+    const back = here.pathname === "/dashboard" ? "" : `?next=${encodeURIComponent(here.pathname + here.search)}`;
+    return <Navigate to={`/otp-login${back}`} replace />;
+  }
   if (adminOnly && !user.is_admin) return <Navigate to="/dashboard" replace />;
   if (dealerOnly && !user.is_dealer) return <Navigate to="/dashboard" replace />;
   if (orgOnly && !user.is_org) return <Navigate to="/dashboard" replace />;
@@ -328,6 +335,7 @@ function Shell() {
             <Route path="/admin/plans" element={<AdminPlans />} />
             <Route path="/admin/tag-plans" element={<AdminTagPlans />} />
             <Route path="/admin/service-plans" element={<AdminServicePlans />} />
+            <Route path="/admin/packs" element={<AdminPacks />} />
             <Route path="/admin/support" element={<AdminSupport />} />
             <Route path="/admin/contacts" element={<AdminContacts />} />
             <Route path="/admin/feedback" element={<AdminFeedback />} />

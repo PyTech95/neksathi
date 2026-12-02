@@ -5,6 +5,8 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { saveFile } from "@/lib/files";
+import QuickTiles from "@/components/QuickTiles";
+import { QrCode as QrCodeIcon, Truck as TruckIcon, Store as StoreIcon, Tag as TagIcon, Gift as GiftIcon, Users as UsersIcon } from "lucide-react";
 import CsvButton from "@/components/CsvButton";
 import {
   ResponsiveContainer, ComposedChart, LineChart, BarChart, AreaChart, PieChart, Pie, Cell,
@@ -191,6 +193,15 @@ export default function Admin() {
             </button>
           </div>
         </div>
+
+        <QuickTiles title="What do you want to do?" testid="admin-quick" tiles={[
+          { to: "/admin/qr", Icon: QrCodeIcon, title: "Make QR stickers", sub: "For company stock or a distributor", primary: true, tid: "quick-qr" },
+          { to: "/admin/orders", Icon: TruckIcon, title: "QR orders", sub: "Print, dispatch and track", tid: "quick-orders" },
+          { to: "/admin/dealers", Icon: StoreIcon, title: "Distributors", sub: "Add one, see stock and sales", tid: "quick-dealers" },
+          { to: "/admin/plans", Icon: TagIcon, title: "Plans and prices", sub: "Vehicle, tag and safety plans", tid: "quick-plans" },
+          { to: "/admin/packs", Icon: GiftIcon, title: "Create a pack", sub: "Several plans at one price", tid: "quick-packs" },
+          { to: "/admin/users", Icon: UsersIcon, title: "Customers", sub: "Find a user, see what they have", tid: "quick-users" },
+        ]} />
 
         {/* active SOS — stays in red at the top until acknowledged */}
         {activeSos.length > 0 && (

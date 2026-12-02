@@ -114,7 +114,7 @@ _PERM_RULES = [
     ("/admin/qr", {"qr"}),
     ("/admin/orders", {"orders"}),
     ("/admin/vendors", {"dealers"}),
-    ("/admin/plans", {"plans"}), ("/admin/tag-plans", {"plans"}), ("/admin/service-plans", {"plans"}), ("/admin/service-orders", {"plans", "orders"}), ("/admin/subscriptions", {"plans"}),
+    ("/admin/plans", {"plans"}), ("/admin/tag-plans", {"plans"}), ("/admin/service-plans", {"plans"}), ("/admin/packs", {"plans"}), ("/admin/service-orders", {"plans", "orders"}), ("/admin/subscriptions", {"plans"}),
     ("/admin/orgs", {"orgs"}),
     ("/admin/incidents", {"safety"}), ("/admin/intruder-events", {"safety"}), ("/admin/intruder-shares", {"safety"}),
     ("/admin/vehicles", {"safety"}), ("/admin/blackspots", {"safety"}),

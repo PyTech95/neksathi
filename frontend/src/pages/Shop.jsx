@@ -3,12 +3,13 @@
 // Plans, prices and features all come from admin → Plans / Tag plans.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, ArrowRight, Loader2 } from "lucide-react";
+import { ChevronDown, ArrowRight, Loader2, Gift, Check } from "lucide-react";
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
 import { PRODUCTS, GROUPS, plansOf, defaultPlan, planFeatures, validityDays, productOf, serviceProducts, productName, productLine, serviceFeatures, isService } from "@/lib/catalog";
 import { useCart, newUid } from "@/lib/cart";
+import { usePacks, packLines, packSavings, packItemText } from "@/lib/packs";
 import BottomSheet from "@/components/BottomSheet";
 import StickyBar from "@/components/StickyBar";
 import { ProductIcon, TopBar, BuyActivateTabs, Tick, FeatureList } from "@/components/ShopBits";
@@ -35,6 +36,7 @@ export default function Shop() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const plans = useShopPlans();
+  const packs = usePacks();
   const [lines, saveCart] = useCart();
   const [group, setGroup] = useState("all");
   const [open, setOpen] = useState({});
@@ -56,6 +58,14 @@ export default function Shop() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, plans.loading]);
 
+  // /shop?pack=<id> adds that pack (links from the website).
+  useEffect(() => {
+    const id = params.get("pack");
+    const pack = id && (packs || []).find((x) => x.id === id);
+    if (pack && !lines.some((l) => l.pack === id)) addPack(pack);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, packs]);
+
   // /shop?vehicle=<id> or ?tag=<id> (from a vehicle or tag page): that item, already named.
   useEffect(() => {
     const vid = params.get("vehicle"); const tid = params.get("tag");
@@ -71,27 +81,44 @@ export default function Shop() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, plans.loading]);
 
-  const groups = GROUPS.filter((g) => g === "all" || products.some((p) => p.group === g));
+  const packList = packs || [];
+  const groups = GROUPS.filter((g) => g === "all" || (g === "packs" ? packList.length > 0 : products.some((p) => p.group === g)));
   const shown = products.filter((p) => group === "all" || p.group === group);
   const planById = (p, id) => p.plans.find((x) => x.id === id);
-  const inCart = (key) => lines.filter((l) => l.key === key);
+  // A product's own ticks: lines that came with a pack are counted with the pack, not here.
+  const inCart = (key) => lines.filter((l) => l.key === key && !l.pack);
+  const inPack = (key) => lines.some((l) => l.key === key && l.pack);
   // Lines whose plan was taken off sale are left out (and dropped at checkout).
   const valid = lines.filter((l) => { const p = products.find((x) => x.key === l.key); return p && planById(p, l.plan_id); });
-  const total = valid.reduce((s, l) => s + (planById(products.find((x) => x.key === l.key), l.plan_id).price_cents || 0), 0);
+  const priceOf = (l) => planById(products.find((x) => x.key === l.key), l.plan_id).price_cents || 0;
+  const packed = packSavings(valid.map((l) => ({ ...l, price: priceOf(l) })), packList);
+  const saved = Object.values(packed.save).reduce((s, v) => s + v, 0);
+  const total = valid.reduce((s, l) => s + priceOf(l), 0) - saved;
 
   const toggle = (p) => {
-    if (inCart(p.key).length) saveCart((ls) => ls.filter((l) => l.key !== p.key));
+    if (isService(p) && inPack(p.key)) return;          // already in the basket with a pack
+    if (inCart(p.key).length) saveCart((ls) => ls.filter((l) => l.key !== p.key || l.pack));
     else saveCart((ls) => [...ls, { uid: newUid(), key: p.key, plan_id: defaultPlan(p.plans).id }]);
   };
+  // A pack goes in whole (one of each pack). A service it brings is not kept twice.
+  const addPack = (pack) => saveCart((ls) => {
+    const fresh = packLines(pack);
+    const svcKeys = new Set(fresh.filter((l) => l.key.startsWith("svc_")).map((l) => l.key));
+    return [...ls.filter((l) => l.pack !== pack.id && !(svcKeys.has(l.key))), ...fresh];
+  });
+  const removePack = (pack) => saveCart((ls) => ls.filter((l) => l.pack !== pack.id));
   const openSheet = (p) => { setSheet(p.key); setPick(inCart(p.key)[0]?.plan_id || defaultPlan(p.plans).id); };
   const sp = products.find((p) => p.key === sheet);
   const confirmSheet = () => {
-    saveCart((ls) => (ls.some((l) => l.key === sp.key)
-      ? ls.map((l) => (l.key === sp.key ? { ...l, plan_id: pick } : l))
+    saveCart((ls) => (ls.some((l) => l.key === sp.key && !l.pack)
+      ? ls.map((l) => (l.key === sp.key && !l.pack ? { ...l, plan_id: pick } : l))
       : [...ls, { uid: newUid(), key: sp.key, plan_id: pick }]));
     setSheet(null);
   };
-  const names = [...new Set(valid.map((l) => l.key))].map((k) => productName(t, products.find((x) => x.key === k)));
+  const names = [
+    ...Object.values(packed.complete).map((c) => c.pack.name),
+    ...[...new Set(valid.filter((l) => !packed.complete[l.pack]).map((l) => l.key))].map((k) => productName(t, products.find((x) => x.key === k))),
+  ];
   const firstSticker = shown.find((p) => !isService(p));
 
   return (
@@ -113,10 +140,46 @@ export default function Shop() {
       {plans.loading && <div className="ns-card ns-row" style={{ justifyContent: "center", gap: 8 }}><Loader2 size={18} className="spin" /> {t("common.loading")}</div>}
       {!plans.loading && !products.length && <div className="ns-card ns-sub" data-testid="shop-empty">{t("shop.noPlans")}</div>}
 
+      {(group === "all" || group === "packs") && packList.length > 0 && (
+        <>
+          <h2 className="ns-h3" style={{ margin: "6px 4px 0" }}>{t("shop.h.packs")}<span className="ns-sub" style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{t("shop.h.packs.sub")}</span></h2>
+          {packList.map((pack) => {
+            const on = lines.some((l) => l.pack === pack.id);
+            return (
+              <article key={pack.id} className={`ns-item${on ? " on" : ""}`} data-testid={`shop-pack-${pack.id}`}>
+                <div className="ns-item-row" style={{ cursor: "default" }}>
+                  <span className="ns-tile tone-amber" aria-hidden="true"><Gift size={22} strokeWidth={2.1} /></span>
+                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontWeight: 800, fontSize: 15.5 }}>{pack.name}{pack.popular ? <span className="ns-pill ns-info" style={{ marginLeft: 6 }}>{t("shop.popular")}</span> : null}</span>
+                    {pack.description && <span className="ns-sub" style={{ fontSize: 12.5 }}>{pack.description}</span>}
+                    {pack.save_cents > 0 && <span className="ns-pill ns-ok" style={{ alignSelf: "flex-start" }} data-testid={`shop-pack-save-${pack.id}`}>{t("shop.packSave", { amount: rupee(pack.save_cents) })}</span>}
+                  </span>
+                  <span style={{ textAlign: "right", flex: "0 0 auto" }}>
+                    <span className="ns-price" style={{ display: "block", fontSize: 18 }}>{rupee(pack.price_cents)}</span>
+                    {pack.save_cents > 0 && <span className="ns-sub" style={{ fontSize: 12, textDecoration: "line-through" }}>{rupee(pack.total_cents)}</span>}
+                  </span>
+                </div>
+                <ul className="ns-feats" data-testid={`shop-pack-items-${pack.id}`}>
+                  {pack.items.map((it, i) => <li key={`${it.plan_id}-${i}`}><Check size={14} strokeWidth={3} /><span>{packItemText(it)}</span></li>)}
+                </ul>
+                {on ? (
+                  <div className="ns-row" style={{ gap: 8 }}>
+                    <span className="ns-pill ns-ok" style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, whiteSpace: "nowrap" }}><Check size={15} style={{ flex: "0 0 auto" }} /> {t("shop.packAdded")}</span>
+                    <button type="button" className="ns-btn ns-btn-ghost" style={{ minHeight: 44 }} onClick={() => removePack(pack)} data-testid={`shop-pack-remove-${pack.id}`}>{t("shop.packRemove")}</button>
+                  </div>
+                ) : (
+                  <button type="button" className="ns-btn ns-btn-block" style={{ minHeight: 46 }} disabled={plans.paused} onClick={() => addPack(pack)} data-testid={`shop-pack-add-${pack.id}`}>{t("shop.packAdd", { price: rupee(pack.price_cents) })}</button>
+                )}
+              </article>
+            );
+          })}
+        </>
+      )}
+
       {shown.map((p, i) => {
         const mine = inCart(p.key);
-        const on = mine.length > 0;
-        const plan = on ? planById(p, mine[0].plan_id) || defaultPlan(p.plans) : null;
+        const on = mine.length > 0 || (isService(p) && inPack(p.key));
+        const plan = on ? planById(p, (mine[0] || lines.find((l) => l.key === p.key)).plan_id) || defaultPlan(p.plans) : null;
         const lo = p.plans[0];
         const isOpen = !!open[p.key];
         const svc = isService(p);

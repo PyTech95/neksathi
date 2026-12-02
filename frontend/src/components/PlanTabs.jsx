@@ -1,4 +1,4 @@
-// Admin: the three kinds of plan side by side, so every product and service
+// Admin: every kind of plan side by side, so every product and service
 // we sell is one tap away (vehicle stickers, tag stickers, safety services).
 import { Link } from "react-router-dom";
 
@@ -6,6 +6,7 @@ const TABS = [
   { to: "/admin/plans", key: "vehicle", label: "Vehicle QR plans", sub: "Car, bike, truck, tractor" },
   { to: "/admin/tag-plans", key: "tag", label: "Tag QR plans", sub: "Phone, bag, child, pet, keys, door…" },
   { to: "/admin/service-plans", key: "service", label: "Safety services", sub: "Theft, family, safe zones, SOS plus, road" },
+  { to: "/admin/packs", key: "pack", label: "Packs", sub: "Several plans together at one price" },
 ];
 
 export default function PlanTabs({ active }) {

@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n";
 import { runCheckout, rupee } from "@/lib/pay";
 import { PRODUCTS, plansOf, validityDays, serviceProducts, productName, isService } from "@/lib/catalog";
 import { useCart, newUid, clearCart } from "@/lib/cart";
+import { usePacks, packSavings } from "@/lib/packs";
 import { isValidPlate, formatPlate } from "@/lib/vehicleData";
 import PlateInput from "@/components/PlateInput";
 import CheckoutExtras, { useQuote } from "@/components/CheckoutExtras";
@@ -27,6 +28,7 @@ export default function Checkout() {
   const nav = useNavigate();
   const { user } = useAuth();
   const plans = useShopPlans();
+  const packs = usePacks();
   const [lines, saveCart] = useCart();
   const [mine, setMine] = useState({ vehicles: [], tags: [] });
   const [addr, setAddr] = useState(EMPTY_ADDR);
@@ -70,17 +72,24 @@ export default function Checkout() {
   const needsAddress = ready.some((r) => !isService(r.product));
   const gone = plans.loading ? [] : rows.filter((r) => !r.plan);
   const base = ready.reduce((s, r) => s + (r.plan.price_cents || 0), 0);
-  const top = [...ready].sort((a, b) => (b.plan.price_cents || 0) - (a.plan.price_cents || 0))[0];
+  // Packs (combos): a pack that is whole in the basket takes its saving off its own lines.
+  const packed = useMemo(() => packSavings(ready.map((r) => ({ uid: r.uid, key: r.key, plan_id: r.plan_id, pack: r.pack, price: r.plan.price_cents || 0 })), packs || []),
+    [ready, packs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const packWait = packs === null && ready.some((r) => r.pack);
+  const eff = (r) => (r.plan.price_cents || 0) - (packed.save[r.uid] || 0);
+  const packDisc = Object.values(packed.save).reduce((s, v) => s + v, 0);
+  const top = [...ready].sort((a, b) => eff(b) - eff(a))[0];
   const quote = useQuote({
     product_type: top?.product.kind || "vehicle", plan_id: top?.plan.id,
     vehicle_id: top?.product.kind === "vehicle" ? top?.ref_id : undefined,
     tag_id: top?.product.kind === "tag" ? top?.ref_id : undefined,
+    price_paise: top && packed.save[top.uid] ? eff(top) : undefined,
   });
   const refDisc = quote?.referral_discount_paise || 0;
   const coupon = quote?.coupon_discount_paise || 0;
-  const topPrice = top?.plan.price_cents || 0;
+  const topPrice = top ? eff(top) : 0;
   const wallet = useWallet ? Math.min(quote?.wallet_usable_paise || 0, Math.max(0, topPrice - refDisc - coupon)) : 0;
-  const pay = Math.max(0, base - refDisc - coupon - wallet);
+  const pay = Math.max(0, base - packDisc - refDisc - coupon - wallet);
 
   const setLine = (uid, patch) => saveCart((ls) => ls.map((l) => (l.uid === uid ? { ...l, ...patch } : l)));
   const removeLine = (uid) => saveCart((ls) => ls.filter((l) => l.uid !== uid));
@@ -120,7 +129,9 @@ export default function Checkout() {
   const ensureItems = async () => {
     const out = [];
     for (const r of ready) {
-      if (isService(r.product)) { out.push({ kind: "service", id: r.plan.id, plan_id: r.plan.id }); continue; }
+      // Only a pack that is whole keeps its mark (and its price).
+      const pack_id = r.pack && packed.complete[r.pack] ? r.pack : undefined;
+      if (isService(r.product)) { out.push({ kind: "service", id: r.plan.id, plan_id: r.plan.id, pack_id }); continue; }
       const value = (r.value || "").trim();
       let id = r.ref_id;
       if (r.product.kind === "vehicle") {
@@ -140,7 +151,7 @@ export default function Checkout() {
         }
       }
       if (id !== r.ref_id) setLine(r.uid, { ref_id: id });
-      out.push({ kind: r.product.kind, id, plan_id: r.plan.id });
+      out.push({ kind: r.product.kind, id, plan_id: r.plan.id, pack_id });
     }
     return out;
   };
@@ -225,6 +236,7 @@ export default function Checkout() {
                 <ProductIcon product={r.product} size={20} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800 }}>{svc ? name : `${name}${same.length > 1 ? ` ${n + 1}` : ""} · ${r.plan.name}`}</div>
+                  {r.pack && packed.complete[r.pack] && <span className="ns-pill ns-ok" style={{ marginBottom: 2 }} data-testid={`co-pack-${r.uid}`}>{t("co.inPack", { name: packed.complete[r.pack].pack.name })}</span>}
                   <div className="ns-sub" style={{ fontSize: 12.5 }}>{daysText(t, validityDays(r.plan))}{svc ? ` · ${t("shop.svcNoSticker")}` : ""}</div>
                 </div>
                 <span className="ns-price" style={{ fontSize: 17 }}>{rupee(r.plan.price_cents)}</span>
@@ -250,7 +262,7 @@ export default function Checkout() {
                   ))}
                 </div>
               )}
-              {!svc && n === same.length - 1 && (
+              {!svc && !r.pack && n === same.length - 1 && (
                 <button type="button" className="ns-link" style={{ alignSelf: "flex-start" }} onClick={() => addAnother(r)} data-testid={`co-another-${r.key}`}><Plus size={15} /> {t("co.another", { name })}</button>
               )}
             </div>
@@ -316,6 +328,8 @@ export default function Checkout() {
           <div key={r.uid} className="ns-row" style={{ justifyContent: "space-between" }}><span>{isService(r.product) ? r.plan.name : `${productName(t, r.product)} · ${r.plan.name}`}</span><span>{rupee(r.plan.price_cents)}</span></div>
         ))}
         {needsAddress && <div className="ns-row" style={{ justifyContent: "space-between" }}><span>{t("co.delivery")}</span><span style={{ color: "var(--ok)", fontWeight: 700 }}>{t("co.free")}</span></div>}
+        {packDisc > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }} data-testid="co-pack-saving"><span>{t("co.packSaving")}</span><span>−{rupee(packDisc)}</span></div>}
+        {packed.broken.length > 0 && packs !== null && <div className="ns-warn" style={{ padding: "8px 10px", borderRadius: 10, fontSize: 12.5 }} data-testid="co-pack-broken">{t("co.packBroken")}</div>}
         {refDisc > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }}><span>{t("pay.referralDiscount")}</span><span>−{rupee(refDisc)}</span></div>}
         {coupon > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }}><span>{t("pay.coupon")} {quote?.coupon_code}</span><span>−{rupee(coupon)}</span></div>}
         {wallet > 0 && <div className="ns-row" style={{ justifyContent: "space-between", color: "var(--ok)" }}><span>{t("co.wallet")}</span><span>−{rupee(wallet)}</span></div>}
@@ -328,7 +342,7 @@ export default function Checkout() {
       {err && <div className="ns-card ns-bad" style={{ fontWeight: 700, fontSize: 13.5 }} role="alert" data-testid="co-error">{err}</div>}
       <StickyBar style={{ background: "var(--bg-2)", borderTop: "1px solid var(--panel-brd)" }} testid="co-paybar">
           {verified ? (
-            <button type="button" className="ns-btn ns-btn-block" disabled={!!busy || !ready.length || plans.paused} onClick={submit} data-testid="co-pay">
+            <button type="button" className="ns-btn ns-btn-block" disabled={!!busy || !ready.length || plans.paused || packWait} onClick={submit} data-testid="co-pay">
               {busy ? <><Loader2 size={18} className="spin" /> {t(busy === "confirm" ? "co.confirming" : "co.working")}</> : <><Lock size={17} /> {t("co.payBtn", { amount: rupee(pay) })}</>}
             </button>
           ) : (

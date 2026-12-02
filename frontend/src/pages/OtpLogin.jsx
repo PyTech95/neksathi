@@ -13,7 +13,9 @@ export default function OtpLogin() {
   const { t } = useT();
   const nav = useNavigate();
   const loc = useLocation();
-  const next = new URLSearchParams(loc.search).get("next");
+  // Only a page inside the app (starts with one "/"), never another site.
+  const rawNext = new URLSearchParams(loc.search).get("next") || "";
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "";
   const [step, setStep] = useState(1);
   const [phone, setPhone] = useState("");   // exactly 10 digits; +91 is fixed in the UI
   const [code, setCode] = useState("");

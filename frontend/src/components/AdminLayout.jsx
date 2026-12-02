@@ -27,6 +27,7 @@ const GROUPS = [
     { to: "/admin/plans", label: "Vehicle plans", icon: CreditCard, perm: "plans" },
     { to: "/admin/tag-plans", label: "Tag plans", icon: TagsIcon, perm: "plans" },
     { to: "/admin/service-plans", label: "Safety services", icon: ShieldCheck, perm: "plans" },
+    { to: "/admin/packs", label: "Packs", icon: Gift, perm: "plans" },
     { to: "/admin/orgs", label: "Organizations", icon: Building2, perm: "orgs" },
   ] },
   { title: "Money", items: [

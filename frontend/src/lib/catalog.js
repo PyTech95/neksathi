@@ -21,7 +21,7 @@ export const PRODUCTS = [
   { key: "staff", kind: "tag", type: "staff", group: "things", tone: "violet" },
 ];
 
-export const GROUPS = ["all", "services", "vehicle", "phone", "family", "things", "home"];
+export const GROUPS = ["all", "packs", "services", "vehicle", "phone", "family", "things", "home"];
 
 export const productByKey = (key) => PRODUCTS.find((p) => p.key === key);
 // The product a vehicle or tag belongs to ("other" vehicles count as cars).
