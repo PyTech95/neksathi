@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Home, Shield, Users, QrCode, LayoutGrid, User, Smartphone, Wallet } from "lucide-react";
+import { Home, Shield, Users, QrCode, LayoutGrid, User, Smartphone, Wallet, Settings as SettingsIcon } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { maybeAutoOpenCallSetup } from "@/lib/callsetup";
@@ -12,7 +12,7 @@ const TABS = [
   { to: "/family", icon: Users, label: "Family", tkey: "nav.family" },
   { to: "/scanner", icon: QrCode, label: "Smart QR", tkey: "nav.smartqr" },
   { to: "/more", icon: LayoutGrid, label: "More", tkey: "nav.more" },
-  { to: "/settings", icon: User, label: "Profile", tkey: "nav.profile" },
+  { to: "/settings", icon: SettingsIcon, label: "Settings", tkey: "nav.settings" },
 ];
 
 // A distributor can only use the distributor portal: its main pages, one tap away.

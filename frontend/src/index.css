@@ -845,3 +845,7 @@ html[data-theme="light"] .ns-ok { color: #1a6e42; } html[data-theme="light"] .ns
 .ns-grid2 > .ns-btn { padding: 0 10px; font-size: 14px; white-space: nowrap; }
 .ns-bigtile-dark { background: #15151f; }
 html:not([data-theme="light"]) .ns-bigtile-dark { background: #2c2c3c; }
+.ns-setgroup { padding: 2px 12px; }
+.ns-setrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; border: none; background: none; font: inherit; color: var(--text); text-align: left; padding: 8px 2px; cursor: pointer; box-sizing: border-box; }
+.ns-setgroup > .ns-setrow + .ns-setrow { border-top: 1px solid var(--panel-brd); }
+.ns-setrow:active { opacity: .7; }

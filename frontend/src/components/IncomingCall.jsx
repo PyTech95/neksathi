@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api, { API } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { RTC_CONFIG, getIceConfig, makeRingtone, vibrate, stopVibrate, getMic, getCamera, releaseAllStreams } from "@/lib/rtc";
+import NekNative from "@/lib/neknative";
 import { notifyCallEnded, notifyCallConnected, setCallAuth, isNativeApp } from "@/lib/callsetup";
 import { Phone, PhoneOff, Mic, MicOff, ShieldCheck, Car, Tag, Volume2, VolumeX, Video, VideoOff } from "lucide-react";
 
@@ -56,10 +57,21 @@ export default function IncomingCall() {
     // in the web layer or the phone rings twice.
     if (isNativeApp() && typeof document !== "undefined" && document.visibilityState !== "visible") return;
     const tone = user?.notify_prefs?.ringtone || localStorage.getItem("nk_ringtone") || "classic";
-    ringRef.current = makeRingtone(tone);
-    ringRef.current.start();
-    vibrate([500, 300, 500]);
-    vibRef.current = setInterval(() => vibrate([500, 300, 500]), 1500);
+    const webRing = () => {
+      ringRef.current = makeRingtone(tone);
+      ringRef.current.start();
+      vibrate([500, 300, 500]);
+      vibRef.current = setInterval(() => vibrate([500, 300, 500]), 1500);
+    };
+    if (isNativeApp()) {
+      // The app rings with the phone's own player, so the ringtone chosen in
+      // Settings → Call ringtone is the same with the app open or closed.
+      const mine = { stop() { NekNative.stopCallRing().catch(() => {}); } };
+      ringRef.current = mine;
+      NekNative.startCallRing().catch(() => { if (ringRef.current === mine) webRing(); });   // older app
+      return;
+    }
+    webRing();
   };
   const stopRing = () => {
     if (ringRef.current) { ringRef.current.stop(); ringRef.current = null; }

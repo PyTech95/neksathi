@@ -1,3 +1,14 @@
+# December 2026: one short Settings page (Profile tab is now Settings)
+
+- **Bottom menu: "Profile" is now "Settings"** (gear icon). Everything about the account and the app is in it.
+- **Settings is one short list** instead of a long page: the profile card on top (photo, name, mobile with Verified, email) with **Edit profile**, then rows grouped as Notifications and sounds, App, Plans and money, Account, and Log out / Delete account. Each row shows its current value and opens a small sheet only when tapped.
+- **Edit profile** is its own screen: photo, name, mobile (verify with code), email (verify with code), Save.
+- **Notifications** in one place: app, WhatsApp, email, vehicle alerts, over-speed, offers. Each switch saves at once (no Save button).
+- **Call ringtone: one setting** (there were two that disagreed). In the app: phone's ringtone, Nek Sathi siren or your own sound from the phone, each with a play button; the same ringtone now rings with the app open or closed. On the website: the in-browser tones or an uploaded file.
+- **Appearance** (Light / Dark / System) and **Language** (English / हिंदी) show the current choice and open only when tapped. **Change password** opens only when tapped.
+- Fixes: ringtone names were invisible (white text) in light theme; the number in the verify pop-ups was invisible in light theme.
+- Needs a new APK for the call ringtone to ring through the phone with the app open (older apps keep the in-app tone).
+
 # December 2026: your own alert sound (custom ringtone from the phone)
 
 - **Every place with a sound choice now has "My own sound"**: the customer picks any audio file on their phone (a song, a recording) and it becomes the alert sound. The built-in sounds stay: phone's normal sound, Siren, Chime, Bell, Alert. Every choice has a ▶ play button to hear it first.

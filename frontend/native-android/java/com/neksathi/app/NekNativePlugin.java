@@ -671,6 +671,20 @@ public class NekNativePlugin extends Plugin {
         call.resolve(o);
     }
 
+    // Ring for an incoming call while the app is open, with the same ringtone
+    // as the lock-screen call (phone's ringtone, siren or own sound).
+    @PluginMethod
+    public void startCallRing(PluginCall call) {
+        try { RingPlayer.start(getContext()); } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopCallRing(PluginCall call) {
+        try { RingPlayer.stop(); } catch (Exception ignored) { }
+        call.resolve();
+    }
+
     @PluginMethod
     public void stopSound(PluginCall call) {
         AlertSounds.stop();
