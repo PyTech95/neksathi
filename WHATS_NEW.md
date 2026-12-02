@@ -5,6 +5,7 @@
 - **Refund before delivery.** When an order is marked refunded before it was delivered, the vehicle or tag goes back to "Set up QR", so the customer can order again.
 - **Distributor and admin customer lists** now say "Not started" or "Expired (grace period)" where they used to say "Expired" or show a raw word.
 - **Bell.** The red unread number no longer covers the bell.
+- **Plan features are now a tick list.** In Plans and Tag plans, "What this plan includes" is a list of boxes to tick instead of a text box. A line that is not in the list can be typed in with "Add your own line". The "1 vehicle / Up to 5 vehicles" line follows the vehicle limit by itself. The ticked lines are only the words a customer reads on the plan card; they do not turn anything on or off in the app. The ready-made lines are kept in `frontend/src/lib/planFeatures.js`.
 
 # December 2026 (third update): policy pages and database backup
 

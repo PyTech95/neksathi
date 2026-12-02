@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
 import { CreditCard, Plus, X, Pencil, Ban, CheckCircle2, Star } from "lucide-react";
+import FeaturePicker from "@/components/FeaturePicker";
+import { VEHICLE_FEATURES, uniqueFeatures, vehicleLine, isVehicleLine } from "@/lib/planFeatures";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString()}`;
-const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, features: "", active: true, popular: false };
+const empty = { code: "", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", interval: "year", vehicle_limit: 1, features: [], vehicle_line: true, active: true, popular: false };
 
 export default function AdminPlans() {
   const [plans, setPlans] = useState([]);
@@ -24,7 +26,10 @@ export default function AdminPlans() {
       price_rupees: String((p.price_cents || 0) / 100), currency: p.currency || "INR",
       validity_days: p.validity_days || (p.interval === "year" ? 365 : 30),
       interval: p.interval || "month", vehicle_limit: p.vehicle_limit || 1,
-      features: (p.features || []).join("\n"), active: p.active, popular: !!p.popular,
+      // The "1 vehicle / Up to 5 vehicles" line is kept apart: it follows the vehicle limit.
+      features: (p.features || []).filter((f) => !isVehicleLine(f)),
+      vehicle_line: (p.features || []).some(isVehicleLine) || (p.features || []).length === 0,
+      active: p.active, popular: !!p.popular,
     });
     setErr(""); setShow(true);
   };
@@ -37,7 +42,7 @@ export default function AdminPlans() {
       price_cents: Math.round(Number(form.price_rupees || 0) * 100), currency: form.currency,
       validity_days: Number(form.validity_days) || 30,
       interval: form.interval, vehicle_limit: Number(form.vehicle_limit) || 1,
-      features: form.features.split("\n").map((f) => f.trim()).filter(Boolean), active: form.active, popular: form.popular,
+      features: [...(form.vehicle_line ? [vehicleLine(form.vehicle_limit)] : []), ...form.features], active: form.active, popular: form.popular,
     };
     try {
       if (editing) await api.put(`/admin/plans/${editing.id}`, payload);
@@ -111,7 +116,9 @@ export default function AdminPlans() {
               <div className="field"><label>Vehicle limit</label><input className="input" type="number" min="1" max="999" value={form.vehicle_limit} onChange={set("vehicle_limit")} required data-testid="plan-vehicle-limit" /></div>
               <p className="muted" style={{ fontSize: 12, marginTop: -4, marginBottom: 12 }}>All Nek Sathi plans are <b>yearly</b> — set the validity above (e.g. 365 days).</p>
               <div className="field"><label>Currency</label><input className="input" value={form.currency} onChange={set("currency")} data-testid="plan-currency" /></div>
-              <div className="field"><label>Features (one per line)</label><textarea className="input" rows={4} value={form.features} onChange={set("features")} data-testid="plan-features" placeholder={"Live tracking\nFamily circle\nPriority support"} /></div>
+              <FeaturePicker testid="plan-features" value={form.features} onChange={(features) => setForm({ ...form, features })}
+                options={uniqueFeatures(VEHICLE_FEATURES, plans.filter((p) => p.id !== editing?.id).flatMap((p) => p.features || []).filter((f) => !isVehicleLine(f)))}
+                lead={{ text: vehicleLine(form.vehicle_limit), hint: "Follows the vehicle limit above", on: form.vehicle_line, onToggle: () => setForm({ ...form, vehicle_line: !form.vehicle_line }) }} />
               <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, cursor: "pointer" }}>
                 <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} data-testid="plan-active" />
                 <span className="muted" style={{ fontSize: 14 }}>Active (offered to users)</span>

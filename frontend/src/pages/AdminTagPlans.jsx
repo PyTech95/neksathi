@@ -2,9 +2,11 @@ import { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
 import { TAG_META } from "@/pages/Tags";
 import { Tags as TagsIcon, Plus, X, Pencil, Trash2, Star } from "lucide-react";
+import FeaturePicker from "@/components/FeaturePicker";
+import { TAG_FEATURES, uniqueFeatures } from "@/lib/planFeatures";
 
 const rupee = (paise) => `₹${((paise || 0) / 100).toLocaleString("en-IN")}`;
-const empty = { tag_type: "person", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", features: "", active: true, popular: false };
+const empty = { tag_type: "person", name: "", description: "", price_rupees: "", validity_days: 365, currency: "INR", features: [], active: true, popular: false };
 
 export default function AdminTagPlans() {
   const [plans, setPlans] = useState([]);
@@ -28,7 +30,7 @@ export default function AdminTagPlans() {
     setForm({
       tag_type: p.tag_type, name: p.name, description: p.description || "",
       price_rupees: String((p.price_cents || 0) / 100), currency: p.currency || "INR",
-      validity_days: p.validity_days || 365, features: (p.features || []).join("\n"),
+      validity_days: p.validity_days || 365, features: [...(p.features || [])],
       active: p.active, popular: !!p.popular,
     });
     setErr(""); setShow(true);
@@ -41,7 +43,7 @@ export default function AdminTagPlans() {
       tag_type: form.tag_type, name: form.name.trim(), description: form.description.trim() || null,
       price_cents: Math.round(Number(form.price_rupees || 0) * 100), currency: form.currency,
       validity_days: Number(form.validity_days) || 365,
-      features: form.features.split("\n").map((f) => f.trim()).filter(Boolean),
+      features: form.features,
       active: form.active, popular: form.popular,
     };
     try {
@@ -130,7 +132,9 @@ export default function AdminTagPlans() {
                 <div className="field"><label>Validity (days)</label><input className="input" type="number" min="1" max="3650" value={form.validity_days} onChange={set("validity_days")} required data-testid="tagplan-validity" placeholder="365" /><small className="muted" style={{ fontSize: 11 }}>e.g. 30 = 1 month, 365 = 1 year</small></div>
               </div>
               <div className="field"><label>Currency</label><input className="input" value={form.currency} onChange={set("currency")} data-testid="tagplan-currency" /></div>
-              <div className="field"><label>Facilities / features (one per line)</label><textarea className="input" rows={4} value={form.features} onChange={set("features")} data-testid="tagplan-features" placeholder={"Masked emergency call\nLive location on scan\nReward note"} /></div>
+              <FeaturePicker testid="tagplan-features" value={form.features} onChange={(features) => setForm({ ...form, features })}
+                options={uniqueFeatures(TAG_FEATURES[form.tag_type] || [], plans.filter((p) => p.tag_type === form.tag_type && p.id !== editing?.id).flatMap((p) => p.features || []))}
+                more={uniqueFeatures(Object.values(TAG_FEATURES), plans.flatMap((p) => p.features || []))} />
               <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, cursor: "pointer" }}>
                 <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} data-testid="tagplan-active" />
                 <span className="muted" style={{ fontSize: 14 }}>Active (offered to customers)</span>
