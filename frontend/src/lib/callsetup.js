@@ -31,15 +31,30 @@ export function setCallAuth(api, token) {
   try { NekNative.setCallAuth({ api, token }); } catch (_) {}
 }
 
-// Show the setup screen once, shortly after the user first reaches the app,
-// so calls can ring on the lock screen without the user hunting for settings.
-export function maybeAutoOpenCallSetup() {
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    if (localStorage.getItem("nk_call_setup_done") === "1") return;
-    localStorage.setItem("nk_call_setup_done", "1");
-    setTimeout(() => openCallSetup(), 1500);
-  } catch (_) {}
+// "Allow Nek Sathi to protect you": shown at the first app open and again at
+// every app open (once per launch) while any needed permission is off, so SOS,
+// family alerts and lock-screen calls keep working. Nothing shows once all are on.
+let shownThisLaunch = false;
+export async function maybeAutoOpenCallSetup() {
+  if (!Capacitor.isNativePlatform() || shownThisLaunch) return;
+  shownThisLaunch = true;
+  let st = null;
+  try { st = await NekNative.setupStatus(); } catch (_) { st = null; }
+  if (st && st.allOk) return;
+  if (!st) {
+    // An older app build without the status check: show it once, as before.
+    try {
+      if (localStorage.getItem("nk_call_setup_done") === "1") return;
+      localStorage.setItem("nk_call_setup_done", "1");
+    } catch (_) {}
+  }
+  setTimeout(() => openCallSetup(), 1200);
+}
+
+// Which permissions are on (native app only); null on the web or an older build.
+export async function setupStatus() {
+  if (!Capacitor.isNativePlatform()) return null;
+  try { return await NekNative.setupStatus(); } catch (_) { return null; }
 }
 
 export const isNativeApp = () => {

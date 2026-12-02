@@ -39,7 +39,7 @@ export default function BottomNav() {
   // Reserve space at the bottom of pages so content isn't hidden behind the bar.
   useEffect(() => {
     document.body.classList.add("has-bottomnav");
-    maybeAutoOpenCallSetup(); // one-time lock-screen-calls setup on the app
+    maybeAutoOpenCallSetup(); // permissions screen at app open while any permission is off
     return () => document.body.classList.remove("has-bottomnav");
   }, []);
   const isActive = (to) =>

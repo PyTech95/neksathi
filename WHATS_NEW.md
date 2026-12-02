@@ -1,3 +1,11 @@
+# December 2026 (fix): every permission asked at app open
+
+- **"Allow Nek Sathi to protect you"** (was "Call setup") opens at the first app open and again at every app open while any permission is off: notifications, location, location all the time, camera and microphone, full-screen alerts (Android 14+), display over other apps, battery not restricted, auto-start (Xiaomi, Oppo, Vivo, Samsung…). Once everything is on it does not show any more.
+- **Allow all**: the system pop-ups come first (location, camera, microphone, notifications in one go), then each settings page opens one after another; switch it on, come back, the next one opens.
+- Each row shows On / Off; a row that is on shows "Done" (before, the button still said "Enable"). "Later" closes it for now.
+- Android itself never lets an app switch these on by itself, and a person can switch them off in phone settings; that is why the check runs at every app open.
+- Settings → "App permissions" opens the same screen. Needs a new APK / AAB.
+
 # December 2026 (fix): whole photos everywhere; open a notification right in the bell
 
 - **Photos are never cut any more.** The SOS photo on the lock-screen alert now fills the space between the text and the buttons and shows the whole picture (it was a thin strip). In the app the SOS photo, the scan photos (vehicle + person who scanned), your own SOS photo and intruder photos show the whole picture; tap any of them to open it full screen.

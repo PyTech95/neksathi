@@ -50,6 +50,25 @@ public class NekNativePlugin extends Plugin {
         call.resolve();
     }
 
+    // Which of the setup permissions are on. The web app opens the setup screen at
+    // app start whenever one of them is off ("Allow Nek Sathi to protect you").
+    @PluginMethod
+    public void setupStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean all = true;
+        try {
+            for (String k : CallSetupActivity.keys()) {
+                boolean ok = CallSetupActivity.isOk(getContext(), k);
+                r.put(k, ok);
+                if (!ok) all = false;
+            }
+            long shown = getContext().getSharedPreferences(CallSetupActivity.PREFS, Context.MODE_PRIVATE).getLong("shown_at", 0L);
+            r.put("shownAt", shown);
+        } catch (Exception e) { /* report what we have */ }
+        r.put("allOk", all);
+        call.resolve(r);
+    }
+
     // Called by the web app when a call ends — if we answered over the lock
     // screen, go back to the lock screen instead of lingering on the app.
     @PluginMethod
