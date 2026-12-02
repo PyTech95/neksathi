@@ -53,7 +53,10 @@ function vehicleStatus(v, t) {
   if (!v.qr_ordered) return { text: t("dash.setupQR"), cls: "pill-warn" };
   if (v.plan_status === "active") return { text: t("dash.activeDays", { n: v.plan_days_left }), cls: "pill-ok" };
   if (v.plan_status === "grace") return { text: t("dash.expiredGrace"), cls: "pill-warn" };
-  if (v.plan_status === "expired" || v.plan_status === "none") return { text: t("dash.expired"), cls: "pill-danger" };
+  if (v.plan_status === "expired") return { text: t("dash.expired"), cls: "pill-danger" };
+  // Paid and on its way: the plan has not started yet (it starts on the day the
+  // sticker is delivered), so this is not "expired".
+  if (v.plan_status === "none") return { text: t("dash.orderPlaced"), cls: "pill-info" };
   return { text: t("dash.active"), cls: "pill-ok" };
 }
 

@@ -5,6 +5,7 @@ import Pager from "@/components/Pager";
 import { ArrowLeft, Store, QrCode, PackageOpen, PackageCheck, Ban, Users, Clock, CheckCircle2, Wallet } from "lucide-react";
 
 const PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
+const PLAN_WORD = { grace: "Expired (grace period)", expired: "Expired", none: "Not started" };
 
 function Stat({ icon, label, value, color }) {
   return <div className="glass card-pad" data-testid={`vstat-${label}`}><div style={{ color }}>{icon}</div><div className="stat-num">{value ?? 0}</div><div className="muted" style={{ fontSize: 13 }}>{label}</div></div>;
@@ -149,7 +150,7 @@ export default function AdminVendorView() {
                     <td style={td} className="muted">{cu.customer_name || "—"}<br /><span style={{ fontSize: 12 }}>{cu.mobile}</span></td>
                     <td style={td} className="muted">{cu.serial_no || "—"}</td>
                     <td style={td} className="muted">{cu.plan_name || "—"}</td>
-                    <td style={td}><span className={`pill ${PILL[cu.plan_status] || "pill-muted"}`}>{cu.plan_status === "active" ? `Active · ${cu.days_left}d` : cu.plan_status}</span></td>
+                    <td style={td}><span className={`pill ${PILL[cu.plan_status] || "pill-muted"}`}>{cu.plan_status === "active" ? `Active · ${cu.days_left}d` : PLAN_WORD[cu.plan_status] || cu.plan_status}</span></td>
                     <td style={td} className="muted">{cu.expires_at ? new Date(cu.expires_at).toLocaleDateString() : "—"}</td>
                     <td style={td} className="muted">{fmt(cu.assigned_at)}</td>
                   </tr>

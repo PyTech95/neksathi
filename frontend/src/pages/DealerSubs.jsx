@@ -6,6 +6,9 @@ import { inr, day, errText } from "@/lib/money";
 import AdminModal from "@/components/AdminModal";
 import { Network, Plus, QrCode, Wallet, Percent, Power, Users, KeyRound, Info, MapPin, Phone } from "lucide-react";
 
+// Plan words for a customer row. "none" = paid for or assigned, but the plan has not started yet.
+const SUB_PLAN = { active: { cls: "pill-ok" }, grace: { cls: "pill-warn", text: "Expired (grace period)" }, expired: { cls: "pill-danger", text: "Expired" }, none: { cls: "pill-muted", text: "Not started" } };
+
 const EMPTY = { name: "", contact_name: "", phone: "", city: "", email: "", password: "", commission_pct: "" };
 
 export default function DealerSubs() {
@@ -194,7 +197,7 @@ export default function DealerSubs() {
           {custs === null ? <div className="spinner" /> : custs.length === 0 ? <p className="muted">No customers yet.</p> : custs.map((c) => (
             <div className="nk-ledger-row" key={c.vehicle_id}>
               <div className="what"><b>{c.number_plate}</b><small>{c.customer_name || "—"} · {c.plan_name || "—"}</small><small>{day(c.assigned_at)}</small></div>
-              <div className="amt"><span className={`pill ${c.plan_status === "active" ? "pill-ok" : "pill-danger"}`}>{c.plan_status === "active" ? `${c.days_left} days left` : "Expired"}</span></div>
+              <div className="amt"><span className={`pill ${SUB_PLAN[c.plan_status]?.cls || "pill-muted"}`}>{c.plan_status === "active" ? `${c.days_left} days left` : SUB_PLAN[c.plan_status]?.text || "Not started"}</span></div>
             </div>
           ))}
         </AdminModal>

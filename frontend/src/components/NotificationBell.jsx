@@ -99,10 +99,11 @@ export default function NotificationBell() {
         style={{ position: "relative", background: "none", border: "none", cursor: "pointer", color: "var(--text)", display: "grid", placeItems: "center", width: 40, height: 40, borderRadius: 12 }}
       >
         <Bell size={21} />
+        {/* Anchored from the left so a wide badge ("9+") grows away from the bell instead of covering it. */}
         {unread > 0 && (
           <span
             data-testid="notif-bell-badge"
-            style={{ position: "absolute", top: 4, right: 3, minWidth: 17, height: 17, padding: "0 4px", borderRadius: 999, background: "#ff3b5c", color: "#fff", fontSize: 10.5, fontWeight: 800, lineHeight: "17px", textAlign: "center", boxShadow: "0 0 0 2px var(--bg)" }}
+            style={{ position: "absolute", top: 1, left: 22, minWidth: 17, height: 17, padding: "0 4px", borderRadius: 999, background: "#ff3b5c", color: "#fff", fontSize: 10.5, fontWeight: 800, lineHeight: "17px", textAlign: "center", boxShadow: "0 0 0 2px var(--bg)" }}
           >
             {badge}
           </span>

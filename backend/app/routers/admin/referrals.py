@@ -98,7 +98,16 @@ async def admin_order_mark_refunded(oid: str, admin: dict = Depends(require_admi
         "refunded": True, "refunded_at": now_utc(), "refunded_by": admin.get("id")}})
     if r.modified_count == 0:
         raise HTTPException(409, "This order is already marked as refunded.")
-    out = {"ok": True, "reward_reversed_paise": 0, "wallet_returned_paise": 0}
+    out = {"ok": True, "reward_reversed_paise": 0, "wallet_returned_paise": 0, "released": False}
+    # The sticker was never delivered, so the plan never started: the vehicle or
+    # tag goes back to "Set up QR" (the customer can order again or remove it).
+    if not order.get("activated_at"):
+        from app.routers.commerce import _order_target
+        product, tid = _order_target(order)
+        coll = db.tags if product == "tag" else db.vehicles
+        if tid:
+            done = await coll.update_one({"id": tid, "qr_order_id": oid}, {"$set": {"qr_ordered": False}, "$unset": {"qr_order_id": ""}})
+            out["released"] = done.modified_count > 0
     reward = await db.wallet_ledger.find_one({"idem_key": f"ref:{order['user_id']}", "ref.order_id": oid})
     if reward:
         back = await W.reverse(reward, note="Order refunded, referral reward taken back", actor=admin, role="admin")

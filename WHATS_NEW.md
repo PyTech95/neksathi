@@ -1,3 +1,11 @@
+# December 2026 (small fix): "Expired" shown on a vehicle that was just ordered
+
+- **Home screen.** A vehicle or tag whose QR order is paid but not delivered yet used to show a red "Expired" label. It now shows "Order placed". The plan starts on the day the order is marked Delivered, and from then the label reads "Active" with the days left. The QR was working the whole time; only the word was wrong.
+- **Same code in the app and on the sticker.** If a vehicle had an older sticker code saved, the app could show that old number while the newly printed sticker had a new one. The app now shows the code of the newest printed order.
+- **Refund before delivery.** When an order is marked refunded before it was delivered, the vehicle or tag goes back to "Set up QR", so the customer can order again.
+- **Distributor and admin customer lists** now say "Not started" or "Expired (grace period)" where they used to say "Expired" or show a raw word.
+- **Bell.** The red unread number no longer covers the bell.
+
 # December 2026 (third update): policy pages and database backup
 
 ## Policy pages

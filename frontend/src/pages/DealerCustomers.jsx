@@ -92,7 +92,7 @@ export default function DealerCustomers() {
                     <td style={td} className="muted">{c.customer_name || "—"}<br /><span style={{ fontSize: 12 }}>{c.mobile}</span></td>
                     <td style={td} className="muted">{c.serial_no || "—"}</td>
                     <td style={td} className="muted">{c.plan_name || "—"}</td>
-                    <td style={td}><span className={`pill ${PLAN_PILL[c.plan_status] || "pill-muted"}`}>{c.plan_status === "active" ? `${c.days_left}d left` : c.plan_status}</span></td>
+                    <td style={td}><span className={`pill ${PLAN_PILL[c.plan_status] || "pill-muted"}`}>{c.plan_status === "active" ? `${c.days_left}d left` : PLAN_LABEL[c.plan_status] || c.plan_status}</span></td>
                     <td style={td} className="muted">{fmt(c.assigned_at)}</td>
                     <td style={td}><button type="button" className="btn btn-ghost btn-sm" onClick={() => setView(c)} data-testid={`cust-view-${c.vehicle_id}`}><Eye size={15} /> Details</button></td>
                   </tr>

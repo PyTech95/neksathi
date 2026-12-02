@@ -94,3 +94,41 @@ def test_dealer_assigned_visible_without_order(monkeypatch):
     png, base = asyncio.run(run())
     assert png == b"PNGBYTES"
     assert "778899" in base  # uses the pre-printed inventory serial as the code
+
+
+def test_app_copy_shows_the_code_of_the_printed_sticker_not_an_older_one(monkeypatch):
+    """The vehicle kept code 057395 from an earlier sticker; the new order was
+    printed as 888046. The customer's copy must show 888046, like the sticker."""
+    db = _fresh(monkeypatch)
+
+    async def run():
+        await db.vehicles.insert_one({"id": "V1", "owner_id": "U1", "qr_id": "Q1", "number_plate": "MY56FU4545",
+                                      "sticker_code": "057395"})
+        await db.qr_orders.insert_one({"id": "OLD", "vehicle_id": "V1", "status": "delivered",
+                                       "sticker_code": "057395", "created_at": 1})
+        await db.qr_orders.insert_one({"id": "NEW", "vehicle_id": "V1", "status": "printed",
+                                       "sticker_code": "888046", "created_at": 2})
+        _, base = await cm._self_sticker_png("vehicle", "V1", {"id": "U1"}, None)
+        return base, await db.vehicles.find_one({"id": "V1"})
+
+    base, veh = asyncio.run(run())
+    assert "888046" in base and "057395" not in base
+    assert veh["sticker_code"] == "888046"
+
+
+def test_code_made_for_the_app_copy_is_also_saved_on_the_order(monkeypatch):
+    """An old printed order with no code: the first one made is kept on both
+    sides, so the admin's print cannot get a different number later."""
+    db = _fresh(monkeypatch)
+    monkeypatch.setattr(cm.sticker, "new_sticker_code", lambda: "111222")
+
+    async def run():
+        await db.vehicles.insert_one({"id": "V1", "owner_id": "U1", "qr_id": "Q1", "number_plate": "MH12AB1234"})
+        await db.qr_orders.insert_one({"id": "O1", "vehicle_id": "V1", "status": "printed", "sticker_code": None})
+        _, base = await cm._self_sticker_png("vehicle", "V1", {"id": "U1"}, None)
+        _, admin_base = await cm._order_sticker_png("O1", None)
+        return base, admin_base, await db.qr_orders.find_one({"id": "O1"})
+
+    base, admin_base, order = asyncio.run(run())
+    assert order["sticker_code"] == "111222"
+    assert "111222" in base and "111222" in admin_base

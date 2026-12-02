@@ -201,3 +201,29 @@ def test_admin_report_chain_and_source_filter(monkeypatch):
     assert chain_f["source"] == "referral" and chain_f["referred_by"]["name"] == "Rajeev Singh"
     assert [u["id"] for u in by_ref["results"]] == ["F1"] and by_ref["results"][0]["source_name"] == "Rajeev Singh"
     assert [u["id"] for u in direct["results"]] == ["R1"]
+
+
+def test_refund_before_delivery_frees_the_vehicle_and_after_delivery_does_not(monkeypatch):
+    db = _db(monkeypatch)
+
+    async def go():
+        made = await _buy(F)
+        oid = made["qr_order_id"]
+        order = await db.qr_orders.find_one({"id": oid})
+        vid = order["vehicle_id"]
+        waiting = await db.vehicles.find_one({"id": vid})          # paid, sticker not delivered yet
+        state = cm.plan_state(waiting)["status"]
+        res = await rf.admin_order_mark_refunded(oid, admin=SUPER)
+        freed = await db.vehicles.find_one({"id": vid})
+
+        # a second order that IS delivered: the plan has started, so a refund does not unlock the vehicle
+        made2 = await _buy(F)
+        o2 = await db.qr_orders.find_one({"id": made2["qr_order_id"]})
+        await cm.advance_order(o2, "delivered")
+        res2 = await rf.admin_order_mark_refunded(made2["qr_order_id"], admin=SUPER)
+        kept = await db.vehicles.find_one({"id": vid})
+        return waiting, state, res, freed, res2, kept
+    waiting, state, res, freed, res2, kept = asyncio.run(go())
+    assert waiting["qr_ordered"] is True and state == "none"           # "Order placed", never "Expired"
+    assert res["released"] is True and freed["qr_ordered"] is False and "qr_order_id" not in freed
+    assert res2["released"] is False and kept["qr_ordered"] is True and cm.plan_state(kept)["status"] == "active"
