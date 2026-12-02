@@ -10,6 +10,7 @@ from app.db import db
 from app.ratelimit import rate_limit
 from app.routers.commerce import plan_blocked, plan_state
 from app.routers.blocked import is_number_blocked
+from app.routers.extras import scan_note_of
 from app.schemas import BridgeOut, BridgeReqIn, ClaimIn, PublicVehicleOut, ScanAlertIn
 from app.security import current_user
 from app.services.first_scan import FirstScanIn, first_scan_answer, first_scan_open
@@ -43,6 +44,8 @@ async def public_qr_lookup(qr_id: str):
         plan_days_left=ps.get("days_left", 0),
         qr_paused=bool(v.get("qr_paused", False)),
         first_scan=first_scan_open(v),
+        owner_note=scan_note_of(v),
+        blood_group=v.get("emergency_blood_group") or None,
     )
 
 

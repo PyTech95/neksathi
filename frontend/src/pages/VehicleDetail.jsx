@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
+import LostHelp from "@/components/LostHelp";
+import VehicleExtras from "@/components/VehicleExtras";
 import { formatPlate } from "@/lib/vehicleData";
 import QrStickerCard from "@/components/QrStickerCard";
 import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Car, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
@@ -110,10 +112,12 @@ export default function VehicleDetail() {
             <button className={`btn btn-block ${v.lost_mode ? "btn-danger" : "btn-ghost"}`} onClick={toggleLost} data-testid="toggle-lost-mode">
               <ShieldAlert size={16} /> {v.lost_mode ? "Lost mode ON — turn off" : "Enable lost mode"}
             </button>
+            {v.lost_mode && <LostHelp kind="vehicle" item={v} />}
 
             <button className={`btn btn-block ${v.qr_paused ? "btn-danger" : "btn-ghost"}`} onClick={togglePause} style={{ marginTop: 10 }} data-testid="toggle-qr-pause">
               {v.qr_paused ? <><PlayCircle size={16} /> QR paused — resume scanning</> : <><PauseCircle size={16} /> Pause this QR</>}
             </button>
+            <VehicleExtras vehicleId={id} />
             <Link to={`/documents?vehicle=${id}`} className="btn btn-ghost btn-block" style={{ marginTop: 10 }} data-testid="vehicle-docs-link">Papers of this vehicle (insurance, PUC…)</Link>
             <Link to={`/track/${id}`} className="btn btn-ghost btn-block" style={{ marginTop: 10 }} data-testid="live-tracking-link"><Navigation size={16} /> Live tracking & speed</Link>
             <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={createInvite} disabled={inviteBusy} data-testid="invite-family-btn"><Users size={16} /> {inviteBusy ? "Generating…" : "Invite family"}</button>

@@ -114,8 +114,19 @@ async def _build_family_digest(fam: dict) -> dict:
         k = e.get("zone_name", "a place")
         top[k] = top.get(k, 0) + 1
     top_places = [{"name": k, "count": v} for k, v in sorted(top.items(), key=lambda x: -x[1])[:3]]
+    speeding = {"count": 0, "top_kmh": 0, "top_name": ""}
+    try:
+        from app.routers.extras import speed_week
+        rows = await speed_week(member_ids)
+        speeding["count"] = sum(r["count"] for r in rows)
+        fastest = max(rows, key=lambda r: r["top_kmh"], default=None)
+        if fastest and fastest["top_kmh"]:
+            speeding.update({"top_kmh": fastest["top_kmh"], "top_name": fastest["name"]})
+    except Exception:
+        pass
     return {"family_name": fam["name"], "period_days": 7, "members": len(member_ids),
-            "place_visits": visits, "sos_events": sos, "low_battery": low_batt, "top_places": top_places}
+            "place_visits": visits, "sos_events": sos, "low_battery": low_batt, "top_places": top_places,
+            "speeding": speeding}
 
 
 def _digest_text(d: dict) -> str:
@@ -123,6 +134,9 @@ def _digest_text(d: dict) -> str:
              f"• Place visits: {d['place_visits']}",
              f"• SOS alerts: {d['sos_events']}",
              f"• Low-battery moments: {d['low_battery']}"]
+    sp = d.get("speeding") or {}
+    lines.append(f"• Over-speed alerts: {sp.get('count', 0)}"
+                 + (f" (fastest {sp['top_kmh']} km/h, {sp['top_name']})" if sp.get("top_kmh") else ""))
     if d["top_places"]:
         lines.append("Most visited: " + ", ".join(f"{p['name']} ({p['count']})" for p in d["top_places"]))
     lines.append("Stay safe with Nek Sathi 💜")
@@ -132,7 +146,8 @@ def _digest_text(d: dict) -> str:
 def _digest_html(d: dict) -> str:
     rows = "".join(f"<tr><td style='padding:6px 14px 6px 0'>{lbl}</td><td style='font-weight:700'>{val}</td></tr>"
                    for lbl, val in [("📍 Place visits", d["place_visits"]), ("🚨 SOS alerts", d["sos_events"]),
-                                    ("🔋 Low-battery moments", d["low_battery"])])
+                                    ("🔋 Low-battery moments", d["low_battery"]),
+                                    ("⚡ Over-speed alerts", (d.get("speeding") or {}).get("count", 0))])
     top = ""
     if d["top_places"]:
         top = "<p style='color:#555'>Most visited: " + ", ".join(f"{p['name']} ({p['count']})" for p in d["top_places"]) + "</p>"
@@ -278,6 +293,17 @@ async def _subscription_reminder_scanner():
         except Exception as e:
             log.warning("document reminder scanner: %s", e)
         await asyncio.sleep(21600)  # every 6 hours
+
+
+async def _safe_timer_scanner():
+    """Every 30 s: safe-trip timers that ended (remind the person, then alert the family)."""
+    while True:
+        try:
+            from app.routers.extras import safe_timer_scan
+            await safe_timer_scan()
+        except Exception as e:
+            log.warning("safe timer scanner: %s", e)
+        await asyncio.sleep(30)
 
 
 async def _checkin_nudge_scanner():

@@ -101,6 +101,10 @@ class PublicVehicleOut(BaseModel):
     # True for the first scans of a sticker that was just delivered or sold: the
     # scan page asks "Is this your sticker?" and offers the app to its owner.
     first_scan: bool = False
+    # A short note the owner left for people who scan ("Back in 10 minutes"),
+    # and a blood group the owner chose to show on the Emergency screen.
+    owner_note: Optional[str] = None
+    blood_group: Optional[str] = None
 
 
 class ScanAlertIn(BaseModel):

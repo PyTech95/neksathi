@@ -6,6 +6,8 @@ import CameraCapture from "@/components/CameraCapture";
 import InAppCall from "@/components/InAppCall";
 import { AlertStatus, PlateHeader, WINDOW_TYPES } from "@/components/ScanFlow";
 import FirstScanSheet from "@/components/FirstScanSheet";
+import ScanLangPicker from "@/components/ScanLangPicker";
+import EmergencyHelp from "@/components/EmergencyHelp";
 import { Car, ParkingCircle, Siren, ShieldAlert, Phone, BellRing, Loader2, Lock, ArrowLeft, Camera, ImagePlus, X, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package, Video } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
@@ -311,7 +313,17 @@ export default function PublicScan() {
     <div className="page" data-testid="public-scan-page">
       <FirstScanSheet kind="qr" qrId={qrId} show={!!vehicle?.first_scan && screen === "choose" && !incident} />
       <div className="container-nk" style={{ maxWidth: 540 }}>
+        <ScanLangPicker />
         <PlateHeader vehicle={vehicle} tag={headerTag} coords={coords} showLocation={screen !== "waiting"} />
+        {vehicle?.owner_note && screen === "choose" && (
+          <div className="glass" style={{ padding: "12px 14px", borderRadius: 14, margin: "0 0 16px", border: "1px solid rgba(245,165,36,.6)", display: "flex", gap: 10, alignItems: "flex-start" }} data-testid="scan-owner-note">
+            <MessageSquare size={18} style={{ color: "#b7791f", flex: "0 0 auto", marginTop: 3 }} />
+            <div style={{ minWidth: 0 }}>
+              <div className="muted" style={{ fontSize: 12, fontWeight: 700 }}>{t("ps.ownerNote")}</div>
+              <div style={{ fontWeight: 700, fontSize: 15.5, overflowWrap: "anywhere" }}>{vehicle.owner_note}</div>
+            </div>
+          </div>
+        )}
 
         {screen === "choose" && (
           <div data-testid="scan-choose">
@@ -350,6 +362,7 @@ export default function PublicScan() {
                   <p className="muted">{t(r.dkey)}</p>
                 </div>
               ) : null}
+              {r.urgent && <EmergencyHelp bloodGroup={vehicle?.blood_group} />}
               {photoBlock(true)}
               <div className="glass card-pad" style={{ padding: 18, marginTop: 14 }} data-testid="scan-note-block">
                 <label htmlFor="scan-note" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 700 }}>{t("ps.msgOwner")}</label>

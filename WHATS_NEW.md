@@ -1,3 +1,24 @@
+# December 2026: safe-trip timer, fake call, sticker note, parked spot, accident help, missing poster, six more scan languages
+
+**Safety page**
+- **Reach safely timer**: choose 15 min, 30 min, 1 hr or 2 hr (and where you are going), then "Start the timer". "I am safe" ends it quietly; "15 minutes more" adds time. If the time ends, the phone gets a reminder; two minutes later the SOS family gets the normal SOS alert ("did not check in") with the last known place. The server keeps the time, so it works with the app closed or the phone off. It needs at least one SOS recipient, like the SOS button.
+- **Fake call**: a caller name and 10 sec / 1 min / 5 min; the phone then rings with a full call screen (Decline / Answer, then a call timer). Nothing is sent anywhere. The app must stay open while waiting.
+- **This week's driving**: over-speed alerts of each family member in the last 7 days and the top speed. The weekly family recap message also has an "Over-speed alerts" line. Counting starts from this update.
+
+**Vehicle page**
+- **Where I parked**: "Save where I parked" (with an optional "Level 2, pillar B4"), later "Show the way" opens the map.
+- **Note on my sticker**: a short note ("Back in 10 minutes") for 1 hour, 3 hours or until removed. People who scan the sticker see it first. **Blood group** (optional): shown only on the Emergency screen of the scan page.
+- **Lost mode on → "Get help finding it"** (vehicles and tags): "Share a poster" makes a picture (STOLEN VEHICLE / MISSING / LOST, photo, name, last seen, the QR) for WhatsApp; "Tell the community" posts it in Community and notifies the members (once in 12 hours for one item).
+
+**Scan page (what a stranger sees)**
+- The owner's note on top.
+- **Emergency**: a "Call 112" button, the owner's blood group if given, and the Government's PM RAHAT scheme (cashless treatment up to ₹1.5 lakh for 7 days at listed hospitals).
+- **Language box**: English, Hindi and now Punjabi, Marathi, Gujarati, Bengali, Tamil and Telugu for the main words of the scan page (what is wrong, the buttons, what happens next). A phone set to one of these languages opens in it. Please have a native speaker read each one once.
+
+Sharing a vehicle with another person ("temporary driver") was already in the app, so it was not built again.
+
+Server: new file `routers/extras.py` (`/api/me/safe-timer…`, `/api/vehicles/{id}/extras|parked|scan-info`, `/api/me/lost-alert`, `/api/me/public-link`, `/api/me/driving-week`), a 30-second background job for the timer, SOS source `timer`, `owner_note` and `blood_group` on the public QR lookup, over-speed events kept in `speed_events`. The backend must be restarted.
+
 # December 2026: a new sticker's first scan opens the app or the Play Store
 
 - **A new, not yet activated sticker** scanned with an Android phone's camera now shows "New Nek Sathi QR" with one red button, **Open the app**, and tries to open it by itself. If the app is on the phone it opens on "Activate my QR" with that sticker already found. If it is not, the Play Store opens; after Install and the mobile-number login, the app opens on the same sticker (the Play Store passes it along). "Activate on this website" stays as the second choice; an iPhone or a computer sees the website form as before.

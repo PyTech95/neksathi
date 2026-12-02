@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
+import LostHelp from "@/components/LostHelp";
 import QrStickerCard from "@/components/QrStickerCard";
 import { TAG_META } from "@/pages/Tags";
 import { ArrowLeft, ShieldAlert, Pencil, Save, Camera, Trash2, X, QrCode, Truck, ShieldCheck } from "lucide-react";
@@ -123,6 +124,7 @@ export default function TagDetail() {
           <button className={`btn btn-block ${t.lost_mode ? "btn-danger" : "btn-ghost"}`} style={{ marginTop: 4 }} onClick={toggleLost} data-testid="toggle-tag-lost">
             <ShieldAlert size={16} /> {t.lost_mode ? "Lost mode ON — turn off" : "Enable lost mode"}
           </button>
+          {t.lost_mode && <LostHelp kind="tag" item={t} />}
         </div>
       </div>
 

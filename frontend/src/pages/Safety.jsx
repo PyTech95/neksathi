@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import api, { PUBLIC_WEB } from "@/lib/api";
 import { torch, flashWithSos, setFlashWithSos } from "@/lib/torch";
+import SafeTimerCard from "@/components/SafeTimerCard";
+import FakeCallCard from "@/components/FakeCallCard";
+import DrivingWeekCard from "@/components/DrivingWeekCard";
 import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight } from "lucide-react";
 import { loadLeaflet } from "@/lib/leaflet";
 import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
@@ -685,8 +688,11 @@ export default function Safety() {
       </div>
 
       <FlashCard />
+      <SafeTimerCard />
+      <FakeCallCard />
 
       <div style={{ marginTop: 18 }}><CrashDetectionCard /></div>
+      <DrivingWeekCard />
 
       {/* SOS recipients — who in the family circle receives this user's SOS */}
       <SosRecipients data={sosRec} onChange={load} />

@@ -346,6 +346,12 @@ async def _maybe_overspeed_family_alert(user: dict, speed_kmh: Optional[float]):
     # Arm the throttle first so concurrent pings can't double-fire.
     await db.user_locations.update_one({"user_id": user["id"]}, {"$set": {"overspeed_notified": True}})
     plate = veh.get("number_plate") or "your vehicle"
+    try:      # for the weekly driving report
+        await db.speed_events.insert_one({"id": new_id(), "user_id": user["id"], "vehicle_id": veh.get("id"),
+                                          "number_plate": veh.get("number_plate"), "speed_kmh": float(speed_kmh),
+                                          "limit_kmh": limit, "created_at": now_utc()})
+    except Exception:
+        pass
 
     # (pt 13) Signal the driver/owner on their OWN phone — even if not in a family.
     try:

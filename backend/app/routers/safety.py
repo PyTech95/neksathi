@@ -160,13 +160,16 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
     # "app" = SOS button inside the app; anything else is a one-tap SOS from
     # outside the app (Quick Settings tile / lock screen) sent by native code.
     source = (payload.source or "app").lower().strip()
-    if source not in ("app", "quick_tile", "volume_button", "notification", "crash", "button"):
+    if source not in ("app", "quick_tile", "volume_button", "notification", "crash", "button", "timer"):
         source = "app"
     # Human label by HOW the SOS was triggered, so the family can tell a crash from
     # a manual SOS from a quick/volume SOS instead of a generic "raised an SOS".
     if source == "crash":
         _sos_title = f"🆘 Crash detected — {who} may need help"
         _sos_note = f"{who} — crash detected, auto SOS sent."
+    elif source == "timer":      # the safe-trip timer ended without "I am safe"
+        _sos_title = f"🆘 {who} did not check in — may need help"
+        _sos_note = f"{who} did not tap \"I am safe\" when the safe-trip timer ended."
     elif source in ("volume_button", "quick_tile", "button", "notification"):
         _sos_title = f"🆘 {who} raised a quick SOS"
         _sos_note = f"{who} raised a quick SOS."

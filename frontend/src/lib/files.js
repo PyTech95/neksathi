@@ -66,6 +66,28 @@ export async function saveFile(src, name, { mime, open = true } = {}) {
 
 // The phone's share sheet for a message and/or link. Returns "shared",
 // "cancelled" or "copied" (no share sheet: the text was copied instead).
+// The phone's share sheet with a file (a poster, a bill). In a browser that
+// cannot share files the file is saved instead. Returns "shared" or "saved".
+export async function shareFile(src, name, { mime, text = "", title = "Nek Sathi" } = {}) {
+  const blob = await toBlob(src, mime);
+  const type = mime || blob.type || "application/octet-stream";
+  if (isNative()) {
+    try {
+      await NekNative.shareFile({ data: await blobToBase64(blob), name, mime: type, text, title: hindi() ? "शेयर करें" : "Share" });
+      return "shared";
+    } catch (e) {
+      if (String(e?.code || e?.message || "").match(/UNIMPLEMENTED|not implemented/i)) throw new UpdateAppError();
+      throw e;
+    }
+  }
+  try {
+    const file = new File([blob], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title }); return "shared"; }
+  } catch (e) { if (e?.name === "AbortError") return "shared"; }
+  await saveFile(blob, name, { mime: type, open: false });
+  return "saved";
+}
+
 export async function shareText({ title = "Nek Sathi", text = "", url = "" } = {}) {
   const full = [text, url && !text.includes(url) ? url : ""].filter(Boolean).join("\n");
   if (isNative()) {
