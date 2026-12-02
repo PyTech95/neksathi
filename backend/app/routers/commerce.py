@@ -28,6 +28,7 @@ from app.security import current_user, require_admin, require_dealer
 from app.utils import new_id, now_utc, safe_regex
 from app.services import comms
 from app.services import sticker
+from app.services.stock_qr import find_stock_qr
 from app.services import wallet as W
 from app.services import payments as PAY
 
@@ -1613,15 +1614,10 @@ def _clean_plate(p: str) -> str:
 
 @router.post("/dealer/assign/start")
 async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_dealer)):
-    inv = await db.qr_inventory.find_one({"serial_no": body.serial_no.strip()})
-    if not inv:
-        raise HTTPException(404, "QR serial not found")
-    if inv["status"] == "assigned":
-        raise HTTPException(409, "This QR is already activated")
-    if inv["status"] == "blocked":
-        raise HTTPException(409, "This QR is blocked")
-    if inv.get("sold_vendor_id") and inv.get("sold_vendor_id") != user["vendor_id"]:
-        raise HTTPException(403, "This QR is not in your stock")
+    # The serial, the web address in the sticker's QR, or the 6-digit code printed on it.
+    inv, problem = await find_stock_qr(db, body.serial_no, user["vendor_id"])
+    if problem:
+        raise HTTPException(problem[0], problem[1])
     plan = await _get_plan(body.plan_id, body.plan_code)
     price = int(plan.get("price_cents") or 0)
     mode = "online" if (body.payment_mode or "").strip().lower() == "online" else "cash"

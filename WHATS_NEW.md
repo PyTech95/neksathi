@@ -1,3 +1,18 @@
+# December 2026 (small update): distributor camera scan
+
+- **Scan the sticker's QR.** On Activate a QR, the "QR serial number" box now has a **Scan** button. Point the camera at the QR on the sticker and the serial fills in by itself. Typing still works, and the 6-digit code printed on the sticker is now accepted too (it is turned into the serial).
+- **Sticker check before the form is filled.** After a scan, or after typing and moving to the next box, the screen says at once whether the sticker can be used: "In your stock. Ready to give to the customer.", "This QR is already activated", "This QR is blocked", "This QR is not in your stock" or "QR serial not found". A QR from an online order or an already set-up vehicle is explained instead of filled in.
+- **Camera works more reliably** (number plate and sticker):
+  - In the Android app, if camera permission was refused earlier, the app now asks Android again instead of the camera staying dead. If it is blocked for good, the scanner says so and has an **Open settings** button.
+  - Opening the camera is tried up to three times with simpler settings (some phones refuse the first try, or the camera is busy for a moment after another app).
+  - **Light on / Light off** (torch) when the phone allows it, and continuous focus.
+  - **Take a photo** is now always offered, not only when the live camera fails.
+  - Clear messages for "blocked", "busy" and "no camera".
+  - The scanner now opens above the top and bottom menu bars, and its buttons are readable in the light theme.
+- The sticker QR is read from the full camera picture, so the QR does not have to fill the screen.
+- New server address for the check: `GET /api/dealer/qr/lookup?value=...` (distributor login). The old assign call is unchanged and now also accepts the scanned address or the 6-digit code.
+- **New APK needed** for the Android camera-permission fix (`native-android/.../MainActivity.java`).
+
 # December 2026 (small fix): "Expired" shown on a vehicle that was just ordered
 
 - **Home screen.** A vehicle or tag whose QR order is paid but not delivered yet used to show a red "Expired" label. It now shows "Order placed". The plan starts on the day the order is marked Delivered, and from then the label reads "Active" with the days left. The QR was working the whole time; only the word was wrong.

@@ -69,13 +69,13 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         } catch (Exception e) { /* ignore */ }
 
-        // Grant the web layer's getUserMedia (microphone for WebRTC calls, camera)
-        // permission requests. The Android runtime permissions are requested above
-        // in requestAppPermissions(); without this override the WebView silently
-        // denies the web page's mic request and calls fail with
-        // "Microphone access is needed to call". We extend Capacitor's own
-        // BridgeWebChromeClient so file chooser / geolocation prompts keep working;
-        // only onPermissionRequest is customised.
+        // Camera and microphone for the web layer (getUserMedia: WebRTC calls, the
+        // number-plate and QR scanners). When Android already allows them, the page
+        // gets them at once. When it does not (the user said "Deny" or "Only this
+        // time" earlier), Capacitor's own handler asks Android again and then grants
+        // or denies, instead of the camera failing silently every time.
+        // We extend Capacitor's BridgeWebChromeClient so file chooser / geolocation
+        // prompts keep working; only onPermissionRequest is customised.
         try {
             final com.getcapacitor.Bridge nkBridge = getBridge();
             nkBridge.getWebView().setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(nkBridge) {
@@ -84,12 +84,21 @@ public class MainActivity extends BridgeActivity {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             try {
-                                request.grant(request.getResources());
+                                if (hasWebPermissions(request.getResources())) {
+                                    request.grant(request.getResources());
+                                } else {
+                                    askAndroidThenAnswer(request);
+                                }
                             } catch (Exception e) {
                                 try { request.deny(); } catch (Exception ignored) {}
                             }
                         }
                     });
+                }
+
+                // Capacitor's handler: asks Android for the missing permission, then grants or denies.
+                void askAndroidThenAnswer(android.webkit.PermissionRequest request) {
+                    super.onPermissionRequest(request);
                 }
             });
         } catch (Exception e) { /* ignore */ }
@@ -229,6 +238,21 @@ public class MainActivity extends BridgeActivity {
                 moveTaskToBack(true);
             }
         } catch (Exception e) { /* ignore */ }
+    }
+
+    // True when Android already allows everything the web page asked for.
+    private boolean hasWebPermissions(String[] resources) {
+        for (String r : resources) {
+            if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                    && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+            if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                    && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Ask up front for the runtime permissions the app needs (microphone for

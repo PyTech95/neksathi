@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { rupee, runCheckout } from "@/lib/pay";
 import { inr } from "@/lib/money";
 import PlateInput from "@/components/PlateInput";
-import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star, Wallet, AlertTriangle } from "lucide-react";
+import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star, Wallet, AlertTriangle, Camera, Loader2, XCircle } from "lucide-react";
+
+// The QR reader is only downloaded when the distributor taps Scan.
+const QrSerialScanner = lazy(() => import("@/components/QrSerialScanner"));
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
 const HELP = { fontSize: 11, display: "block", lineHeight: 1.45, marginTop: 5 };
+const CHECK_LINE = { ...HELP, display: "flex", gap: 5, alignItems: "flex-start", fontSize: 12, fontWeight: 600 };
+const ICON = { flex: "0 0 auto", marginTop: 1 };
 const EMPTY = { serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", plan_id: "", payment_mode: "cash" };
 
 export default function DealerAssign() {
@@ -23,6 +28,10 @@ export default function DealerAssign() {
   const [err, setErr] = useState("");
   const [wallet, setWallet] = useState(null);   // distributor wallet (null until loaded)
   const [payStep, setPayStep] = useState(null);  // checkout details while the customer pays online
+  const [qrScan, setQrScan] = useState(false);
+  // Result of checking the sticker: {value, state: "checking"|"ok"|"bad", text}
+  const [qrCheck, setQrCheck] = useState(null);
+  const checkRun = useRef(0);
 
   // Pre-fill the serial with the next available QR from the dealer's own stock
   // (lowest serial first) so it doesn't have to be typed. It stays editable: the
@@ -46,7 +55,29 @@ export default function DealerAssign() {
   const after = plan && wallet ? wallet.balance_paise - plan.price_cents : null;
   const lowBalance = walletOn && cash && plan && after < 0;
   const set = (k) => (e) => { const v = e.target.value; setForm((f) => ({ ...f, [k]: v })); };
-  const fillNext = () => setForm((f) => ({ ...f, serial_no: nextSerial }));
+  const fillNext = () => { setQrCheck(null); setForm((f) => ({ ...f, serial_no: nextSerial })); };
+
+  // Ask the server about a sticker (scanned, or typed and left): is it in this
+  // stock and still unused? A 6-digit code or a QR address becomes the real serial.
+  const checkSticker = useCallback(async (raw) => {
+    const value = String(raw || "").trim();
+    if (!value) { setQrCheck(null); return; }
+    checkRun.current += 1;
+    const run = checkRun.current;
+    setQrCheck({ value, state: "checking" });
+    try {
+      const r = (await api.get("/dealer/qr/lookup", { params: { value } })).data;
+      if (run !== checkRun.current) return;
+      const serial = r.serial_no || value;
+      if (r.ok) setForm((f) => (f.serial_no.trim() === value ? { ...f, serial_no: serial } : f));
+      setQrCheck({ value: r.ok ? serial : value, state: r.ok ? "ok" : "bad", text: r.ok ? `${serial} · ${r.message}` : r.message });
+    } catch {
+      if (run === checkRun.current) setQrCheck(null);   // older server: the check happens on Send OTP
+    }
+  }, []);
+  const onScanned = (value) => { setQrScan(false); setForm((f) => ({ ...f, serial_no: value })); checkSticker(value); };
+  const serialChanged = (e) => { const v = e.target.value; setQrCheck(null); setForm((f) => ({ ...f, serial_no: v })); };
+  const shownCheck = qrCheck && qrCheck.value === form.serial_no.trim() ? qrCheck : null;
 
   const start = async (e) => {
     e.preventDefault(); setErr("");
@@ -84,7 +115,7 @@ export default function DealerAssign() {
     finally { setBusy(false); }
   };
 
-  const reset = () => { setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setPayStep(null); setStep("form"); loadNext(); loadWallet(); };
+  const reset = () => { setQrCheck(null); setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setPayStep(null); setStep("form"); loadNext(); loadWallet(); };
 
   return (
     <div className="page" data-testid="dealer-assign-page">
@@ -96,11 +127,27 @@ export default function DealerAssign() {
 
         {step === "form" && (
           <form className="glass card-pad" style={{ padding: 24 }} onSubmit={start} data-testid="assign-form">
-            <div className="field"><label>QR serial number</label><input className="input" value={form.serial_no} onChange={set("serial_no")} required data-testid="assign-serial" placeholder="e.g. NS000123" />
-              {nextSerial && form.serial_no === nextSerial && <small className="muted" style={HELP} data-testid="assign-serial-auto">Next QR in your stock, filled automatically. Check it matches the sticker you hand over.</small>}
-              {nextSerial && form.serial_no !== nextSerial && <small className="muted" style={HELP}>Printed under the QR. <button type="button" onClick={fillNext} data-testid="assign-serial-use-next" style={{ background: "none", border: 0, padding: 0, color: "var(--primary, #e92546)", cursor: "pointer", fontSize: 11, textDecoration: "underline" }}>Use next in stock: {nextSerial}</button></small>}
+            <div className="field"><label htmlFor="assign-serial">QR serial number</label>
+              <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
+                <input id="assign-serial" className="input" style={{ flex: 1, minWidth: 0, ...(shownCheck?.state === "bad" ? { borderColor: "var(--danger)" } : null) }} value={form.serial_no} onChange={serialChanged}
+                  onBlur={() => { const v = form.serial_no.trim(); if (v && v !== nextSerial && (!qrCheck || qrCheck.value !== v)) checkSticker(v); }}
+                  required data-testid="assign-serial" placeholder="NS-2612-000447 or 6-digit code" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
+                <button type="button" className="btn btn-ghost" onClick={() => setQrScan(true)} aria-label="Scan the QR on the sticker with the camera" data-testid="assign-serial-scan" style={{ whiteSpace: "nowrap" }}>
+                  <Camera size={17} /> Scan
+                </button>
+              </div>
+              {shownCheck?.state === "checking" && <small className="muted" style={CHECK_LINE} data-testid="assign-serial-checking"><Loader2 size={13} className="spin" style={ICON} /> <span>Checking this sticker…</span></small>}
+              {shownCheck?.state === "ok" && <small style={{ ...CHECK_LINE, color: "var(--ok)" }} data-testid="assign-serial-ok"><CheckCircle2 size={13} style={ICON} /> <span>{shownCheck.text}</span></small>}
+              {shownCheck?.state === "bad" && <small style={{ ...CHECK_LINE, color: "var(--danger)" }} data-testid="assign-serial-bad"><XCircle size={13} style={ICON} /> <span>{shownCheck.text}</span></small>}
+              {!shownCheck && nextSerial && form.serial_no === nextSerial && <small className="muted" style={HELP} data-testid="assign-serial-auto">Next QR in your stock, filled automatically. Check it matches the sticker you hand over, or tap Scan.</small>}
+              {!shownCheck && nextSerial && form.serial_no !== nextSerial && <small className="muted" style={HELP}>Tap Scan and point the camera at the sticker's QR, or type the serial or the 6-digit code printed on it. <button type="button" onClick={fillNext} data-testid="assign-serial-use-next" style={{ background: "none", border: 0, padding: 0, color: "var(--primary, #e92546)", cursor: "pointer", fontSize: 11, textDecoration: "underline" }}>Use next in stock: {nextSerial}</button></small>}
               {nextSerial === "" && <small style={{ ...HELP, color: "var(--danger)" }} data-testid="assign-serial-empty">No unused QR left in your stock. Ask the admin for more stickers.</small>}
-              {nextSerial === null && <small className="muted" style={HELP}>Printed under the QR. (Camera scan available in the mobile app.)</small>}
+              {!shownCheck && nextSerial === null && <small className="muted" style={HELP}>Tap Scan and point the camera at the sticker's QR, or type the serial or the 6-digit code printed on it.</small>}
+              {qrScan && (
+                <Suspense fallback={null}>
+                  <QrSerialScanner onDetected={onScanned} onCancel={() => setQrScan(false)} />
+                </Suspense>
+              )}
             </div>
             <div className="field"><label>Customer name</label><input className="input" value={form.customer_name} onChange={set("customer_name")} required maxLength={80} autoCapitalize="words" data-testid="assign-name" placeholder="Full name of the customer" /></div>
             <div className="field"><label>Customer mobile ⭐</label><input className="input" value={form.customer_mobile} onChange={set("customer_mobile")} required data-testid="assign-mobile" placeholder="10-digit — this becomes the owner" /></div>

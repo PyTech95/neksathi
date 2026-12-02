@@ -6,6 +6,7 @@ from app.db import db
 from app.schemas import DealerAccountIn, UserOut
 from app.security import hash_password, require_admin, require_dealer, to_user_out
 from app.utils import new_id, now_utc, safe_regex
+from app.services.stock_qr import find_stock_qr
 
 router = APIRouter()
 
@@ -55,6 +56,20 @@ async def dealer_me(user: dict = Depends(require_dealer)):
                    "state": vendor.get("state"), "address": vendor.get("address"), "active": vendor.get("active", True)},
         "stock": stock,
     }
+
+
+@router.get("/dealer/qr/lookup")
+async def dealer_qr_lookup(value: str = "", user: dict = Depends(require_dealer)):
+    """Check a sticker before the form is filled: the distributor scanned its QR
+    or typed its serial or 6-digit code. Says whether it can be given out, and
+    returns its serial number so the form shows the real one."""
+    inv, problem = await find_stock_qr(db, value[:300], user["vendor_id"])
+    if problem:
+        # Another distributor's sticker: say so, but show nothing else about it.
+        serial = inv.get("serial_no") if inv and problem[0] != 403 else None
+        return {"ok": False, "serial_no": serial, "message": problem[1]}
+    return {"ok": True, "serial_no": inv["serial_no"], "status": inv.get("status"),
+            "message": "In your stock. Ready to give to the customer."}
 
 
 @router.get("/dealer/inventory")
