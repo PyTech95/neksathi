@@ -1,3 +1,18 @@
+# December 2026: Nearby Police Stations no longer fails with "Could not fetch"
+
+**Where:** Safety → Nearby Police Stations (website and app; the fix is on the server).
+
+- **The problem:** "Could not fetch nearby police stations. Try again." The stations come from free public OpenStreetMap servers. Of the three the server asked, two had moved to new addresses and the third does not allow apps and blocks callers that ask often.
+- **Now:** two servers that allow apps are asked (overpass.private.coffee and maps.vk.com). The second is asked at once if the first fails, and alongside it if the first is slow.
+- **An answer is kept for a week** and used for anyone within about 1 km of the same place, with the distances measured from where they stand. So most searches no longer need the outside servers at all.
+- **If no server answers,** an older answer from up to about 5 km away is given, not an error.
+- **If nothing at all is known for the place,** the error line now also has **Search in Google Maps**, which opens Google Maps on "police station near me".
+- Up to 200 stations are read and the nearest 20 shown (before: the first 40 the server happened to list, which in a big city could miss the nearest one).
+
+API: `GET /safety/nearby-police` is unchanged for the app; the answer may carry `stale: true`. New index on `police_cache`.
+
+Tests: 17 new backend tests (`tests/test_nearby_police.py`); browser journey with stand-in map servers at 1366, 390 and 360 px (16 checks each). The real outside servers cannot be reached from the test machine, so the first real search after deploy is the proof.
+
 # December 2026: Nearby Police Stations map no longer stays empty
 
 **Where:** Safety → Nearby Police Stations → Find near me.

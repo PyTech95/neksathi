@@ -453,7 +453,9 @@ function NearbyPolice() {
           {busy ? <Loader2 className="spin" size={16} /> : <><Navigation size={16} /> {t("sf.np.find")}</>}
         </button>
       </div>
-      {err && <div style={{ color: "#ff7591", fontSize: 13, marginBottom: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }} data-testid="police-error">{err}<button className="btn btn-ghost btn-sm" onClick={find} disabled={busy} data-testid="police-retry-btn">{t("common.retry")}</button></div>}
+      {err && <div style={{ color: "#ff7591", fontSize: 13, marginBottom: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }} data-testid="police-error">{err}<button className="btn btn-ghost btn-sm" onClick={find} disabled={busy} data-testid="police-retry-btn">{t("common.retry")}</button>
+        {/* our list could not be made: Google Maps can still show the stations around the person */}
+        <a className="btn btn-ghost btn-sm" href="https://www.google.com/maps/search/?api=1&query=police+station+near+me" target="_blank" rel="noreferrer" data-testid="police-gmaps"><Navigation size={14} /> {t("sf.np.gmaps")}</a></div>}
       {stations && (
         <>
           <div ref={mapEl} data-testid="police-map" style={{ height: 300, borderRadius: 12, overflow: "hidden", border: "1px solid var(--panel-brd)", marginBottom: 12 }} />

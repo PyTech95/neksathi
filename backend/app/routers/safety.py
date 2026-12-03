@@ -579,53 +579,81 @@ async def file_status(sha: str, user: dict = Depends(current_user)):
     return {"verdict": _vt_verdict(stats), "stats": stats}
 
 
-@router.get("/safety/nearby-police")
-@rate_limit("20/minute")
-async def nearby_police(request: Request, lat: float, lng: float, radius: int = 6000, user: dict = Depends(current_user)):
-    radius = max(1000, min(radius, 25000))
-    # 30-min cache keyed by rounded coords + radius to smooth Overpass hiccups.
-    cache_key = f"{round(lat, 3)},{round(lng, 3)},{radius}"
-    cached = await db.police_cache.find_one({"key": cache_key})
-    if cached:
-        ts = cached.get("checked_at")
-        if ts and (ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts) > now_utc() - timedelta(minutes=30):
-            return {"count": len(cached["stations"]), "stations": cached["stations"], "cached": True}
-    q = (
-        f"[out:json][timeout:20];"
-        f'(node["amenity"="police"](around:{radius},{lat},{lng});'
-        f'way["amenity"="police"](around:{radius},{lat},{lng});'
-        f'relation["amenity"="police"](around:{radius},{lat},{lng}););'
-        f"out center 40;"
-    )
-    stations = []
-    elements = []
-    mirrors = [
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter",
-        "https://overpass-api.de/api/interpreter",
-    ]
-    headers = {"User-Agent": "NekSathi-Safety/1.0 (personal safety app)"}
-    for murl in mirrors:
-        try:
-            async with httpx.AsyncClient(timeout=22) as c:
-                r = await c.post(murl, data={"data": q}, headers=headers)
-            if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/json"):
-                elements = r.json().get("elements", [])
-                break
-        except Exception as e:
-            log.warning("overpass mirror %s failed: %s", murl, e)
-            continue
-    else:
-        raise HTTPException(status_code=502, detail="Could not fetch nearby police stations. Try again.")
+# ---- Nearby police stations --------------------------------------------------
+# The stations come from OpenStreetMap, through public "Overpass" servers. Those
+# servers are free, sometimes busy, and now and then renamed or closed. So:
+#   1. an answer is kept and reused for anyone standing near the same place
+#      (police stations do not move), for a week;
+#   2. two servers that allow use by apps are asked: the second one at once when
+#      the first fails, and alongside it when the first is slow;
+#   3. when neither answers, an older answer for a place nearby is given, not an error.
+# overpass-api.de is left out on purpose: its rules do not allow apps, and it
+# blocks callers that keep asking. The two older addresses used before
+# (maps.mail.ru, overpass.kumi.systems) have moved to the ones below.
+OVERPASS_SERVERS = [
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.vk.com/osm/tools/overpass/api/interpreter",
+]
+OVERPASS_HEADERS = {"User-Agent": "NekSathi/1.0 (+https://neksathi.in; nearby police stations)"}
+OVERPASS_HEDGE_S = 5                       # the first server gets this long before the second is asked too
+POLICE_FRESH = timedelta(days=7)
+POLICE_FRESH_EMPTY = timedelta(minutes=30)  # "none found" is asked again sooner
+POLICE_NEAR_DEG = 0.01                     # about 1 km: an answer this close is as good as a new one
+POLICE_STALE_DEG = 0.05                    # about 5 km: good enough when no server answers
+POLICE_ASK = 200                           # stations asked for; the nearest are picked here
+POLICE_KEEP = 60                           # stations kept with one answer
+POLICE_SHOW = 20                           # stations sent to the app
+
+
+async def _overpass_ask(url: str, q: str) -> list:
+    """What one server found. Raises when it did not give a usable answer."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0), follow_redirects=True) as c:
+        r = await c.post(url, data={"data": q}, headers=OVERPASS_HEADERS)
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("application/json"):
+        raise RuntimeError(f"HTTP {r.status_code} {r.headers.get('content-type', '')}".strip())
+    data = r.json()
+    # a server that ran out of time says so in "remark" and still answers 200
+    if data.get("remark") and not data.get("elements"):
+        raise RuntimeError(str(data["remark"])[:160])
+    return data.get("elements", [])
+
+
+async def _overpass(q: str) -> Optional[list]:
+    """What the first server to answer found, or None when none of them answered."""
+    left = list(OVERPASS_SERVERS)
+    running: dict = {}
+    try:
+        while left or running:
+            if left:
+                url = left.pop(0)
+                running[asyncio.ensure_future(_overpass_ask(url, q))] = url
+            done, _ = await asyncio.wait(list(running), timeout=OVERPASS_HEDGE_S if left else None,
+                                         return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                url = running.pop(task)
+                if task.exception() is None:
+                    return task.result()
+                log.warning("nearby police: %s gave no answer: %s", url, task.exception())
+        return None
+    finally:
+        for task in running:
+            task.cancel()
+
+
+def _police_from_elements(elements: list, lat: float, lng: float) -> list:
+    """Map data -> our station rows, nearest first."""
+    stations, seen = [], set()
     for el in elements:
-        p = el.get("center") if el.get("type") != "node" else el
-        plat = (p or {}).get("lat") if el.get("type") != "node" else el.get("lat")
-        plng = (p or {}).get("lon") if el.get("type") != "node" else el.get("lon")
-        if plat is None or plng is None:
+        node = el.get("type") == "node"
+        p = el if node else (el.get("center") or {})
+        plat, plng = p.get("lat"), p.get("lon")
+        sid = f"{el.get('type')}/{el.get('id')}"
+        if plat is None or plng is None or sid in seen:
             continue
+        seen.add(sid)
         tags = el.get("tags", {})
         stations.append({
-            "id": f"{el.get('type')}/{el.get('id')}",
+            "id": sid,
             "name": tags.get("name") or "Police Station",
             "phone": tags.get("phone") or tags.get("contact:phone"),
             "address": tags.get("addr:full") or ", ".join(filter(None, [tags.get("addr:street"), tags.get("addr:city")])) or None,
@@ -633,9 +661,63 @@ async def nearby_police(request: Request, lat: float, lng: float, radius: int = 
             "distance_km": _haversine_km(lat, lng, plat, plng),
         })
     stations.sort(key=lambda s: s["distance_km"])
-    result = stations[:20]
-    await db.police_cache.update_one({"key": cache_key}, {"$set": {"key": cache_key, "stations": result, "checked_at": now_utc()}}, upsert=True)
-    return {"count": len(result), "stations": result, "cached": False}
+    return stations
+
+
+def _police_for(stations: list, lat: float, lng: float, radius: int) -> list:
+    """Kept stations, measured again from where this person stands."""
+    out = [{**s, "distance_km": _haversine_km(lat, lng, s["latitude"], s["longitude"])}
+           for s in stations if s.get("latitude") is not None and s.get("longitude") is not None]
+    out = [s for s in out if s["distance_km"] <= radius / 1000]
+    out.sort(key=lambda s: s["distance_km"])
+    return out[:POLICE_SHOW]
+
+
+async def _police_kept(lat: float, lng: float, radius: int, reach: float, fresh: bool) -> Optional[dict]:
+    """The kept answer whose place is nearest to this one, within `reach` degrees.
+    fresh=True: only answers new enough to trust, and made for at least this radius."""
+    find = {"lat": {"$gte": lat - reach, "$lte": lat + reach}, "lng": {"$gte": lng - reach, "$lte": lng + reach}}
+    if fresh:
+        find["radius"] = {"$gte": radius}
+    best = None
+    for row in await db.police_cache.find(find, {"_id": 0}).to_list(200):
+        if fresh:
+            at = _aware(row.get("checked_at"))
+            if not at or at < now_utc() - (POLICE_FRESH if row.get("stations") else POLICE_FRESH_EMPTY):
+                continue
+        elif not row.get("stations"):
+            continue
+        d = _haversine_km(lat, lng, row["lat"], row["lng"])
+        if best is None or d < best[0]:
+            best = (d, row)
+    return best[1] if best else None
+
+
+@router.get("/safety/nearby-police")
+@rate_limit("20/minute")
+async def nearby_police(request: Request, lat: float, lng: float, radius: int = 6000, user: dict = Depends(current_user)):
+    radius = max(1000, min(radius, 25000))
+    kept = await _police_kept(lat, lng, radius, POLICE_NEAR_DEG, fresh=True)
+    if kept is not None:
+        found = _police_for(kept.get("stations") or [], lat, lng, radius)
+        return {"count": len(found), "stations": found, "cached": True}
+    q = (f"[out:json][timeout:12];"
+         f'nwr["amenity"="police"](around:{radius},{lat},{lng});'
+         f"out center {POLICE_ASK};")
+    elements = await _overpass(q)
+    if elements is None:
+        old = await _police_kept(lat, lng, radius, POLICE_STALE_DEG, fresh=False)
+        found = _police_for(old["stations"], lat, lng, radius) if old else []
+        if found:
+            return {"count": len(found), "stations": found, "cached": True, "stale": True}
+        raise HTTPException(status_code=502, detail="Could not fetch nearby police stations. Try again.")
+    stations = _police_from_elements(elements, lat, lng)
+    key = f"{round(lat, 3)},{round(lng, 3)},{radius}"
+    await db.police_cache.update_one({"key": key}, {"$set": {
+        "key": key, "lat": round(lat, 3), "lng": round(lng, 3), "radius": radius,
+        "stations": stations[:POLICE_KEEP], "checked_at": now_utc()}}, upsert=True)
+    found = stations[:POLICE_SHOW]
+    return {"count": len(found), "stations": found, "cached": False}
 
 
 # ---- Emergency numbers (shown as Call Police / Call Ambulance on an SOS) -----
