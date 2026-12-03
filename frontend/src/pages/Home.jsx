@@ -20,6 +20,7 @@ import { PRODUCTS, plansOf, productOf, serviceProducts, productName, isService }
 import { ProductIcon } from "@/components/ShopBits";
 import { planBadge } from "@/pages/MyPlans";
 import { useShopPlans } from "@/pages/Shop";
+import WaitingActivations from "@/components/WaitingActivations";
 
 function greetingKey() {
   const h = new Date().getHours();
@@ -177,6 +178,9 @@ export default function Home() {
           </Link>
         </div>
       </section>
+
+      {/* stickers the customer scanned that still wait for approval */}
+      <WaitingActivations />
 
       {user && !user.phone_verified && (
         <Link to="/settings" className="ns-card ns-row" style={{ color: "var(--text)", textDecoration: "none", borderColor: "rgba(245,165,36,.55)" }} data-testid="dashboard-verify-banner">

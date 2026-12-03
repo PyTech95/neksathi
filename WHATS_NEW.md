@@ -1,3 +1,27 @@
+# December 2026: every sticker has its own QR; two scans for a car; distributor approval
+
+Changed after the team's discussion: the "packet" idea (one QR on 2 or 3 stickers) is gone.
+
+**How it works now**
+
+- **Every sticker has its own QR.** Nothing readable is printed on a sticker (no number).
+- **Print job** (Admin → QR stickers → Stickers and boxes → New print job): how many stickers, how many in one box. The stickers are in company stock at once. Up to 20,000 stickers a job and 10,000 in a box.
+- **Print file:** one file for each box. The box label (with its QR) is on top of the first sheet, the stickers below it, four in a row. The press cuts them, puts them in the box and sticks the label on the box. A big box prints in sheets of 200.
+- **Give a box:** scan the box label, choose the distributor. **Only that distributor (or a sub-distributor of theirs) can activate its stickers.** A sticker still in company stock or from another distributor is refused, so nobody can sell past the boxes given to them.
+- **Activation takes the stickers of one vehicle, scanned one by one:** a car (and any other vehicle) two, front and back; a bike two and, if wanted, a third for the helmet; a tag one and, if wanted, a second. Any stickers from the box will do. All of them open the same vehicle when scanned.
+- **Distributor sells** (Sell to a customer): scans the stickers, fills the customer and the plan, customer's OTP, done. The plan is charged once, for the vehicle.
+- **Customer activates alone** (app → Activate my QR): scans the stickers, enters the vehicle number, chooses the plan and taps **Send for approval**. They see "Waiting for approval from Nek Sathi" and "If it is not approved in 24 hours, contact …" (the WhatsApp number from Admin → Enquiries; the distributor is not named). Nothing is active yet and the stickers are kept for this request.
+- **Distributor approves** (Distributor home → Waiting for your approval, with a notification): **Accept** if they sold the stickers (the plan price leaves their wallet, as in any sale; low balance keeps the request waiting) or **Reject** (nothing is charged, the stickers are free again). The customer gets a message either way.
+- **Admin sees every request** (Stickers and boxes → Waiting for approval, counted by distributor) and can accept or reject for the distributor.
+- **Website and app orders** (Admin → QR orders → Activate stock stickers): the admin scans stickers from company stock for the order (two for a vehicle). They are active for that customer at once; then the parcel is sent. "Take off" undoes it before sending. The customer's order page no longer talks about printing ("Order received", "Stickers ready").
+- **Find a sticker:** scan any sticker: where it is, which vehicle it is on, the other stickers on that vehicle, and everything that happened to it.
+
+**Removed or changed from the build earlier the same day:** "stickers in one packet", "print the number under the QR" and the "no press check" tick are gone from the form (new jobs: one QR per sticker, no number, straight into stock). The "sold outside the boxes given" list is gone, because that is not possible any more. Jobs made the old way (packets, waiting at the press) still work.
+
+New API: `POST/GET /me/activations`, `DELETE /me/activations/{id}`, `GET /dealer/activations`, `POST /dealer/activations/{id}/accept|reject`, `GET /admin/qr/activations`, `POST /admin/qr/activations/{id}/accept|reject`. Changed: `/dealer/assign/start` and `/qr/claim` take `extra_serials`; `/admin/orders/{id}/packet` takes `values`; `/qr/find` says `needs_approval`; `/dealer/qr/lookup` refuses company stock. A distributor app built before this cannot sell a vehicle (it scans one sticker): build the new app.
+
+Tests: 304 backend (11 new for activation, 15 rewritten for boxes), 54 frontend, and the whole journey in a browser (59 checks at desktop and phone size, light and dark).
+
 # December 2026: Cashfree payment from the Android app ("Broken Link! https://localhost/ is not enabled or approved")
 
 **What was wrong:** inside the app every page has the address `https://localhost`. Cashfree opens checkout only from an approved website address (`neksathi.in` is approved), so the pop-up inside the app showed "Broken Link". The website itself was fine.

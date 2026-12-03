@@ -1,14 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { plansFor } from "@/lib/planFeatures";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { rupee, runCheckout } from "@/lib/pay";
 import { inr } from "@/lib/money";
 import PlateInput from "@/components/PlateInput";
-import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star, Wallet, AlertTriangle, Camera, Loader2, XCircle } from "lucide-react";
-
-// The QR reader is only downloaded when the distributor taps Scan.
-const QrSerialScanner = lazy(() => import("@/components/QrSerialScanner"));
+import StickerSlots from "@/components/StickerSlots";
+import { stickerSlots, slotsReady, slotSerials } from "@/lib/stickerSlots";
+import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star, Wallet, AlertTriangle } from "lucide-react";
 
 const TYPES = ["car", "bike", "tractor", "commercial", "other"];
 // Everything a distributor can sell: a vehicle sticker, a tag sticker, or a safety service (no sticker).
@@ -23,8 +22,6 @@ const TAG_TYPES = [
 ];
 const SERVICE_NAMES = { theft: "Phone theft protection", family: "Family and live location", zones: "Safe zones", sos_plus: "SOS plus", road: "Road safety" };
 const HELP = { fontSize: 11, display: "block", lineHeight: 1.45, marginTop: 5 };
-const CHECK_LINE = { ...HELP, display: "flex", gap: 5, alignItems: "flex-start", fontSize: 12, fontWeight: 600 };
-const ICON = { flex: "0 0 auto", marginTop: 1 };
 const EMPTY = { kind: "vehicle", serial_no: "", customer_name: "", customer_mobile: "", number_plate: "", vehicle_type: "car", make_model: "", tag_type: "phone", item_name: "", plan_id: "", payment_mode: "cash" };
 
 export default function DealerAssign() {
@@ -42,10 +39,8 @@ export default function DealerAssign() {
   const [err, setErr] = useState("");
   const [wallet, setWallet] = useState(null);   // distributor wallet (null until loaded)
   const [payStep, setPayStep] = useState(null);  // checkout details while the customer pays online
-  const [qrScan, setQrScan] = useState(false);
-  // Result of checking the sticker: {value, state: "checking"|"ok"|"bad", text}
-  const [qrCheck, setQrCheck] = useState(null);
-  const checkRun = useRef(0);
+  // The stickers handed to the customer, one per place (front, back, helmet…): see StickerSlots.
+  const [stickers, setStickers] = useState([]);
 
   // Is there any unused sticker left in this distributor's stock? Nothing is
   // printed on a sticker to type, so the sticker handed over is always scanned.
@@ -78,37 +73,27 @@ export default function DealerAssign() {
   const lowBalance = walletOn && cash && plan && after < 0;
   const set = (k) => (e) => { const v = e.target.value; setForm((f) => ({ ...f, [k]: v })); };
 
-  // Ask the server about a sticker (scanned, or typed and left): is it in this
-  // stock and still unused? A 6-digit code or a QR address becomes the real serial.
-  const checkSticker = useCallback(async (raw) => {
-    const value = String(raw || "").trim();
-    if (!value) { setQrCheck(null); return; }
-    checkRun.current += 1;
-    const run = checkRun.current;
-    setQrCheck({ value, state: "checking" });
-    try {
-      const r = (await api.get("/dealer/qr/lookup", { params: { value } })).data;
-      if (run !== checkRun.current) return;
-      const serial = r.serial_no || value;
-      if (r.ok) setForm((f) => (f.serial_no.trim() === value ? { ...f, serial_no: serial } : f));
-      setQrCheck({ value: r.ok ? serial : value, state: r.ok ? "ok" : "bad", text: r.message });
-    } catch {
-      if (run === checkRun.current) setQrCheck(null);   // older server: the check happens on Send OTP
-    }
+  // Every sticker has its own QR: a car takes two (front, back), a bike may add the helmet, a tag one or two.
+  const slots = needsSticker ? stickerSlots(kind, form.vehicle_type) : [];
+  const slotCount = slots.length;
+  useEffect(() => { setStickers((x) => (x.length > slotCount ? x.slice(0, slotCount) : x)); }, [slotCount]);
+  // Ask the server about one scanned sticker: is it from this distributor's boxes and still unused?
+  const checkSticker = useCallback(async (value) => {
+    const r = (await api.get("/dealer/qr/lookup", { params: { value } })).data;
+    return { ok: !!r.ok, serial: r.serial_no || value, text: r.ok ? "Scanned. From your stock." : r.message, count: r.sticker_count };
   }, []);
-  const onScanned = (value) => { setQrScan(false); setForm((f) => ({ ...f, serial_no: value })); checkSticker(value); };
-  const shownCheck = qrCheck && qrCheck.value === form.serial_no.trim() ? qrCheck : null;
 
   const start = async (e) => {
     e.preventDefault(); setErr("");
-    if (needsSticker && !form.serial_no.trim()) { setErr("Scan the sticker you are handing over first."); return; }
+    const serials = slotSerials(stickers);
+    if (needsSticker && !slotsReady(slots, stickers)) { setErr(kind === "vehicle" ? "Scan both stickers you are handing over: front and back." : "Scan the sticker you are handing over first."); return; }
     if (kind === "vehicle" && !form.number_plate.trim()) { setErr("Enter the vehicle number."); return; }
     if (!plan) { setErr("Choose the plan the customer is taking."); return; }
     setBusy(true);
     try {
       const base = { kind, customer_name: form.customer_name.trim(), customer_mobile: form.customer_mobile, plan_id: form.plan_id, payment_mode: form.payment_mode };
-      const body = kind === "vehicle" ? { ...base, serial_no: form.serial_no, number_plate: form.number_plate, vehicle_type: form.vehicle_type, make_model: form.make_model }
-        : kind === "tag" ? { ...base, serial_no: form.serial_no, tag_type: form.tag_type, item_name: form.item_name.trim() }
+      const body = kind === "vehicle" ? { ...base, serial_no: serials[0], extra_serials: serials.slice(1), number_plate: form.number_plate, vehicle_type: form.vehicle_type, make_model: form.make_model }
+        : kind === "tag" ? { ...base, serial_no: serials[0], extra_serials: serials.slice(1), tag_type: form.tag_type, item_name: form.item_name.trim() }
           : base;
       const r = await api.post("/dealer/assign/start", body);
       setAssign(r.data); setStep("otp");
@@ -141,7 +126,7 @@ export default function DealerAssign() {
     finally { setBusy(false); }
   };
 
-  const reset = () => { setQrCheck(null); setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setPayStep(null); setStep("form"); loadNext(); loadWallet(); };
+  const reset = () => { setStickers([]); setForm(EMPTY); setAssign(null); setCode(""); setResult(null); setErr(""); setPayStep(null); setStep("form"); loadNext(); loadWallet(); };
 
   return (
     <div className="page" data-testid="dealer-assign-page">
@@ -179,20 +164,12 @@ export default function DealerAssign() {
               </div>
             </div>
             {needsSticker && (
-            <div className="field"><label>Sticker</label>
-              <button type="button" className={`btn btn-block ${shownCheck?.state === "ok" ? "btn-ghost" : "btn-primary"}`} onClick={() => setQrScan(true)} aria-label="Scan the QR on the sticker with the camera" data-testid="assign-serial-scan" style={{ justifyContent: "center" }}>
-                <Camera size={17} /> {form.serial_no ? "Scan again" : "Scan the sticker"}
-              </button>
-              {shownCheck?.state === "checking" && <small className="muted" style={CHECK_LINE} data-testid="assign-serial-checking"><Loader2 size={13} className="spin" style={ICON} /> <span>Checking this sticker…</span></small>}
-              {shownCheck?.state === "ok" && <small style={{ ...CHECK_LINE, color: "var(--ok)" }} data-testid="assign-serial-ok"><CheckCircle2 size={13} style={ICON} /> <span>{shownCheck.text}</span></small>}
-              {shownCheck?.state === "bad" && <small style={{ ...CHECK_LINE, color: "var(--danger)" }} data-testid="assign-serial-bad"><XCircle size={13} style={ICON} /> <span>{shownCheck.text}</span></small>}
-              {!shownCheck && !form.serial_no && <small className="muted" style={HELP}>Point the camera at the QR of the sticker you hand to the customer.</small>}
-              {nextSerial === "" && <small style={{ ...HELP, color: "var(--danger)" }} data-testid="assign-serial-empty">No unused QR left in your stock. Ask the admin for more stickers.</small>}
-              {qrScan && (
-                <Suspense fallback={null}>
-                  <QrSerialScanner onDetected={onScanned} onCancel={() => setQrScan(false)} />
-                </Suspense>
-              )}
+            <div className="field" data-testid="assign-stickers"><label>{kind === "vehicle" ? "Stickers (any two from your box)" : "Sticker"}</label>
+              <StickerSlots slots={slots} items={stickers} onChange={setStickers} check={checkSticker} testid="assign-sticker" />
+              <small className="muted" style={HELP}>{kind === "vehicle"
+                ? (slots.length > 2 ? "Scan the front and the back sticker. The helmet sticker is optional." : "Scan the two stickers you hand to the customer: one for the front, one for the back.")
+                : "Scan the sticker you hand to the customer. A second one is optional."} Every sticker has its own QR.</small>
+              {nextSerial === "" && <small style={{ ...HELP, color: "var(--danger)" }} data-testid="assign-serial-empty">No unused sticker left in your stock. Ask the admin for a box.</small>}
             </div>
             )}
             {kind === "service" && <p className="muted" style={{ fontSize: 12.5, margin: "0 0 12px" }} data-testid="assign-service-note">No sticker is needed. The service starts on the customer's phone number as soon as they confirm the OTP.</p>}

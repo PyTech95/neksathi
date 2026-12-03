@@ -33,8 +33,8 @@ def _db(monkeypatch, enforced=True, balance=50000):
             {"id": "SX", "name": "Old pack", "services": ["road"], "price_cents": 100, "validity_days": 30, "active": False}])
         await db.app_settings.insert_one({"_id": "money", "wallet_enforced": enforced})
         await db.qr_inventory.insert_many([
-            {"id": "I1", "seq": 1, "serial_no": "NS-2612-000001", "qr_id": "Q1", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"},
-            {"id": "I2", "seq": 2, "serial_no": "NS-2612-000002", "qr_id": "Q2", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"}])
+            {"id": "I1", "seq": 1, "serial_no": "NS-2612-000001", "qr_id": "Q1", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors", "sticker_count": 2},
+            {"id": "I2", "seq": 2, "serial_no": "NS-2612-000002", "qr_id": "Q2", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors", "sticker_count": 2}])
         if balance:
             await W.credit("dealer", "V1", balance, "recharge", note="advance")
     asyncio.run(seed())

@@ -69,6 +69,7 @@ async def dealer_qr_lookup(value: str = "", user: dict = Depends(require_dealer)
         serial = inv.get("serial_no") if inv and problem[0] != 403 else None
         return {"ok": False, "serial_no": serial, "message": problem[1]}
     return {"ok": True, "serial_no": inv["serial_no"], "status": inv.get("status"),
+            "sticker_count": max(1, int(inv.get("sticker_count") or 1)),      # an older packet: one QR on several stickers
             "message": "In your stock. Ready to give to the customer."}
 
 
@@ -118,5 +119,7 @@ async def dealer_boxes(user: dict = Depends(require_dealer)):
         out.append({**b, "product_type": bx.get("product_type"), "product_subtype": bx.get("product_subtype"),
                     "sticker_count": bx.get("sticker_count"), "box_blocked": bx.get("status") == "blocked"})
     out.sort(key=lambda x: (x["box_no"] is None, -(x["left"]), x["box_no"] or ""))
-    return {"boxes": out, "left": sum(b["left"] for b in out), "sold": sum(b["sold"] for b in out)}
+    # stickers a customer has scanned and that wait for this distributor's yes or no
+    waiting = await db.qr_inventory.count_documents({"sold_vendor_id": vid, "status": "sold", "hold_request_id": {"$exists": True}})
+    return {"boxes": out, "left": sum(b["left"] for b in out), "sold": sum(b["sold"] for b in out), "waiting": waiting}
 

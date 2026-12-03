@@ -26,9 +26,9 @@ from pydantic import BaseModel, Field
 
 from app.db import db
 from app.security import require_admin
-from app.services.packet_print import build_box_labels, build_job_slip, build_packet_sheet
+from app.services.packet_print import build_box_labels, build_job_slip, build_packet_sheet, build_sticker_sheet
 from app.services.sticker import render_sticker
-from app.services.stock_qr import read_value
+from app.services.stock_qr import check_sticker_count, read_value, slots_for, sticker_total
 from app.utils import new_id, now_utc, safe_regex
 
 router = APIRouter()
@@ -52,22 +52,28 @@ def _who(admin: dict) -> str:
     return admin.get("name") or admin.get("email") or "Admin"
 
 
+SHEET_STICKERS = 200             # stickers on one print sheet file of a box (50 rows of 4)
+
+
 class PrintJobIn(BaseModel):
-    packets: int = Field(ge=1, le=10000)
-    sticker_count: int = Field(default=2, ge=1, le=5)        # stickers in one packet, all with the same QR
-    box_size: int = Field(default=100, ge=1, le=500)
+    # How many QR codes to make. Every sticker has its own QR, so this is the
+    # number of stickers. (The field keeps its first name, "packets".)
+    packets: int = Field(ge=1, le=20000)
+    sticker_count: int = Field(default=1, ge=1, le=5)        # copies of one QR; 1 = every sticker is different
+    box_size: int = Field(default=100, ge=1, le=10000)
     product_type: Optional[Literal["vehicle", "tag", "card"]] = None
     product_subtype: Optional[str] = Field(default=None, max_length=60)
     label: Optional[str] = Field(default=None, max_length=80)
     notes: Optional[str] = Field(default=None, max_length=300)
-    number_on_sticker: bool = True                           # print the packet number small under the QR
-    ready_now: bool = False                                  # no press check: straight into company stock
+    number_on_sticker: bool = False                          # nothing readable is printed on a sticker
+    ready_now: bool = True                                   # straight into company stock (False: wait for "Receive")
 
 
 class TicketIn(BaseModel):
     kind: Literal["stickers", "labels", "slip"] = "stickers"
     box_no: Optional[str] = None
     serials: Optional[List[str]] = None                      # a reprint of these packets only
+    sheet: int = Field(default=1, ge=1, le=200)              # which sheet file of a big box
 
 
 class ReceiveIn(BaseModel):
@@ -147,6 +153,7 @@ def _box_out(b: dict, counts: Optional[dict] = None) -> dict:
             "count": b.get("count"), "first_serial": b.get("first_serial"), "last_serial": b.get("last_serial"),
             "product_type": b.get("product_type"), "product_subtype": b.get("product_subtype"),
             "sticker_count": b.get("sticker_count"), "status": b.get("status"),
+            "sheets": max(1, -(-int(b.get("count") or 0) // SHEET_STICKERS)) if int(b.get("sticker_count") or 1) == 1 else 1,
             "status_text": BOX_STATUS_TEXT.get(b.get("status") or "", b.get("status")),
             "vendor_id": b.get("vendor_id"), "vendor_name": b.get("vendor_name"),
             "received_at": b.get("received_at"), "given_at": b.get("given_at"), "created_at": b.get("created_at"),
@@ -271,16 +278,18 @@ async def print_job_ticket(job_id: str, body: TicketIn, admin: dict = Depends(re
     the admin first gets a link that works for a few minutes. Every sticker file
     taken out is recorded: the same file printed twice gives duplicate stickers."""
     job = await _job(job_id)
-    before = [d for d in (job.get("downloads") or []) if d.get("kind") == "stickers" and d.get("box_no") == (body.box_no or None) and not d.get("reprint")]
+    box_no = (body.box_no or "").strip().upper() or None
+    before = [d for d in (job.get("downloads") or []) if d.get("kind") == "stickers" and d.get("box_no") == box_no
+              and int(d.get("sheet") or 1) == body.sheet and not d.get("reprint")]
     ticket = secrets.token_urlsafe(24)
     serials = [s.strip().upper() for s in (body.serials or []) if s and s.strip()][:500]
     await db.print_tickets.insert_one({"ticket": ticket, "batch_id": job["id"], "admin_id": admin["id"], "kind": body.kind,
-                                       "box_no": (body.box_no or "").strip().upper() or None, "serials": serials or None,
+                                       "box_no": box_no, "serials": serials or None, "sheet": body.sheet,
                                        "expires_at": now_utc() + timedelta(minutes=PRINT_TICKET_MIN)})
     if body.kind == "stickers":
         await db.qr_print_jobs.update_one({"id": job["id"]}, {"$push": {"downloads": {
             "at": now_utc(), "by_name": _who(admin), "kind": "stickers",
-            "box_no": (body.box_no or "").strip().upper() or None, "reprint": bool(serials)}}})
+            "box_no": box_no, "sheet": body.sheet, "reprint": bool(serials)}}})
     return {"ticket": ticket, "minutes": PRINT_TICKET_MIN, "kind": body.kind,
             "taken_before": len(before), "last_taken": before[-1] if before else None}
 
@@ -318,8 +327,11 @@ async def print_job_page(job_id: str, ticket: Optional[str] = None):
     if job.get("product_type") == "tag":
         from app.routers.commerce import _tag_sticker_title
         title = _tag_sticker_title(None)
+    single = int(job.get("sticker_count") or 1) == 1 and bool(row.get("box_no")) and not row.get("serials")
+    sheet = max(1, int(row.get("sheet") or 1))
+    per = SHEET_STICKERS if single else SHEET_MAX_PACKETS
     packets = []
-    async for d in db.qr_inventory.find(filt).sort("seq", 1).limit(SHEET_MAX_PACKETS):
+    async for d in db.qr_inventory.find(filt).sort("seq", 1).skip((sheet - 1) * per if single else 0).limit(per):
         url = f"{base}/claim/{d['serial_no']}"
         png = render_sticker(url, title=title, serial=d["serial_no"] if job.get("number_on_sticker", True) else None)
         img = Image.open(io.BytesIO(png)).convert("RGB")
@@ -330,7 +342,12 @@ async def print_job_page(job_id: str, ticket: Optional[str] = None):
                         "sticker_count": d.get("sticker_count") or job.get("sticker_count") or 1, "url": url,
                         "image": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
     if not packets:
-        raise HTTPException(404, "No packets for this print file")
+        raise HTTPException(404, "No stickers for this print file")
+    if single:
+        # every sticker has its own QR: the box label on top, then the stickers of this box
+        box = next((b for b in boxes if b["box_no"] == row["box_no"]), None) or {"box_no": row["box_no"], "count": len(packets)}
+        sheets = max(1, -(-int(box.get("count") or len(packets)) // per))
+        return Response(content=build_sticker_sheet(job, box, packets, base, sheet=sheet, sheets=sheets), media_type="text/html; charset=utf-8")
     return Response(content=build_packet_sheet(job, boxes, packets, reprint=bool(row.get("serials"))), media_type="text/html; charset=utf-8")
 
 
@@ -567,13 +584,19 @@ async def packet_history(value: str = "", _: dict = Depends(require_admin)):
         u = await db.users.find_one({"id": d["assigned_to_user_id"]}, {"id": 1, "name": 1, "phone": 1})
         if u:
             customer = {"id": u["id"], "name": u.get("name"), "phone": u.get("phone"), "to": f'/admin/users/{u["id"]}'}
-    v = await db.vehicles.find_one({"qr_id": d["qr_id"]}, {"id": 1, "number_plate": 1, "vehicle_type": 1})
-    tg = None if v else await db.tags.find_one({"qr_id": d["qr_id"]}, {"id": 1, "name": 1, "tag_type": 1})
+    main_qr = d.get("linked_qr_id") or d["qr_id"]         # several stickers of one item share the item's QR id
+    v = await db.vehicles.find_one({"qr_id": main_qr}, {"id": 1, "number_plate": 1, "vehicle_type": 1})
+    tg = None if v else await db.tags.find_one({"qr_id": main_qr}, {"id": 1, "name": 1, "tag_type": 1})
     if v:
         item = {"kind": "vehicle", "label": v.get("number_plate"), "sub": v.get("vehicle_type")}
     elif tg:
         item = {"kind": "tag", "label": tg.get("name"), "sub": tg.get("tag_type")}
-    ar = await db.assign_requests.find_one({"inv_id": d["id"], "used": True})
+    ar = await db.assign_requests.find_one({"$or": [{"inv_id": d["id"]}, {"extra_inv_ids": d["id"]}], "used": True})
+    if d.get("hold_request_id"):
+        rq = await db.activation_requests.find_one({"id": d["hold_request_id"]})
+        if rq:
+            add(rq.get("created_at"), f'{rq.get("user_name") or "A customer"} asked to activate it for '
+                                      f'{rq.get("number_plate") or rq.get("item_name") or "an item"}: waiting for {rq.get("vendor_name") or "the distributor"} to accept')
     if ar:
         vend = await db.vendors.find_one({"id": ar.get("vendor_id")}, {"name": 1}) if ar.get("vendor_id") else None
         sale = {"by": (vend or {}).get("name"), "plan_name": ar.get("plan_name"), "payment_mode": ar.get("payment_mode")}
@@ -593,7 +616,12 @@ async def packet_history(value: str = "", _: dict = Depends(require_admin)):
         "sticker_count": d.get("sticker_count") or 1, "product_type": d.get("intended_type"), "product_subtype": d.get("intended_subtype"),
         "box_no": d.get("box_no"), "box_status": (box or {}).get("status"), "job_no": (job or {}).get("job_no") or d.get("job_no"),
         "batch_label": d.get("batch_label"), "distributor": d.get("sold_to_vendor"), "overflow": bool(d.get("overflow")),
-        "customer": customer, "item": item, "sale": sale, "online_order": bool(d.get("order_id"))}, "timeline": t}
+        "customer": customer, "item": item, "sale": sale, "online_order": bool(d.get("order_id")),
+        "slot": d.get("slot"), "waiting": bool(d.get("hold_request_id")),
+        # the other stickers on the same vehicle or tag
+        "with": [x["serial_no"] async for x in db.qr_inventory.find(
+            {"item_id": d["item_id"], "id": {"$ne": d["id"]}}, {"serial_no": 1}).limit(6)] if d.get("item_id") else []},
+        "timeline": t}
 
 
 @router.get("/admin/qr/overflow")
@@ -615,14 +643,22 @@ async def overflow_list(_: dict = Depends(require_admin), vendor_id: Optional[st
 
 
 # =========================================================================== online orders from stock
-# A customer who orders on the website can be sent a ready packet from company
-# stock, so nothing has to be printed for one order. The packet's QR becomes the
-# QR of the customer's vehicle or tag, and the order moves to "printed".
+# A customer who ordered on the website is sent stickers from company stock:
+# the admin scans the stickers for that order (two for a vehicle: front and
+# back; a bike may add the helmet; a tag one or two). They are active for that
+# vehicle at once, so nothing is printed for one order, and the parcel is sent.
 class OrderPacketIn(BaseModel):
-    value: str = Field(min_length=3, max_length=300)      # scanned QR, packet number or 6-digit code
+    value: Optional[str] = Field(default=None, max_length=300)        # one scanned QR, number or 6-digit code
+    values: List[str] = Field(default_factory=list, max_length=4)     # every sticker for this order
 
 
 OPEN_FOR_PACKET = ("paid", "generating")
+_STICKER_BACK = {"assigned_to_user_id": "", "assigned_at": "", "order_id": "", "online_order": "", "order_by_name": "",
+                 "product_type": "", "linked_qr_id": "", "slot": "", "item_id": ""}
+
+
+async def _free_order_stickers(oid: str) -> None:
+    await db.qr_inventory.update_many({"order_id": oid, "status": "assigned"}, {"$set": {"status": "unclaimed"}, "$unset": _STICKER_BACK})
 
 
 @router.post("/admin/orders/{oid}/packet")
@@ -632,48 +668,67 @@ async def order_use_packet(oid: str, body: OrderPacketIn, admin: dict = Depends(
     if not o:
         raise HTTPException(404, "Order not found")
     if not o.get("paid") or o.get("refunded"):
-        raise HTTPException(409, "A packet can be used only for a paid order that is not refunded.")
+        raise HTTPException(409, "Stock stickers can be used only for a paid order that is not refunded.")
     if o.get("packet_serial"):
-        raise HTTPException(409, f'This order already has packet {o["packet_serial"]}.')
+        raise HTTPException(409, "This order already has its stickers. Take them off first to change them.")
     if o.get("status") not in OPEN_FOR_PACKET:
-        raise HTTPException(409, "The sticker for this order is already printed. A stock packet can be used only before that.")
-    rows = await _find_packets(body.value)
-    if not rows:
-        raise HTTPException(404, "No packet found for this QR, number or code.")
-    if len(rows) > 1:
-        raise HTTPException(409, "More than one old sticker has this code. Type the packet number (NS-...) or scan the QR.")
-    d = rows[0]
-    st = d.get("status")
-    if d.get("void"):
-        raise HTTPException(409, "This packet is marked as void. Use another one.")
-    if st == "printing":
-        raise HTTPException(409, "This packet is not ready: its box has not been received from the press.")
-    if st == "assigned":
-        raise HTTPException(409, "This packet is already activated. Use another one.")
-    if st == "blocked":
-        raise HTTPException(409, "This packet is blocked. Use another one.")
-    if st == "sold" or d.get("sold_vendor_id"):
-        raise HTTPException(409, f'This packet is with {d.get("sold_to_vendor") or "a distributor"}. Use a packet from company stock.')
-    if d.get("org_id"):
-        raise HTTPException(409, "This packet belongs to an organization. Use a packet from company stock.")
+        raise HTTPException(409, "The sticker for this order is already printed. Stock stickers can be used only before that.")
     product, tid = _order_target(o)
-    want = d.get("intended_type")
-    if want and want != product:
-        raise HTTPException(409, f"This packet is for a {want}, but the order is for a {product}.")
     doc = await _coll(product).find_one({"id": tid}) if tid else None
     if not doc:
         raise HTTPException(404, "The vehicle or tag of this order was not found.")
+    raws = [v for v in ([body.value] if body.value else []) + list(body.values or []) if (v or "").strip()]
+    if not raws:
+        raise HTTPException(422, "Scan the stickers for this order.")
+    stickers, seen = [], set()
+    for raw in raws:
+        rows = await _find_packets(raw[:300])
+        if not rows:
+            raise HTTPException(404, "No sticker found for this QR, number or code.")
+        if len(rows) > 1:
+            raise HTTPException(409, "More than one old sticker has this code. Scan the QR instead.")
+        d = rows[0]
+        st = d.get("status")
+        if d["id"] in seen:
+            raise HTTPException(409, "The same sticker was scanned twice. Scan a different sticker for each place.")
+        if d.get("void"):
+            raise HTTPException(409, "This sticker is marked as void. Use another one.")
+        if st == "printing":
+            raise HTTPException(409, "This sticker is not ready: its box has not been received from the press.")
+        if st == "assigned":
+            raise HTTPException(409, "This sticker is already activated. Use another one.")
+        if st == "blocked":
+            raise HTTPException(409, "This sticker is blocked. Use another one.")
+        if st == "sold" or d.get("sold_vendor_id"):
+            raise HTTPException(409, f'This sticker is with {d.get("sold_to_vendor") or "a distributor"}. Use stickers from company stock.')
+        if d.get("org_id"):
+            raise HTTPException(409, "This sticker belongs to an organization. Use stickers from company stock.")
+        want = d.get("intended_type")
+        if want and want != product:
+            raise HTTPException(409, f"This sticker is for a {want}, but the order is for a {product}.")
+        seen.add(d["id"])
+        stickers.append(d)
+    wrong = check_sticker_count(product, doc.get("vehicle_type") if product == "vehicle" else None, len(stickers), sticker_total(stickers))
+    if wrong:
+        raise HTTPException(422, wrong)
+    slot_keys = [k for k, _, _ in slots_for(product, doc.get("vehicle_type"))]
+    first = stickers[0]
     now = now_utc()
-    # Take the packet first, only if it is still in company stock: two orders can never get one packet.
-    res = await db.qr_inventory.update_one(
-        {"id": d["id"], "status": "unclaimed"},
-        {"$set": {"status": "assigned", "assigned_to_user_id": doc.get("owner_id") or o.get("user_id"), "assigned_at": now,
-                  "product_type": product, "order_id": oid, "online_order": True, "order_by_name": _who(admin)}})
-    if res.modified_count != 1:
-        raise HTTPException(409, "This packet was just used somewhere else. Use another one.")
-    await _coll(product).update_one({"id": tid}, {"$set": {"qr_id": d["qr_id"], "sticker_code": d["serial_no"]}})
+    # Take the stickers first, each only if it is still in company stock: two orders can never get one sticker.
+    for n, d in enumerate(stickers):
+        res = await db.qr_inventory.update_one(
+            {"id": d["id"], "status": "unclaimed", "hold_request_id": None},
+            {"$set": {"status": "assigned", "assigned_to_user_id": doc.get("owner_id") or o.get("user_id"), "assigned_at": now,
+                      "product_type": product, "order_id": oid, "online_order": True, "order_by_name": _who(admin),
+                      "item_id": tid, "slot": slot_keys[n] if n < len(slot_keys) else "extra",
+                      **({"linked_qr_id": first["qr_id"]} if n else {})}})
+        if res.modified_count != 1:
+            await _free_order_stickers(oid)
+            raise HTTPException(409, "One of these stickers was just used somewhere else. Scan another one.")
+    await _coll(product).update_one({"id": tid}, {"$set": {"qr_id": first["qr_id"], "sticker_code": first["serial_no"]}})
     await db.qr_orders.update_one({"id": oid}, {"$set": {
-        "packet_serial": d["serial_no"], "packet_box_no": d.get("box_no"), "sticker_code": d["serial_no"],
+        "packet_serial": first["serial_no"], "packet_serials": [d["serial_no"] for d in stickers], "packet_box_no": first.get("box_no"),
+        "sticker_code": first["serial_no"],
         "packet_prev": {"qr_id": doc.get("qr_id"), "sticker_code": doc.get("sticker_code"), "status": o.get("status"),
                         "order_sticker_code": o.get("sticker_code")}}})
     fresh = await db.qr_orders.find_one({"id": oid})
@@ -684,27 +739,26 @@ async def order_use_packet(oid: str, body: OrderPacketIn, admin: dict = Depends(
         booked = await ship_router.auto_book(oid, admin)
     except Exception:
         booked = None
-    return {"ok": True, "packet_no": d["serial_no"], "box_no": d.get("box_no"), "sticker_count": d.get("sticker_count") or 1,
-            "status": "printed", "courier_booked": bool(booked)}
+    return {"ok": True, "packet_no": first["serial_no"], "serials": [d["serial_no"] for d in stickers], "box_no": first.get("box_no"),
+            "sticker_count": sticker_total(stickers), "status": "printed", "courier_booked": bool(booked)}
 
 
 @router.delete("/admin/orders/{oid}/packet")
 async def order_remove_packet(oid: str, admin: dict = Depends(require_admin)):
-    """Wrong packet scanned: put it back in stock and give the order its own QR again. Only before the parcel is sent."""
+    """Wrong stickers scanned: put them back in stock and give the order its own QR again. Only before the parcel is sent."""
     from app.routers.commerce import _coll, _order_target
     o = await db.qr_orders.find_one({"id": oid})
     if not o:
         raise HTTPException(404, "Order not found")
     serial = o.get("packet_serial")
     if not serial:
-        raise HTTPException(409, "This order has no stock packet.")
+        raise HTTPException(409, "This order has no stock stickers.")
     if o.get("status") != "printed":
-        raise HTTPException(409, "The parcel is already sent, so the packet cannot be taken off this order.")
+        raise HTTPException(409, "The parcel is already sent, so the stickers cannot be taken off this order.")
     if (o.get("shipment") or {}).get("awb"):
-        raise HTTPException(409, "Cancel the courier booking first, then take the packet off this order.")
+        raise HTTPException(409, "Cancel the courier booking first, then take the stickers off this order.")
     prev = o.get("packet_prev") or {}
     product, tid = _order_target(o)
-    d = await db.qr_inventory.find_one({"serial_no": serial})
     if tid and prev.get("qr_id"):
         upd: dict = {"$set": {"qr_id": prev["qr_id"]}}
         if prev.get("sticker_code"):
@@ -712,13 +766,10 @@ async def order_remove_packet(oid: str, admin: dict = Depends(require_admin)):
         else:
             upd["$unset"] = {"sticker_code": ""}
         await _coll(product).update_one({"id": tid}, upd)
-    if d and d.get("order_id") == oid:
-        await db.qr_inventory.update_one({"id": d["id"]}, {
-            "$set": {"status": "unclaimed"},
-            "$unset": {"assigned_to_user_id": "", "assigned_at": "", "order_id": "", "online_order": "", "order_by_name": "", "product_type": ""}})
+    await _free_order_stickers(oid)
     back = prev.get("status") if prev.get("status") in OPEN_FOR_PACKET else "paid"
     tl = (o.get("timeline") or []) + [{"status": back, "at": now_utc()}]
-    od: dict = {"$set": {"status": back, "timeline": tl}, "$unset": {"packet_serial": "", "packet_box_no": "", "packet_prev": ""}}
+    od: dict = {"$set": {"status": back, "timeline": tl}, "$unset": {"packet_serial": "", "packet_serials": "", "packet_box_no": "", "packet_prev": ""}}
     if prev.get("order_sticker_code"):
         od["$set"]["sticker_code"] = prev["order_sticker_code"]
     else:

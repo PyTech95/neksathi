@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Store, QrCode, PackageCheck, PackageOpen, Ban, Smartphone, LogOut, Users, Wallet, AlertTriangle, Network, Boxes, Settings as SettingsIcon } from "lucide-react";
 import QuickTiles from "@/components/QuickTiles";
+import DealerApprovals from "@/components/DealerApprovals";
 import { inr as rupee } from "@/lib/money";
 
 const STATUS_LABEL = { sold: "Available", assigned: "Activated", blocked: "Blocked", unclaimed: "Available" };
@@ -23,8 +24,11 @@ export default function DealerDashboard() {
   const [deactivated, setDeactivated] = useState(false);
   const [wallet, setWallet] = useState(null);
   const [myBoxes, setMyBoxes] = useState(null);
-  useEffect(() => { api.get("/dealer/wallet").then((r) => setWallet(r.data)).catch(() => {}); }, []);
-  useEffect(() => { api.get("/dealer/boxes").then((r) => setMyBoxes(r.data)).catch(() => {}); }, []);
+  const loadMoney = useCallback(() => {
+    api.get("/dealer/wallet").then((r) => setWallet(r.data)).catch(() => {});
+    api.get("/dealer/boxes").then((r) => setMyBoxes(r.data)).catch(() => {});
+  }, []);
+  useEffect(() => { loadMoney(); }, [loadMoney]);
 
   const isDeact = (e) => e?.response?.status === 403 && /deactiv/i.test(e?.response?.data?.detail || "");
 
@@ -64,6 +68,8 @@ export default function DealerDashboard() {
         </div>
         <h1 style={{ fontSize: 34, marginTop: 12 }}>{me?.vendor?.name || "Dealer"} <span className="neon">stock</span></h1>
         <p className="muted" style={{ marginBottom: 16 }}>{me?.vendor?.city ? `${me.vendor.city} · ` : ""}Your QR sticker inventory.</p>
+        {/* customers who scanned this distributor's stickers and wait for a yes or a no */}
+        <DealerApprovals onChange={() => { loadMoney(); loadInv(); api.get("/dealer/me").then((r) => setMe(r.data)).catch(() => {}); }} />
         <QuickTiles title="What do you want to do?" testid="dealer-quick" tiles={[
           { to: "/dealer/assign", Icon: Smartphone, title: "Sell to a customer", sub: "Vehicle QR, tag QR or a safety service", primary: true, tid: "dealer-assign-btn" },
           { to: "/dealer/customers", Icon: Users, title: "My customers", sub: "Who bought, plan and days left", tid: "dealer-customers-btn" },
@@ -103,15 +109,15 @@ export default function DealerDashboard() {
         {myBoxes && myBoxes.boxes.some((x) => x.box_no) && (
           <div className="glass card-pad" style={{ padding: 22, marginBottom: 18 }} data-testid="dealer-boxes">
             <h2 style={{ fontSize: 20 }}><Boxes size={18} style={{ verticalAlign: "-3px" }} /> My boxes</h2>
-            <p className="muted" style={{ fontSize: 13, margin: "4px 0 12px" }}>One packet is for one vehicle or item. All the stickers in a packet have the same QR, so scan any one of them to sell it.</p>
+            <p className="muted" style={{ fontSize: 13, margin: "4px 0 12px" }}>Every sticker has its own QR. A car takes any two stickers (front and back); a bike may add a third for the helmet. Only stickers from your boxes can be activated by you.{myBoxes.waiting > 0 ? ` ${myBoxes.waiting} ${myBoxes.waiting === 1 ? "sticker is" : "stickers are"} waiting for your approval.` : ""}</p>
             <div style={{ display: "grid", gap: 8 }}>
               {myBoxes.boxes.map((x) => (
                 <div key={x.box_no || "loose"} className="glass" style={{ padding: "10px 14px", borderRadius: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", opacity: x.left ? 1 : 0.65 }} data-testid={`dealer-box-${x.box_no || "loose"}`}>
                   <div style={{ minWidth: 0 }}>
                     <b>{x.box_no || "Loose stickers (no box)"}</b>{x.box_blocked && <span className="pill pill-danger" style={{ marginLeft: 8 }}>Blocked</span>}
-                    <div className="muted" style={{ fontSize: 12.5 }}>{[x.product_subtype, x.sticker_count ? `${x.sticker_count} stickers in a packet` : null, `${x.first_serial} to ${x.last_serial}`].filter(Boolean).join(" · ")}</div>
+                    <div className="muted" style={{ fontSize: 12.5 }}>{[x.product_subtype, x.sticker_count > 1 ? `one QR on ${x.sticker_count} stickers` : null, `${x.total} ${x.total === 1 ? "sticker" : "stickers"}`].filter(Boolean).join(" · ")}</div>
                   </div>
-                  <div style={{ textAlign: "right", fontSize: 13.5 }}><b style={{ color: x.left ? "#e92546" : "var(--muted)" }}>{x.left} left</b> <span className="muted">· {x.sold} sold · {x.total} in all</span></div>
+                  <div style={{ textAlign: "right", fontSize: 13.5 }}><b style={{ color: x.left ? "#e92546" : "var(--muted)" }}>{x.left} left</b> <span className="muted">· {x.sold} used</span></div>
                 </div>
               ))}
             </div>

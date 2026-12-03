@@ -1,9 +1,14 @@
-// "Activate my QR": for a customer who got a sticker from a shop or a
-// distributor. Scan it (nothing is printed to type), say what it is for, and it is
-// set up. If it came without a plan, choose one and pay on the same screen.
+// "Activate my QR": for a customer who got stickers from a shop or a
+// distributor. Every sticker has its own QR and nothing is printed to type, so
+// they are scanned: a car takes two (front, back), a bike may add the helmet, a
+// tag one or two. Then the customer says what they are for.
+//  - Stickers from a shop's box: a request goes for approval (the shop that sold
+//    them accepts it) and the customer sees "Waiting for approval from Nek Sathi".
+//  - Stickers straight from the company: set up at once; a plan is chosen and
+//    paid on the same screen.
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ScanLine, BadgeCheck, Loader2, CheckCircle2, MessageCircle } from "lucide-react";
+import { ScanLine, BadgeCheck, Loader2, CheckCircle2, MessageCircle, Clock, XCircle } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
@@ -13,6 +18,8 @@ import { PRODUCTS, plansOf, defaultPlan, planFeatures, validityDays } from "@/li
 import { isValidPlate } from "@/lib/vehicleData";
 import { waNumber } from "@/lib/whatsapp";
 import PlateInput from "@/components/PlateInput";
+import StickerSlots from "@/components/StickerSlots";
+import { stickerSlots, slotsReady, slotSerials } from "@/lib/stickerSlots";
 import { ProductIcon, TopBar, BuyActivateTabs, FeatureList } from "@/components/ShopBits";
 import { useShopPlans, daysText } from "@/pages/Shop";
 
@@ -37,18 +44,25 @@ export default function Activate() {
   const [planId, setPlanId] = useState("");
   const [paid, setPaid] = useState(false);
   const [chat, setChat] = useState("");
+  const [stickers, setStickers] = useState([]);     // one per place (front, back, helmet…): see StickerSlots
+  const [sent, setSent] = useState(null);           // the request that now waits for approval
+  const [mine, setMine] = useState([]);             // my requests (waiting, or answered lately)
+  const loadMine = () => api.get("/me/activations").then((r) => setMine(r.data?.items || [])).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadMine(); }, []);
 
   useEffect(() => { api.get("/public/app-config").then((r) => setChat(waNumber(r.data?.whatsapp_chat))).catch(() => {}); }, []);
 
   const find = async (raw) => {
     const v = String(raw ?? code).trim();
-    setErr(""); setFound(null); setDone(null);
+    setErr(""); setFound(null); setDone(null); setSent(null); setStickers([]); setPlanId("");
     if (!v) { setErr(t("act.typeCode")); return; }
     setFinding(true);
     try {
       const r = (await api.get(`/qr/find?value=${encodeURIComponent(v)}`)).data;
       if (!r.ok) { setErr(r.message || t("act.notFound")); return; }
       setFound(r);
+      setStickers([{ value: v, serial: r.serial_no, state: "ok", text: t("act.scanned") }]);
       const kind = r.intended_type === "tag" ? "tag" : "vehicle";
       const sub = PRODUCTS.find((p) => p.kind === kind && p.type === r.intended_subtype);
       setKey(sub ? sub.key : kind === "tag" ? "" : "car");
@@ -65,19 +79,57 @@ export default function Activate() {
   const options = PRODUCTS.filter((p) => p.kind === kind);
   const product = PRODUCTS.find((p) => p.key === key);
   const productPlans = useMemo(() => plansOf(done?.product || product, plans.vehicle, plans.tag), [done, product, plans]);
-  useEffect(() => { if (done && !planId && productPlans.length) setPlanId(defaultPlan(productPlans).id); }, [done, planId, productPlans]);
+  const approval = !!found?.needs_approval;          // from a shop's box: activated after approval
+  useEffect(() => { if ((done || approval) && !planId && productPlans.length) setPlanId(defaultPlan(productPlans).id); }, [done, approval, planId, productPlans]);
   const plan = productPlans.find((p) => p.id === planId);
+  const slots = useMemo(() => (product ? stickerSlots(product.kind, product.type) : []), [product]);
+  const slotCount = slots.length;
+  useEffect(() => { setStickers((x) => (x.length > slotCount && slotCount ? x.slice(0, slotCount) : x)); }, [slotCount]);
+  const pick = (k) => { setKey(k); setPlanId(""); };
+  // Ask about one more scanned sticker: it must be free and from the same place as the first.
+  const checkSticker = async (value) => {
+    const r = (await api.get(`/qr/find?value=${encodeURIComponent(value)}`)).data;
+    if (!r.ok) return { ok: false, text: r.message || t("act.notFound") };
+    if (!!r.needs_approval !== approval || (r.org_name || "") !== (found?.org_name || "") || (r.shop || "") !== (found?.shop || "")) return { ok: false, serial: r.serial_no, text: t("act.otherStock") };
+    return { ok: true, serial: r.serial_no, text: t("act.scanned") };
+  };
+  const checkForm = () => {
+    if (!product) { setErr(t("act.pickType")); return false; }
+    if (product.kind === "vehicle" ? !isValidPlate(value) : !value.trim()) { setErr(t(product.kind === "vehicle" ? "co.needNumber" : "act.needName")); return false; }
+    if (!slotsReady(slots, stickers)) { setErr(t(product.kind === "vehicle" ? "act.needAll" : "act.needOne")); return false; }
+    return true;
+  };
+  // Stickers from a shop: send the request; the shop that sold them accepts it.
+  const askApproval = async () => {
+    setErr("");
+    if (!checkForm()) return;
+    if (!plan) { setErr(t("act.pickPlan")); return; }
+    setBusy(true);
+    try {
+      const body = product.kind === "vehicle"
+        ? { kind: "vehicle", number_plate: value.toUpperCase(), vehicle_type: product.type }
+        : { kind: "tag", tag_type: product.type, item_name: value.trim() };
+      const r = (await api.post("/me/activations", { ...body, serials: slotSerials(stickers), plan_id: plan.id })).data;
+      setSent(r); setFound(null); loadMine();
+    } catch (e) { setErr(e?.response?.data?.detail || t("act.failed")); }
+    finally { setBusy(false); }
+  };
+  const cancelAsk = async (r) => {
+    try { await api.delete(`/me/activations/${r.id}`); } catch { /* already answered: the list says so */ }
+    if (sent?.id === r.id) setSent(null);
+    loadMine();
+  };
 
   const activate = async () => {
     setErr("");
-    if (!product) { setErr(t("act.pickType")); return; }
-    if (product.kind === "vehicle" ? !isValidPlate(value) : !value.trim()) { setErr(t(product.kind === "vehicle" ? "co.needNumber" : "act.needName")); return; }
+    if (!checkForm()) return;
     setBusy(true);
     try {
       const payload = product.kind === "vehicle"
         ? { number_plate: value.toUpperCase(), vehicle_type: product.type, speed_limit_kmh: 80 }
         : { name: value.trim(), tag_type: product.type };
-      const r = (await api.post("/qr/claim", { serial_no: found.serial_no, product_type: product.kind, payload })).data;
+      const serials = slotSerials(stickers);
+      const r = (await api.post("/qr/claim", { serial_no: serials[0] || found.serial_no, product_type: product.kind, payload, extra_serials: serials.slice(1) })).data;
       setDone({ id: r.id, kind: product.kind, product });
     } catch (e) { setErr(e?.response?.data?.detail || t("act.failed")); }
     finally { setBusy(false); }
@@ -99,7 +151,39 @@ export default function Activate() {
       <TopBar title={t("shop.getProtected")} right={<Link to="/get-help" className="ns-link" style={{ padding: "0 8px" }}>{t("shop.help")}</Link>} />
       <BuyActivateTabs active="activate" />
 
-      {!done && (
+      {/* my requests that wait for approval, and one that was not approved lately */}
+      {!sent && mine.filter((r) => r.status === "pending").map((r) => (
+        <section key={r.id} className="ns-card" style={{ display: "flex", gap: 12, alignItems: "flex-start", border: "2px solid #f59e0b" }} data-testid={`act-waiting-${r.label}`}>
+          <Clock size={24} color="#b45309" style={{ flex: "0 0 auto", marginTop: 2 }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <b>{r.label}</b>
+            <div className="ns-sub" style={{ fontSize: 13 }}>{t("act.waitTitle")}</div>
+            <div className="ns-sub" style={{ fontSize: 12.5 }}>{chat ? t("act.wait24", { number: `+${chat}` }) : t("act.wait24None")}</div>
+            <button type="button" className="ns-link" style={{ background: "none", border: 0, padding: "6px 0 0", cursor: "pointer", font: "inherit", fontSize: 13 }} onClick={() => cancelAsk(r)} data-testid={`act-cancel-${r.label}`}>{t("act.cancelReq")}</button>
+          </div>
+        </section>
+      ))}
+      {!sent && mine.filter((r) => r.status === "rejected").slice(0, 1).map((r) => (
+        <section key={r.id} className="ns-card ns-bad" style={{ display: "flex", gap: 12, alignItems: "flex-start" }} data-testid={`act-rejected-${r.label}`}>
+          <XCircle size={22} style={{ flex: "0 0 auto", marginTop: 2 }} />
+          <div style={{ flex: 1, minWidth: 0 }}><b>{t("act.notApproved")}</b><div style={{ fontSize: 13 }}>{t("act.notApprovedSub", { label: r.label })}</div></div>
+        </section>
+      ))}
+
+      {sent && (
+        <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center", textAlign: "center", padding: 22 }} data-testid="act-sent">
+          <Clock size={46} color="#b45309" />
+          <b style={{ fontSize: 19 }} data-testid="act-sent-title">{t("act.waitTitle")}</b>
+          <div className="ns-sub">{t("act.waitSub", { label: sent.label })}</div>
+          <div className="ns-sub" style={{ fontSize: 13.5, fontWeight: 600 }} data-testid="act-sent-contact">
+            {chat ? <>{t("act.wait24", { number: `+${chat}` })} <a href={`https://wa.me/${chat}`} target="_blank" rel="noopener noreferrer" className="ns-link"><MessageCircle size={14} /> {t("act.whatsappUs")}</a></> : t("act.wait24None")}
+          </div>
+          <Link to="/dashboard" className="ns-btn ns-btn-block" data-testid="act-sent-home">{t("paid.home")}</Link>
+          <button type="button" className="ns-btn ns-btn-ghost ns-btn-block" onClick={() => cancelAsk(sent)} data-testid="act-sent-cancel">{t("act.cancelReq")}</button>
+        </section>
+      )}
+
+      {!done && !sent && (
         <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="act-scan-h">
           <h2 id="act-scan-h" className="ns-h3">{t("act.step1")}</h2>
           <button type="button" className="ns-btn ns-btn-dark ns-btn-block" onClick={() => setScan(true)} disabled={finding} data-testid="act-scan">
@@ -127,7 +211,7 @@ export default function Activate() {
               <h3 className="ns-h3" style={{ fontSize: 15 }}>{t(kind === "tag" ? "act.step2tag" : "act.step2")}</h3>
               <div className="ns-grid4" role="radiogroup" aria-label={t("act.whatFor")}>
                 {options.map((p) => (
-                  <button key={p.key} type="button" role="radio" aria-checked={key === p.key} onClick={() => setKey(p.key)} data-testid={`act-type-${p.key}`}
+                  <button key={p.key} type="button" role="radio" aria-checked={key === p.key} onClick={() => pick(p.key)} data-testid={`act-type-${p.key}`}
                     style={{ border: key === p.key ? "2px solid #d01c3f" : "1px solid var(--panel-brd)", background: "var(--bg-2)", color: "var(--text)", borderRadius: 14, padding: "10px 4px", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, font: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer", minHeight: 86 }}>
                     <ProductIcon product={p} size={20} />
                     <span style={{ textAlign: "center", lineHeight: 1.2 }}>{t(`act.t.${p.key}`)}</span>
@@ -142,10 +226,39 @@ export default function Activate() {
                   <input id="act-name" className="input" value={value} maxLength={80} placeholder={t(`co.tagHint.${product.type}`)} onChange={(e) => setValue(e.target.value)} data-testid="act-name" />
                 </div>
               ))}
+              {product && (
+                <>
+                  <h3 className="ns-h3" style={{ fontSize: 15 }}>{t("act.step3")}</h3>
+                  <StickerSlots slots={slots} items={stickers} onChange={(x) => { setErr(""); setStickers(x); }} check={checkSticker} locked={[0]} testid="act-sticker"
+                    slotLabel={(k) => t(`act.slot.${k}`)} labels={{ scan: t("act.scanBtn"), again: t("act.scanAgain"), checking: t("act.checking"), ok: t("act.scanned"), same: t("act.same"), remove: t("act.remove") }} />
+                  <div className="ns-sub" style={{ fontSize: 13 }}>{t(product.kind === "tag" ? "act.step3hint.tag" : product.type === "bike" ? "act.step3hint.bike" : "act.step3hint.vehicle")}</div>
+                </>
+              )}
+              {product && approval && (
+                <>
+                  <h3 className="ns-h3" style={{ fontSize: 15 }}>{t("act.step4")}</h3>
+                  {productPlans.length === 0 && <div className="ns-sub">{t("act.noPlans")}</div>}
+                  <div role="radiogroup" aria-label={t("shop.plans")} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {productPlans.map((pl) => (
+                      <button key={pl.id} type="button" className="ns-radio" role="radio" aria-checked={planId === pl.id} onClick={() => setPlanId(pl.id)} data-testid={`act-ask-plan-${pl.code || pl.id}`}>
+                        <span className="ns-dot" />
+                        <span style={{ flex: 1 }}><b>{pl.name}</b><span className="ns-sub" style={{ display: "block", fontSize: 12.5 }}>{daysText(t, validityDays(pl))}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ns-sub" style={{ fontSize: 13 }}>{t("act.approvalNote")}</div>
+                </>
+              )}
               {user && <div className="ns-sub" style={{ fontSize: 13 }}>{t("act.alertsTo")} <b style={{ color: "var(--text)" }}>{user.name}{user.phone ? ` · ${mobile10(user.phone)}` : ""}</b></div>}
-              <button type="button" className="ns-btn ns-btn-block" disabled={busy || !product} onClick={activate} data-testid="act-activate">
-                {busy ? <Loader2 size={18} className="spin" /> : <CheckCircle2 size={18} />} {t("act.activateNow")}
-              </button>
+              {approval ? (
+                <button type="button" className="ns-btn ns-btn-block" disabled={busy || !product} onClick={askApproval} data-testid="act-ask">
+                  {busy ? <Loader2 size={18} className="spin" /> : <CheckCircle2 size={18} />} {t("act.sendApproval")}
+                </button>
+              ) : (
+                <button type="button" className="ns-btn ns-btn-block" disabled={busy || !product} onClick={activate} data-testid="act-activate">
+                  {busy ? <Loader2 size={18} className="spin" /> : <CheckCircle2 size={18} />} {t("act.activateNow")}
+                </button>
+              )}
             </>
           )}
         </section>
@@ -186,7 +299,7 @@ export default function Activate() {
         </section>
       )}
 
-      {!done && (
+      {!done && !sent && (
         <p className="ns-sub" style={{ margin: 0, fontSize: 13 }}>
           {t("act.noPlanNote")}{" "}
           {chat && <a href={`https://wa.me/${chat}?text=${encodeURIComponent(t("act.waText"))}`} target="_blank" rel="noopener noreferrer" className="ns-link"><MessageCircle size={14} /> {t("act.whatsappUs")}</a>}

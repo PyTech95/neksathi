@@ -187,6 +187,12 @@ async def on_startup():
     await db.qr_boxes.create_index("box_no", unique=True)
     await db.qr_boxes.create_index([("status", 1), ("seq", -1)])
     await db.qr_print_jobs.create_index("job_no", unique=True)
+    # requests of customers who scanned a distributor's stickers and wait for a yes or a no
+    await db.activation_requests.create_index("id", unique=True)
+    await db.activation_requests.create_index([("vendor_id", 1), ("status", 1), ("created_at", -1)])
+    await db.activation_requests.create_index([("user_id", 1), ("created_at", -1)])
+    await db.qr_inventory.create_index("item_id", sparse=True)
+    await db.qr_inventory.create_index("hold_request_id", sparse=True)
     await db.qr_inventory.create_index("seq", unique=True)
     await db.qr_inventory.create_index([("status", 1), ("batch_id", 1)])
     # commerce (QR orders, tags, recharges, tag-plan catalogue)

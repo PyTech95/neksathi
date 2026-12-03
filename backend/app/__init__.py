@@ -26,6 +26,7 @@ from app.routers import (
     misc, auth, vehicles, scan_public, alerts, incidents, family, circles,
     safezones, safety, tags, cards, devices, calls, integrations, dealer, org,
     support, community, billing, commerce, blocked, wallet, blog, shipping, cart, services, packs, documents, extras,
+    activations,
 )
 from app.routers import admin as admin_router
 from app.services.fcm import router as fcm_router
@@ -42,6 +43,7 @@ _API_ROUTERS = [
     misc, auth, vehicles, scan_public, alerts, incidents, family, circles,
     safezones, safety, tags, cards, devices, calls, integrations, dealer, org,
     support, community, billing, commerce, blocked, wallet, blog, shipping, cart, services, packs, documents, extras,
+    activations,
 ]
 for _mod in _API_ROUTERS:
     app.include_router(_mod.router, prefix="/api")

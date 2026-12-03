@@ -49,6 +49,8 @@ class ClaimIn(BaseModel):
     serial_no: str
     product_type: Literal["vehicle", "tag", "card"]
     payload: dict
+    # the other stickers of the same vehicle or tag (each sticker has its own QR)
+    extra_serials: List[str] = Field(default_factory=list, max_length=4)
 
 
 class VendorActiveIn(BaseModel):

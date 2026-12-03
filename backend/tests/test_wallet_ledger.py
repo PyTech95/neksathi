@@ -32,7 +32,8 @@ def _db(monkeypatch, enforced=True):
         await db.app_settings.insert_one({"_id": "money", "wallet_enforced": enforced})
         for i in range(1, 6):
             await db.qr_inventory.insert_one({"id": f"I{i}", "serial_no": f"NS-0001-00000{i}", "qr_id": f"Q{i}",
-                                              "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"})
+                                              "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors",
+                                              "sticker_count": 2})      # one QR on two stickers: enough for a car
     asyncio.run(seed())
 
     async def fake_otp_send(phone):

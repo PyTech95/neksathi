@@ -28,7 +28,7 @@ def _db(monkeypatch):
         await db.plans.insert_one(dict(PLAN))
         await db.app_settings.insert_one({"_id": "money", "wallet_enforced": False})
         await db.qr_inventory.insert_many([
-            {"id": "I1", "serial_no": "NS-2612-000447", "code": "482913", "qr_id": "Q1", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"},
+            {"id": "I1", "serial_no": "NS-2612-000447", "code": "482913", "qr_id": "Q1", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors", "sticker_count": 2},
             {"id": "I2", "serial_no": "NS-2612-000448", "code": "111111", "qr_id": "Q2", "status": "assigned", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"},
             {"id": "I3", "serial_no": "NS-2612-000449", "code": "222222", "qr_id": "Q3", "status": "blocked", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"},
             {"id": "I4", "serial_no": "NS-2612-000900", "code": "333333", "qr_id": "Q4", "status": "sold", "sold_vendor_id": "V9", "sold_to_vendor": "Far Away Autos"},

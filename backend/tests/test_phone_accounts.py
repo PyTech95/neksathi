@@ -30,7 +30,7 @@ def _db(monkeypatch):
         await db.plans.insert_one({"id": "P99", "code": "basic", "name": "Basic", "price_cents": 9900, "validity_days": 365, "active": True})
         await db.app_settings.insert_one({"_id": "money", "wallet_enforced": True})
         await db.qr_inventory.insert_many([
-            {"id": f"I{i}", "seq": i, "serial_no": f"NS-2612-00000{i}", "qr_id": f"Q{i}", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors"}
+            {"id": f"I{i}", "seq": i, "serial_no": f"NS-2612-00000{i}", "qr_id": f"Q{i}", "status": "sold", "sold_vendor_id": "V1", "sold_to_vendor": "City Motors", "sticker_count": 2}
             for i in (1, 2)])
         await W.credit("dealer", "V1", 50000, "recharge", note="advance")
     asyncio.run(seed())

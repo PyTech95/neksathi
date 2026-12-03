@@ -130,7 +130,7 @@ def test_dealer_activation_is_outside_the_referral_program(monkeypatch):
 
     async def go():
         await cm.apply_referral(cm.RefApplyIn(code="RAJ123"), user=F)
-        await db.qr_inventory.insert_one({"id": "I1", "serial_no": "NS-1", "qr_id": "Q1", "status": "sold", "sold_vendor_id": "V1"})
+        await db.qr_inventory.insert_one({"id": "I1", "serial_no": "NS-1", "qr_id": "Q1", "status": "sold", "sold_vendor_id": "V1", "sticker_count": 2})
         start = await cm.dealer_assign_start(cm.AssignStartIn(serial_no="NS-1", customer_mobile="+919811100000",
                                                              number_plate="DL1CAA2222", plan_id="P999"), user=DEALER)
         await cm.dealer_assign_verify(cm.AssignVerifyIn(assign_id=start["assign_id"], code="123456"), user=DEALER)

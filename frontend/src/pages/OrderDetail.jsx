@@ -4,11 +4,12 @@ import api from "@/lib/api";
 import CheckoutExtras, { useQuote } from "@/components/CheckoutExtras";
 import { runCheckout, rupee } from "@/lib/pay";
 import { Timeline } from "@/components/OrderCourier";
-import { ArrowLeft, CheckCircle2, Circle, Truck, Package, Printer, Home, Clock, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Circle, Truck, Package, Home, Clock, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
 
 const TRACK = [
-  { k: "generating", l: "QR generating", icon: Package },
-  { k: "printed", l: "Printed", icon: Printer },
+  // The customer is sent ready stickers from stock, so nothing about printing is shown.
+  { k: "generating", l: "Order received", icon: Package },
+  { k: "printed", l: "Stickers ready", icon: Package },
   { k: "shipped", l: "Shipped", icon: Package },
   { k: "out_for_delivery", l: "Out for delivery", icon: Truck },
   { k: "delivered", l: "Delivered", icon: Home },

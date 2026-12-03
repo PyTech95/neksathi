@@ -119,14 +119,14 @@ export default function AdminQR() {
     <div className="page" data-testid="admin-qr-page">
       <div className="container-nk">
         <h1 style={{ fontSize: 32, marginBottom: 4 }}><QrCode size={26} style={{ verticalAlign: "-4px" }} /> QR <span className="neon">stickers</span></h1>
-        <p className="muted" style={{ marginBottom: 22 }}>Make QR stickers, give them to distributors, print them and see where each one is.</p>
+        <p className="muted" style={{ marginBottom: 22 }}>Make boxes of QR stickers, give a box to a distributor, answer activation requests and see where each sticker is.</p>
 
         <PacketDesk vendors={vendors} onChange={() => { loadBatches(); loadInv(statusF, q, skip, limit); }} />
 
         <div className="grid grid-2" style={{ alignItems: "start", marginBottom: 18 }}>
           {/* Generate */}
           <div className="glass card-pad" style={{ padding: 22 }}>
-            <h2 style={{ fontSize: 20, marginBottom: 4 }}>Quick batch (no packets or boxes)</h2>
+            <h2 style={{ fontSize: 20, marginBottom: 4 }}>Quick batch (loose stickers, no box)</h2>
             <p className="muted" style={{ fontSize: 12.5, marginBottom: 12 }}>One sticker for one QR, ready to use at once. For an organisation's tags or a small test. For shop stock use <b>New print job</b> above.</p>
             <form onSubmit={generate}>
               <div className="field"><label>How many (max 10,000)</label><input className="input" type="number" min={1} max={10000} value={gen.count} onChange={(e) => setGen({ ...gen, count: e.target.value })} data-testid="gen-count" /></div>

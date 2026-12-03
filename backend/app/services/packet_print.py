@@ -82,6 +82,43 @@ def _page(title: str, sub: str, css: str, body: str) -> str:
 """
 
 
+_GRID_CSS = """
+  .top { border: 0.6mm solid #111; border-radius: 4mm; padding: 5mm; background: #fff; display: flex; gap: 6mm; align-items: center;
+    margin: 0 0 5mm; page-break-inside: avoid; break-inside: avoid; }
+  .top img { width: 44mm; height: 44mm; flex: 0 0 44mm; }
+  .top .brand { font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #b3122f; }
+  .top .no { font-size: 26px; font-weight: 900; margin: 1mm 0; }
+  .top .ln { font-size: 12.5px; line-height: 1.5; }
+  .top .how { font-size: 11px; margin-top: 2mm; font-weight: 700; }
+  .next { font-size: 12px; margin: 0 0 3mm; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+  .grid img { width: 100%; display: block; border-radius: 2mm; page-break-inside: avoid; break-inside: avoid; }
+"""
+
+
+def build_sticker_sheet(job: dict, box: dict, stickers: List[dict], base_url: str, sheet: int = 1, sheets: int = 1) -> str:
+    """The print file of one box when every sticker has its own QR: the box's
+    label on top (it goes on the outside of the box), then the stickers, four in
+    a row. Nothing readable is printed on a sticker. ``stickers`` carry `image`
+    (a data URI of the finished sticker)."""
+    n = len(stickers)
+    total = int(box.get("count") or n)
+    what = product_text(box.get("product_type") or job.get("product_type"), box.get("product_subtype") or job.get("product_subtype"))
+    if sheet <= 1:
+        url = f'{base_url}/admin/qr?box={box["box_no"]}'
+        head = (f'<div class="top"><img src="{_qr_data_uri(url)}" alt=""/><div>'
+                f'<div class="brand">Nek Sathi · box label</div><div class="no mono">{escape(box["box_no"])}</div>'
+                f'<div class="ln">{escape(what)} · <b>{_n(total, "sticker")}</b> · print job {escape(str(job.get("job_no")))}</div>'
+                f'<div class="how">Cut out this label and stick it on the outside of the box. Cut the stickers below and put all of them in that box.</div>'
+                f'</div></div>')
+    else:
+        head = f'<div class="next">Box <span class="mono">{escape(box["box_no"])}</span> · sheet {sheet} of {sheets}: these stickers go in the same box.</div>'
+    grid = "".join(f'<img src="{p["image"]}" alt=""/>' for p in stickers)
+    title = f'Nek Sathi · {box["box_no"]} · stickers' + (f" · sheet {sheet} of {sheets}" if sheets > 1 else "")
+    sub = f"{_n(n, 'sticker')} on this sheet. Every sticker has its own QR. Keep the stickers of one box together."
+    return _page(title, sub, _GRID_CSS, f'{head}<div class="grid">{grid}</div>')
+
+
 def product_text(ptype: str | None, subtype: str | None) -> str:
     kind = {"vehicle": "Vehicle QR", "tag": "Tag QR", "card": "Digital card"}.get(ptype or "", "Safety QR")
     return f"{subtype} · {kind}" if subtype else kind
@@ -137,7 +174,8 @@ def build_box_labels(job: dict, boxes: List[dict], base_url: str) -> str:
             f'<div class="bx"><img src="{_qr_data_uri(url)}" alt=""/><div>'
             f'<div class="brand">Nek Sathi · box</div><div class="no mono">{escape(b["box_no"])}</div>'
             f'<div class="ln">{escape(product_text(b.get("product_type"), b.get("product_subtype")))}<br/>'
-            f'<b>{int(b.get("count") or 0)} packets</b> · {_n(int(b.get("sticker_count") or 1), "sticker")} in each<br/>'
+            + (f'<b>{_n(int(b.get("count") or 0), "sticker")}</b><br/>' if int(b.get("sticker_count") or 1) == 1 else
+               f'<b>{int(b.get("count") or 0)} packets</b> · {_n(int(b.get("sticker_count") or 1), "sticker")} in each<br/>') +
             f'<span class="mono">{escape(str(b.get("first_serial")))}</span><br/>to <span class="mono">{escape(str(b.get("last_serial")))}</span><br/>'
             f'Print job {escape(str(job.get("job_no")))}</div>'
             f'<div class="warn">Scan this label in the admin panel to receive the box or give it to a distributor.</div></div></div>')
@@ -151,6 +189,31 @@ def build_job_slip(job: dict, boxes: List[dict]) -> str:
         f'<td class="mono">{escape(str(b.get("first_serial")))}</td><td class="mono">{escape(str(b.get("last_serial")))}</td><td></td></tr>'
         for b in boxes)
     sc = int(job.get("sticker_count") or 1)
+    if sc == 1:
+        # every sticker has its own QR: boxes of loose stickers, no packets
+        heads = "<tr><th>Box</th><th>Stickers</th><th>Packed (count)</th></tr>"
+        rows1 = "".join(f'<tr><td class="mono"><b>{escape(b["box_no"])}</b></td><td>{int(b.get("count") or 0)}</td><td></td></tr>' for b in boxes)
+        body = f"""<div class="slip">
+  <h2>Print job <span class="mono">{escape(str(job.get("job_no")))}</span></h2>
+  <div>{escape(product_text(job.get("product_type"), job.get("product_subtype")))}{(" · " + escape(job["label"])) if job.get("label") else ""}</div>
+  <div style="margin-top:2mm;font-size:13px"><b>{_n(int(job.get("packets") or 0), "sticker")}</b> · <b>{_n(len(boxes), "box")}</b> of {int(job.get("box_size") or 0)} · every sticker has its own QR</div>
+  <ol>
+    <li>Each box has its own print file. Print the files one box at a time.</li>
+    <li>The label at the top of the first sheet is that box's label. Cut it out and stick it on the outside of the box.</li>
+    <li>Cut the stickers and put all stickers of that file in that one box. Never mix the stickers of two boxes.</li>
+    <li>If a sheet is spoiled, tear it up and print that sheet again. Never send two copies of the same sticker.</li>
+    <li>Send back every box with this slip. Write the count packed in the last column.</li>
+  </ol>
+  <ol style="font-size:12.5px">
+    <li>हर box की अपनी print file है। एक बार में एक ही box की file छापें।</li>
+    <li>पहली sheet के ऊपर वाला label उसी box का है: उसे काटकर box के बाहर चिपकाएँ।</li>
+    <li>उस file के सारे sticker काटकर उसी box में डालें। दो box के sticker आपस में कभी न मिलाएँ।</li>
+    <li>Sheet खराब हो तो उसे फाड़ दें और वही sheet दोबारा छापें। एक ही sticker की दो copy कभी न भेजें।</li>
+  </ol>
+  <table><thead>{heads}</thead><tbody>{rows1}</tbody></table>
+  <div class="sign"><div>Packed by (press)</div><div>Date</div><div>Received by (Nek Sathi)</div></div>
+</div>"""
+        return _page(f'Nek Sathi · {job.get("job_no", "Print job")} · job slip', "Send this slip to the press with the files.", _SLIP_CSS, body)
     body = f"""<div class="slip">
   <h2>Print job <span class="mono">{escape(str(job.get("job_no")))}</span></h2>
   <div>{escape(product_text(job.get("product_type"), job.get("product_subtype")))}{(" · " + escape(job["label"])) if job.get("label") else ""}</div>

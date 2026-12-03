@@ -30,7 +30,7 @@ from app.utils import new_id, now_utc, safe_regex
 from app.services import comms
 from app.services.first_scan import FIRST_SCAN_TIMES
 from app.services import sticker
-from app.services.stock_qr import find_stock_qr
+from app.services.stock_qr import check_sticker_count, find_stock_qr, slots_for, sticker_total
 from app.services import wallet as W
 from app.services import payments as PAY
 
@@ -1356,9 +1356,11 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
     items = []
     async for o in db.qr_orders.find(filt).sort("created_at", -1).skip(int(skip)).limit(min(int(limit), 100)):
         u = await db.users.find_one({"id": o["user_id"]}, {"_id": 0, "name": 1, "email": 1, "phone": 1})
+        veh = await db.vehicles.find_one({"id": o["vehicle_id"]}, {"vehicle_type": 1}) if o.get("vehicle_id") else None
         items.append({
             "id": o["id"], "status": o["status"],
             "product_type": o.get("product_type", "vehicle"), "tag_type": o.get("tag_type"),
+            "vehicle_type": (veh or {}).get("vehicle_type"),      # a bike may take a third sticker (helmet)
             "number_plate": o.get("number_plate"),
             "plan_name": o.get("plan_name"), "amount_paise": o.get("amount_paise"),
             "paid": bool(o.get("paid")), "address": o.get("address"), "refunded": bool(o.get("refunded")),
@@ -1367,6 +1369,7 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
             "sticker_ready": o.get("status") in STICKER_READY,
             "sticker_code": o.get("sticker_code"),
             "packet_serial": o.get("packet_serial"), "packet_box_no": o.get("packet_box_no"),
+            "packet_serials": o.get("packet_serials") or ([o["packet_serial"]] if o.get("packet_serial") else []),
             "sticker_count": o.get("sticker_count"),
             "courier": o.get("courier"), "tracking_no": o.get("tracking_no"), "tracking_url": o.get("tracking_url"),
             "shipment": _ship_public(o, admin=True), "user_id": o.get("user_id"),
@@ -1692,6 +1695,9 @@ class AssignStartIn(BaseModel):
     # (no sticker). Older app builds send nothing and mean "vehicle".
     kind: Literal["vehicle", "tag", "service"] = "vehicle"
     serial_no: Optional[str] = None            # not needed for a safety service
+    # The other stickers of the same vehicle or tag: every sticker has its own QR,
+    # a vehicle takes two (front, back; a bike may add the helmet) and a tag one or two.
+    extra_serials: List[str] = Field(default_factory=list, max_length=4)
     # Optional so older app builds (which don't send it) keep working.
     customer_name: Optional[str] = Field(default=None, max_length=80)
     customer_mobile: str = Field(min_length=6, max_length=20)
@@ -1709,6 +1715,7 @@ class AssignStartIn(BaseModel):
 
 
 LOW_BALANCE_MSG = "Low wallet balance. Recharge your wallet to activate this plan."
+SAME_STICKER_MSG = "The same sticker was scanned twice. Scan a different sticker for each place."
 
 
 def _clean_plate(p: str) -> str:
@@ -1759,6 +1766,24 @@ async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_
         if not plan:
             raise HTTPException(404, "This safety service plan is not on sale.")
         extra = {"services": [k for k in (plan.get("services") or [])]}
+    extras: list = []
+    if kind != "service":
+        seen = {inv["id"]}
+        for raw in body.extra_serials or []:
+            if not (raw or "").strip():
+                continue
+            x, problem = await find_stock_qr(db, raw, user["vendor_id"])
+            if problem:
+                raise HTTPException(problem[0], problem[1])
+            if x["id"] in seen:
+                raise HTTPException(409, SAME_STICKER_MSG)
+            seen.add(x["id"])
+            extras.append(x)
+        wrong = check_sticker_count(kind, body.vehicle_type if kind == "vehicle" else None, 1 + len(extras), sticker_total([inv, *extras]))
+        if wrong:
+            raise HTTPException(422, wrong)
+        extra["extra_inv_ids"] = [x["id"] for x in extras]
+        extra["extra_serials"] = [x["serial_no"] for x in extras]
     price = int(plan.get("price_cents") or 0)
     mode = "online" if (body.payment_mode or "").strip().lower() == "online" else "cash"
     s = await W.money_settings()
@@ -1782,7 +1807,7 @@ async def dealer_assign_start(body: AssignStartIn, user: dict = Depends(require_
         "plan_price_paise": price, "payment_mode": mode,
         "created_at": now_utc(), "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MIN), "used": False})
     sent = await _otp_send(phone)
-    return {"assign_id": aid, "kind": kind, "mobile": phone, "plan_name": plan["name"],
+    return {"assign_id": aid, "kind": kind, "mobile": phone, "plan_name": plan["name"], "stickers": (1 + len(extras)) if inv else 0,
             "channel": sent["channel"], "dev_code": sent["dev_code"],
             "payment_mode": mode, "plan_price_paise": price,
             "wallet_enforced": bool(s["wallet_enforced"]), "wallet_after_paise": wallet_after}
@@ -1827,7 +1852,10 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
     ref = {"assign_id": ar["id"], "kind": kind, "serial_no": ar.get("serial_no"), "number_plate": ar.get("number_plate"),
            "plan_name": plan.get("name"), "payment_mode": mode}
     hold, prev_status, vid, tid, svc_before, svc_done = None, None, None, None, None, False
-    overflowed = False       # a company-stock packet was counted as this distributor's
+    extra_done: list = []     # the other stickers of this vehicle or tag that were taken
+    slot_keys = [k for k, _, _ in slots_for(kind, ar.get("vehicle_type"))] if kind != "service" else []
+    # A sticker a customer asked for is kept for that request; any other sale needs a free one.
+    free = {"status": "sold", "hold_request_id": ar.get("request_id")}
     try:
         if s["wallet_enforced"] and mode == "cash":
             try:
@@ -1838,12 +1866,22 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
                 raise HTTPException(402, LOW_BALANCE_MSG)
         if kind != "service":
             inv = await db.qr_inventory.find_one_and_update(
-                {"id": ar["inv_id"], "status": {"$nin": ["assigned", "blocked", "printing"]}},
+                {"id": ar["inv_id"], **free},
                 {"$set": {"status": "assigned", "assigned_at": now_utc(), "product_type": kind}})
             if inv is None:
                 raise HTTPException(409, "This QR is already activated")
             prev_status = inv["status"]
-        cust = await find_user_by_phone(ar["mobile"], db)       # the customer's own account, if they have one
+            for n, xid in enumerate(ar.get("extra_inv_ids") or []):
+                x = await db.qr_inventory.find_one_and_update(
+                    {"id": xid, **free},
+                    {"$set": {"status": "assigned", "assigned_at": now_utc(), "product_type": kind,
+                              "linked_qr_id": ar["qr_id"], "slot": slot_keys[n + 1] if n + 1 < len(slot_keys) else "extra"}})
+                if x is None:
+                    raise HTTPException(409, "One of the stickers is already activated. Scan another one.")
+                extra_done.append(xid)
+        # the customer's own account: the one that asked (a request from the app), else by mobile number
+        cust = (await db.users.find_one({"id": ar["customer_user_id"]})) if ar.get("customer_user_id") else None
+        cust = cust or await find_user_by_phone(ar["mobile"], db)
         given_name = ar.get("customer_name")
         if not cust:
             digits = "".join(ch for ch in ar["mobile"] if ch.isdigit()) or new_id()[:10]
@@ -1884,15 +1922,12 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
             exp = await start_service(cust["id"], plan, vendor_id=vendor_id)
             svc_done = True
         if kind != "service":
-            inv_set = {"assigned_to_user_id": cust["id"]}
-            if vendor_id and not inv.get("sold_vendor_id"):
-                # A packet from company stock that was never given to this distributor: the sale
-                # stands, the packet is counted as theirs, and the admin sees it in a separate list.
-                _v = await db.vendors.find_one({"id": vendor_id}, {"name": 1})
-                inv_set.update({"sold_vendor_id": vendor_id, "sold_to_vendor": (_v or {}).get("name"),
-                                "sold_at": now_utc(), "overflow": True})
-                overflowed = True
-            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": inv_set})
+            # every sticker of this item: whose it is now, which item, and who activated it
+            await db.qr_inventory.update_many(
+                {"id": {"$in": [ar["inv_id"], *extra_done]}},
+                {"$set": {"assigned_to_user_id": cust["id"], "item_id": vid or tid, "used_by_vendor_id": vendor_id},
+                 "$unset": {"hold_request_id": ""}})
+            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": {"slot": slot_keys[0] if slot_keys else "main"}})
         await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {
             "vehicle_id": vid, "tag_id": tid, "customer_id": cust["id"], "payment_id": payment_id,
             "service_expires_at": exp if kind == "service" else None,
@@ -1910,12 +1945,12 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
                 await db.user_services.update_one({"id": svc_before["id"]}, {"$set": {"expires_at": svc_before.get("expires_at")}})
             else:
                 await db.user_services.delete_one({"user_id": cust["id"], "plan_id": plan.get("id")})
+        back = {"assigned_at": "", "assigned_to_user_id": "", "item_id": "", "used_by_vendor_id": "", "slot": "", "linked_qr_id": ""}
+        keep = {"hold_request_id": ar["request_id"]} if ar.get("request_id") else {}
         if prev_status:
-            await db.qr_inventory.update_one({"id": ar["inv_id"]},
-                                             {"$set": {"status": prev_status}, "$unset": {"assigned_at": ""}})
-        if overflowed:
-            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": {"sold_vendor_id": None, "sold_to_vendor": None, "sold_at": None},
-                                                                    "$unset": {"overflow": ""}})
+            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": {"status": prev_status, **keep}, "$unset": back})
+        if extra_done:
+            await db.qr_inventory.update_many({"id": {"$in": extra_done}}, {"$set": {"status": "sold", **keep}, "$unset": back})
         await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {"used": False}})
         raise
     await db.otp_codes.delete_many({"phone": ar["mobile"]})
@@ -1931,6 +1966,7 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
     except Exception:
         pass        # the plan is active; bookkeeping must never undo it
     return {"ok": True, "kind": kind, "vehicle_id": vid, "tag_id": tid, "qr_id": ar.get("qr_id"), "customer_id": cust["id"],
+            "stickers": (1 + len(extra_done)) if kind != "service" else 0,
             "plan_name": plan.get("name"), "expires_at": exp.isoformat(), "payment_mode": mode,
             "commission_paise": int(earned.get("own_paise") or 0),
             "wallet_balance_paise": (await W.balance("dealer", vendor_id)) if s["wallet_enforced"] else None}

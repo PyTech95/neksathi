@@ -7,8 +7,8 @@ import { Package, QrCode, ChevronRight } from "lucide-react";
 const STATUS = {
   pending_payment: { l: "Payment pending", c: "pill-warn" },
   paid: { l: "Paid", c: "pill-ok" },
-  generating: { l: "QR generating", c: "pill-info" },
-  printed: { l: "Printed", c: "pill-info" },
+  generating: { l: "Being prepared", c: "pill-info" },
+  printed: { l: "Ready to send", c: "pill-info" },
   shipped: { l: "Shipped", c: "pill-info" },
   out_for_delivery: { l: "Out for delivery", c: "pill-info" },
   delivered: { l: "Delivered", c: "pill-ok" },

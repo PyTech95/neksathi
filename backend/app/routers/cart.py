@@ -224,6 +224,7 @@ FIND_MSG = {
     "blocked": "This sticker is blocked. Please contact the shop or Nek Sathi support.",
     "many": "More than one sticker has this code. Please scan the QR instead.",
     "printing": "This sticker is not ready to use yet. Please contact the shop or Nek Sathi support.",
+    "waiting": "This sticker is already waiting for approval.",
 }
 
 
@@ -245,10 +246,16 @@ async def qr_find(value: str = "", user: dict = Depends(current_user)):
     if not inv:
         return {"ok": False, "reason": "none", "message": FIND_MSG["none"]}
     status = inv.get("status") or ""
+    if inv.get("void"):
+        status = "blocked"
     if status in ("assigned", "blocked", "printing"):
         return {"ok": False, "reason": status, "message": FIND_MSG[status], "serial_no": inv.get("serial_no")}
+    if inv.get("hold_request_id"):
+        return {"ok": False, "reason": "waiting", "message": FIND_MSG["waiting"], "serial_no": inv.get("serial_no")}
     vendor = await db.vendors.find_one({"id": inv.get("sold_vendor_id")}, {"name": 1}) if inv.get("sold_vendor_id") else None
     return {"ok": True, "serial_no": inv.get("serial_no"), "status": status,
+            # from a distributor's box: it is activated after that distributor accepts the request
+            "needs_approval": bool(inv.get("sold_vendor_id")),
             "intended_type": inv.get("intended_type"), "intended_subtype": inv.get("intended_subtype"),
             "shop": (vendor or {}).get("name"),
             "org_name": inv.get("org_name")}

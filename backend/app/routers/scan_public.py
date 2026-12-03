@@ -239,7 +239,8 @@ async def public_claim_preview(serial_no: str):
     if not d:
         raise HTTPException(status_code=404, detail="Serial not found")
     if d["status"] == "assigned":
-        return {"status": "assigned", "product_type": d.get("product_type"), "qr_id": d["qr_id"]}
+        # A vehicle or tag has several stickers, each with its own QR: all of them open the same item.
+        return {"status": "assigned", "product_type": d.get("product_type"), "qr_id": d.get("linked_qr_id") or d["qr_id"]}
     if d["status"] == "printing":
         # Not received from the press yet: to the person scanning it is a sticker that cannot be used.
         return {"status": "blocked", "serial_no": d["serial_no"], "not_ready": True}
@@ -266,10 +267,44 @@ async def qr_claim(body: ClaimIn, user: dict = Depends(current_user)):
         org = await db.organizations.find_one({"id": d["org_id"]})
         if org is not None and org.get("active") is False:
             raise HTTPException(status_code=403, detail="This organization's tags are deactivated. Please contact the organization.")
+    if d.get("void"):
+        raise HTTPException(status_code=409, detail="This sticker cannot be used. Please contact the shop or Nek Sathi support.")
+    if d.get("hold_request_id"):
+        raise HTTPException(status_code=409, detail="This sticker is already waiting for approval.")
+    if d.get("sold_vendor_id"):
+        # A sticker from a distributor's box is activated only after that distributor
+        # accepts it (POST /me/activations); nothing is set up here.
+        raise HTTPException(status_code=409, detail="This sticker is activated after approval. Update the Nek Sathi app and send it for approval.")
     p = body.payload or {}
     new_qr = d["qr_id"]
     new_doc_id = new_id()
     now = now_utc()
+    # The other stickers of the same vehicle or tag (company stock only, each used once).
+    extras, seen = [], {d["id"]}
+    for raw in body.extra_serials or []:
+        if not (raw or "").strip():
+            continue
+        from app.services.stock_qr import read_value
+        _k, _v = read_value(raw[:300])
+        x = (await db.qr_inventory.find_one({"serial_no": _v}) or await db.qr_inventory.find_one({"serial_no": _v.upper()})) if _k == "serial" else None
+        if not x or x["id"] in seen or x.get("status") != "unclaimed" or x.get("sold_vendor_id") or x.get("void") \
+                or x.get("hold_request_id") or x.get("org_id") != d.get("org_id"):
+            raise HTTPException(status_code=409, detail="One of the other stickers cannot be used here. Scan a different one.")
+        seen.add(x["id"])
+        extras.append(x)
+    # Take the stickers first, each only if it is still free: one sticker can never go to two people.
+    taken = []
+    for n, x in enumerate([d, *extras]):
+        res = await db.qr_inventory.update_one(
+            {"id": x["id"], "status": x["status"], "hold_request_id": None},
+            {"$set": {"status": "assigned", "assigned_to_user_id": user["id"], "assigned_at": now, "product_type": body.product_type,
+                      "item_id": new_doc_id, **({"linked_qr_id": new_qr} if n else {})}})
+        if res.modified_count != 1:
+            for t in taken:
+                await db.qr_inventory.update_one({"id": t["id"]}, {"$set": {"status": t["status"]},
+                                                 "$unset": {"assigned_to_user_id": "", "assigned_at": "", "item_id": "", "linked_qr_id": ""}})
+            raise HTTPException(status_code=409, detail="This QR is already claimed")
+        taken.append(x)
     if body.product_type == "vehicle":
         _brand = (p.get("brand") or "").strip() or None
         _model = (p.get("model") or "").strip() or None
@@ -310,11 +345,4 @@ async def qr_claim(body: ClaimIn, user: dict = Depends(current_user)):
             "accent": p.get("accent"), "photo_base64": p.get("photo_base64"),
             "created_at": now,
         })
-    await db.qr_inventory.update_one(
-        {"id": d["id"]},
-        {"$set": {
-            "status": "assigned", "assigned_to_user_id": user["id"],
-            "assigned_at": now, "product_type": body.product_type,
-        }},
-    )
-    return {"ok": True, "product_type": body.product_type, "qr_id": new_qr, "id": new_doc_id}
+    return {"ok": True, "product_type": body.product_type, "qr_id": new_qr, "id": new_doc_id, "stickers": len(taken)}
