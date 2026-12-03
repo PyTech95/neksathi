@@ -1,3 +1,30 @@
+# December 2026: a tag sticker carries the tag's own name; admin can add a kind with "+"
+
+**The problem:** tag stickers all carried the same words. A stock sticker for keys, a bag or a wallet looked the same, and a customer's own tag sticker said "IF FOUND, PLEASE RETURN" for most tags.
+
+**Now the red band of a tag sticker says what it is for:**
+
+| Kind chosen | On the sticker |
+|---|---|
+| Keys | **Key Safety QR** |
+| Wallet / Documents | **Wallet Safety QR** |
+| Luggage / Bag | **Bag Safety QR** |
+| Pet | **Pet Safety QR** |
+| Mobile / Gadget | **Mobile Safety QR** |
+| Child / Kid | **Child Safety QR** |
+| Elderly / Senior | **Senior Safety QR** |
+| Cycle | **Cycle Safety QR** |
+| Other | Safety QR Tag |
+
+- A vehicle sticker is unchanged: it says **Vehicle Safety QR** (Car, Bike and the others).
+- This is used everywhere a tag sticker is made: a print job's box file, the older quick batch (its tag stickers used to say "Vehicle Safety QR"), a customer's own tag sticker and an order's sticker.
+
+**"+" to add a kind** (Admin → QR stickers → Stickers and boxes → New print job): next to **Kind** there is a **+** button. Type a name, for example Helmet, and press Add. The kind is kept for next time, sits in the list before "Other", and its stickers say "Helmet Safety QR". The form shows **Printed on the sticker: …** for the kind chosen. A kind you added can be removed with **Remove this kind**; the built-in kinds stay.
+
+API: `GET/POST/DELETE /admin/qr/kinds` (admin only). Added kinds are kept in `app_settings` (`sticker_kinds`).
+
+Tests: 35 new backend tests (`tests/test_sticker_kinds.py`), 3 frontend tests, and a browser journey of 20 checks at 1366 px and 360 px dark. The words can be changed in one place (`app/services/sticker_kinds.py`).
+
 # December 2026: Safety and Family pages are short now: every part opens on a tap
 
 **Where:** Safety and Family (app and website).

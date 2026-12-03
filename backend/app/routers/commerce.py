@@ -212,27 +212,13 @@ async def _unique_sticker_code() -> str:
     return sticker.new_sticker_code()
 
 
-# Per-type headline printed on a tag sticker's header band, so a glance tells what
-# the QR is for (emergency vs lost-and-found vs door) instead of every tag looking
-# the same. Vehicles keep the template's own header (title stays None).
-_TAG_STICKER_TITLE = {
-    "person": "IN CASE OF EMERGENCY",
-    "kid": "IN CASE OF EMERGENCY",
-    "patient": "IN CASE OF EMERGENCY",
-    "staff": "STAFF ID",
-    "pet": "LOST PET — PLEASE HELP",
-    "bag": "IF FOUND, PLEASE RETURN",
-    "luggage": "IF FOUND, PLEASE RETURN",
-    "keys": "IF FOUND, PLEASE RETURN",
-    "phone": "IF FOUND, PLEASE RETURN",
-    "laptop": "IF FOUND, PLEASE RETURN",
-    "door": "SMART DOOR",
-    "other": "IF FOUND, PLEASE RETURN",
-}
-
-
+# The words on a tag sticker's red band: the tag's own name ("Key Safety QR",
+# "Bag Safety QR"), so a glance tells what the sticker is for. Before, most tag
+# types shared one line ("IF FOUND, PLEASE RETURN"). Vehicles keep the words of
+# the artwork (title stays None).
 def _tag_sticker_title(tag_type: Optional[str]) -> str:
-    return _TAG_STICKER_TITLE.get(tag_type or "", "SAFETY QR TAG")
+    from app.services.sticker_kinds import tag_sticker_title
+    return tag_sticker_title(tag_type)
 
 
 # --------------------------------------------------------------------------- referral (rupees) + customer wallet

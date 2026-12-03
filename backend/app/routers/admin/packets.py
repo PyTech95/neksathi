@@ -28,6 +28,8 @@ from app.db import db
 from app.security import require_admin
 from app.services.packet_print import build_box_labels, build_job_slip, build_packet_sheet, build_sticker_sheet
 from app.services.sticker import render_sticker
+from app.services import sticker_kinds as SK
+from app.services.sticker_kinds import sticker_title
 from app.services.stock_qr import check_sticker_count, read_value, slots_for, sticker_total
 from app.utils import new_id, now_utc, safe_regex
 
@@ -67,6 +69,11 @@ class PrintJobIn(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=300)
     number_on_sticker: bool = False                          # nothing readable is printed on a sticker
     ready_now: bool = True                                   # straight into company stock (False: wait for "Receive")
+
+
+class KindIn(BaseModel):
+    product_type: Literal["vehicle", "tag", "card"]
+    name: str = Field(min_length=1, max_length=40)
 
 
 class TicketIn(BaseModel):
@@ -304,6 +311,31 @@ async def _ticket(job_id: str, ticket: Optional[str]) -> dict:
     return row
 
 
+# ---------------------------------------------------------------- kinds (Car, Keys, Wallet ...)
+@router.get("/admin/qr/kinds")
+async def kinds_list(_: dict = Depends(require_admin)):
+    """The kinds to choose from in a print job, and what a sticker of each says."""
+    return await SK.all_kinds(db)
+
+
+@router.post("/admin/qr/kinds")
+async def kinds_add(body: KindIn, admin: dict = Depends(require_admin)):
+    """The "+" button: add a kind of your own (Helmet, Laptop bag ...)."""
+    try:
+        name = await SK.add_kind(db, body.product_type, body.name)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"added": name, "kinds": await SK.all_kinds(db)}
+
+
+@router.delete("/admin/qr/kinds")
+async def kinds_remove(product_type: Literal["vehicle", "tag", "card"], name: str, admin: dict = Depends(require_admin)):
+    """Remove a kind the admin added. Built-in kinds stay; stickers already made keep their kind."""
+    if not await SK.remove_kind(db, product_type, name):
+        raise HTTPException(404, "This kind is not one you added, so it cannot be removed.")
+    return {"removed": name, "kinds": await SK.all_kinds(db)}
+
+
 @router.get("/admin/qr/print-jobs/{job_id}/print.html")
 async def print_job_page(job_id: str, ticket: Optional[str] = None):
     """The print files of a job. Public by design, guarded by the short-lived ticket."""
@@ -323,16 +355,16 @@ async def print_job_page(job_id: str, ticket: Optional[str] = None):
     elif row.get("box_no"):
         filt["box_no"] = row["box_no"]
     base = _base_url()
-    title = None
-    if job.get("product_type") == "tag":
-        from app.routers.commerce import _tag_sticker_title
-        title = _tag_sticker_title(None)
+    # a tag sticker carries the name of its kind ("Key Safety QR"); a vehicle
+    # sticker keeps the words of the artwork
+    job_title = sticker_title(job.get("product_type"), job.get("product_subtype"))
     single = int(job.get("sticker_count") or 1) == 1 and bool(row.get("box_no")) and not row.get("serials")
     sheet = max(1, int(row.get("sheet") or 1))
     per = SHEET_STICKERS if single else SHEET_MAX_PACKETS
     packets = []
     async for d in db.qr_inventory.find(filt).sort("seq", 1).skip((sheet - 1) * per if single else 0).limit(per):
         url = f"{base}/claim/{d['serial_no']}"
+        title = sticker_title(d.get("intended_type"), d.get("intended_subtype")) if d.get("intended_type") else job_title
         png = render_sticker(url, title=title, serial=d["serial_no"] if job.get("number_on_sticker", True) else None)
         img = Image.open(io.BytesIO(png)).convert("RGB")
         img.thumbnail((460, 690))

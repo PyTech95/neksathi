@@ -14,11 +14,8 @@ import { openJobFile } from "@/lib/printSheet";
 import AdminModal from "@/components/AdminModal";
 import QrSerialScanner from "@/components/QrSerialScanner";
 
-const SUBTYPES = {
-  vehicle: ["Car", "Two-wheeler / Bike", "Tractor", "Commercial / Truck", "Auto / Rickshaw", "Other"],
-  tag: ["Pet", "Mobile / Gadget", "Child / Kid", "Elderly / Senior", "Luggage / Bag", "Keys", "Wallet / Documents", "Cycle", "Other"],
-  card: ["Personal", "Business"],
-};
+import { builtinKindRows, kindRows, PRODUCT_NAME } from "@/lib/stickerKinds";
+
 // Stickers one item takes when it is activated (a bike's third, for the helmet, is optional).
 const perItem = (type) => (type === "vehicle" ? 2 : 1);
 const many = (n, word) => `${Number(n || 0).toLocaleString("en-IN")} ${Number(n) === 1 ? word : word === "box" ? "boxes" : `${word}s`}`;
@@ -41,6 +38,10 @@ export default function PacketDesk({ vendors = [], onChange }) {
   const [jobs, setJobs] = useState(null);
   const [form, setForm] = useState(null);                 // the "New print job" box
   const [busy, setBusy] = useState("");
+  // Kinds to choose from (Car, Keys, Wallet ...): the built-in ones and those an admin added with "+".
+  const [kinds, setKinds] = useState(builtinKindRows);
+  const [kindNew, setKindNew] = useState(null);           // null: the "add a kind" line is closed
+  const [kindErr, setKindErr] = useState("");
   const [note, setNote] = useState(null);                 // {ok, text}
   const [files, setFiles] = useState(null);               // {job, boxes}: files for the press
   const [boxes, setBoxes] = useState({ items: [], total: 0, summary: {} });
@@ -99,6 +100,31 @@ export default function PacketDesk({ vendors = [], onChange }) {
   };
 
   // ---------------------------------------------------------------- print jobs
+  const loadKinds = useCallback(() => api.get("/admin/qr/kinds").then((r) => setKinds(kindRows(r.data))).catch(() => {}), []);
+  useEffect(() => { loadKinds(); }, [loadKinds]);
+  const kindList = form ? (kinds[form.product_type] || []) : [];
+  const kindNow = form ? kindList.find((k) => k.name === form.product_subtype) : null;
+  const addKind = async () => {
+    const name = (kindNew || "").trim();
+    if (name.length < 2 || busy) return;
+    setBusy("kind"); setKindErr("");
+    try {
+      const r = (await api.post("/admin/qr/kinds", { product_type: form.product_type, name })).data;
+      setKinds(kindRows(r.kinds)); setForm((f) => ({ ...f, product_subtype: r.added })); setKindNew(null);
+    } catch (e) { setKindErr(errText(e, "The kind could not be added. Please try again.")); }
+    finally { setBusy(""); }
+  };
+  const removeKind = async () => {
+    if (!kindNow?.custom || busy) return;
+    if (!window.confirm(`Remove "${kindNow.name}" from the list of kinds?\n\nStickers already made as "${kindNow.name}" stay as they are.`)) return;
+    setBusy("kind"); setKindErr("");
+    try {
+      const r = (await api.delete("/admin/qr/kinds", { params: { product_type: form.product_type, name: kindNow.name } })).data;
+      const rows = kindRows(r.kinds);
+      setKinds(rows); setForm((f) => ({ ...f, product_subtype: rows[f.product_type]?.[0]?.name || "" }));
+    } catch (e) { setKindErr(errText(e, "The kind could not be removed. Please try again.")); }
+    finally { setBusy(""); }
+  };
   const total = form ? Math.max(0, Number(form.packets) || 0) : 0;
   const makeJob = async (e) => {
     e.preventDefault(); setBusy("job"); setNote(null);
@@ -332,16 +358,36 @@ export default function PacketDesk({ vendors = [], onChange }) {
           <form onSubmit={makeJob}>
             <div className="grid grid-2">
               <div className="field"><label>What is it for?</label>
-                <select className="input" value={form.product_type} onChange={(e) => { const t = e.target.value; setForm({ ...form, product_type: t, product_subtype: SUBTYPES[t]?.[0] || "" }); }} data-testid="pd-type">
+                <select className="input" value={form.product_type} onChange={(e) => { const t = e.target.value; setForm({ ...form, product_type: t, product_subtype: kinds[t]?.[0]?.name || "" }); setKindNew(null); setKindErr(""); }} data-testid="pd-type">
                   <option value="vehicle">Vehicle</option><option value="tag">Tag (pet, bag, keys, child…)</option><option value="card">Digital card</option>
                 </select>
               </div>
-              <div className="field"><label>Kind</label>
-                <select className="input" value={form.product_subtype} onChange={(e) => setForm({ ...form, product_subtype: e.target.value })} data-testid="pd-subtype">
-                  {(SUBTYPES[form.product_type] || []).map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+              <div className="field"><label htmlFor="pd-subtype">Kind</label>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <select id="pd-subtype" className="input" style={{ flex: 1, minWidth: 0 }} value={form.product_subtype} onChange={(e) => setForm({ ...form, product_subtype: e.target.value })} data-testid="pd-subtype">
+                    {kindList.map((k) => <option key={k.name} value={k.name}>{k.name}</option>)}
+                  </select>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ flex: "0 0 auto" }} onClick={() => { setKindNew(""); setKindErr(""); }} aria-label="Add a kind of your own" title="Add a kind of your own" data-testid="pd-kind-add"><Plus size={16} /></button>
+                </div>
               </div>
             </div>
+            {kindNew !== null && (
+              <div className="field" data-testid="pd-kind-form"><label htmlFor="pd-kind-new">New kind for {PRODUCT_NAME[form.product_type] || "stickers"}</label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <input id="pd-kind-new" className="input" style={{ flex: "1 1 160px", minWidth: 0 }} value={kindNew} onChange={(e) => setKindNew(e.target.value)} maxLength={24} placeholder="e.g. Helmet" autoFocus
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addKind(); } }} data-testid="pd-kind-new" />
+                  <button type="button" className="btn btn-primary btn-sm" onClick={addKind} disabled={busy === "kind" || kindNew.trim().length < 2} data-testid="pd-kind-save">{busy === "kind" ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Add</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setKindNew(null); setKindErr(""); }} data-testid="pd-kind-cancel">Cancel</button>
+                </div>
+              </div>
+            )}
+            {kindErr && <p style={{ color: "var(--danger)", fontSize: 13.5, margin: "-4px 0 10px" }} role="alert" data-testid="pd-kind-error">{kindErr}</p>}
+            {(kindNow?.title || kindNow?.custom) && (
+              <p className="muted" style={{ fontSize: 13, margin: "-4px 0 12px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} data-testid="pd-kind-title">
+                {kindNow.title && <span>Printed on the sticker: <b style={{ color: "var(--text)" }}>{kindNow.title}</b></span>}
+                {kindNow.custom && <button type="button" className="btn btn-ghost btn-sm" onClick={removeKind} disabled={busy === "kind"} data-testid="pd-kind-remove">Remove this kind</button>}
+              </p>
+            )}
             <div className="grid grid-2">
               <div className="field"><label>How many stickers (max 20,000)</label><input className="input" type="number" min={1} max={20000} value={form.packets} onChange={(e) => setForm({ ...form, packets: e.target.value })} required data-testid="pd-packets" /></div>
               <div className="field"><label>Stickers in one box</label><input className="input" type="number" min={1} max={10000} value={form.box_size} onChange={(e) => setForm({ ...form, box_size: e.target.value })} required data-testid="pd-box-size" /></div>

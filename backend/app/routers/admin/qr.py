@@ -11,6 +11,7 @@ from PIL import Image
 from app.services.sticker_html import build_sticker_html, build_sticker_sheet_images
 from app.services.sticker_html import VARIANTS as STICKER_VARIANTS
 from app.services.sticker import render_sticker, new_sticker_code
+from app.services.sticker_kinds import sticker_title
 from app.db import db
 from app.schemas import BulkGenerateIn, AssignDealerIn
 from app.security import require_admin
@@ -197,7 +198,9 @@ async def admin_qr_batch_stickers(
         if not code:
             code = new_sticker_code()
             await db.qr_inventory.update_one({"id": d["id"]}, {"$set": {"code": code}})
-        png = render_sticker(f"{base}/claim/{d['serial_no']}", code)
+        # a tag sticker says what it is for ("Key Safety QR"); before, every sticker of a
+        # quick batch carried the vehicle words
+        png = render_sticker(f"{base}/claim/{d['serial_no']}", code, title=sticker_title(d.get("intended_type"), d.get("intended_subtype")))
         img = Image.open(io.BytesIO(png)).convert("RGB")
         img.thumbnail((460, 690))   # shrink for a light-weight print sheet
         buf = io.BytesIO(); img.save(buf, "JPEG", quality=85)  # JPEG keeps the sheet small; QR scans fine (ERROR_CORRECT_H)

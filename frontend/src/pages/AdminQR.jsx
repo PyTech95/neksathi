@@ -6,16 +6,11 @@ import { openStickerSheet } from "@/lib/printSheet";
 import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, Store, Loader2 } from "lucide-react";
 import Pager from "@/components/Pager";
 import PacketDesk from "@/components/PacketDesk";
+import { builtinKindRows, kindRows, kindNames } from "@/lib/stickerKinds";
 
 const STATUS_LABEL = { printing: "At the press", unclaimed: "Available", sold: "With a distributor", assigned: "Activated", blocked: "Blocked" };
 const STATUS_COLOR = { printing: "#a855f7", unclaimed: "#e92546", sold: "#f5a524", assigned: "#10b981", blocked: "#ff3b5c" };
 
-// Sub-categories shown once a product type is chosen while generating.
-const SUBTYPES = {
-  vehicle: ["Car", "Two-wheeler / Bike", "Tractor", "Commercial / Truck", "Auto / Rickshaw", "Other"],
-  tag: ["Pet", "Mobile / Gadget", "Child / Kid", "Elderly / Senior", "Luggage / Bag", "Keys", "Wallet / Documents", "Cycle", "Other"],
-  card: ["Personal", "Business"],
-};
 
 export default function AdminQR() {
   const [batches, setBatches] = useState([]);
@@ -26,6 +21,9 @@ export default function AdminQR() {
   const [limit, setLimit] = useState(50);
   const [total, setTotal] = useState(0);
   const [gen, setGen] = useState({ count: 100, batch_label: "", product_type: "", product_subtype: "", org_name: "", org_id: "", vendor_id: "" });
+  // Kinds (Car, Keys, Wallet ...): the built-in ones and those an admin added in "New print job"
+  const [kinds, setKinds] = useState(builtinKindRows);
+  useEffect(() => { api.get("/admin/qr/kinds").then((r) => setKinds(kindRows(r.data))).catch(() => {}); }, []);
   const [orgs, setOrgs] = useState([]);
   const [vendors, setVendors] = useState([]);
   const [genBusy, setGenBusy] = useState(false);
@@ -139,11 +137,11 @@ export default function AdminQR() {
                   <option value="card">Digital card</option>
                 </select>
               </div>
-              {gen.product_type && SUBTYPES[gen.product_type] && (
+              {gen.product_type && kindNames(kinds, gen.product_type).length > 0 && (
                 <div className="field"><label>Category</label>
                   <select className="input" value={gen.product_subtype} onChange={(e) => setGen({ ...gen, product_subtype: e.target.value })} data-testid="gen-subtype">
                     <option value="">Any / not specified</option>
-                    {SUBTYPES[gen.product_type].map((s) => <option key={s} value={s}>{s}</option>)}
+                    {kindNames(kinds, gen.product_type).map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </div>
               )}
