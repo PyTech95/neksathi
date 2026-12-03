@@ -144,7 +144,7 @@ export default function PacketDesk({ vendors = [], onChange }) {
         </div>
       </div>
 
-      <ol className="muted" style={{ fontSize: 12.5, margin: "12px 0 14px", paddingLeft: 18, display: "grid", gap: 2 }} data-testid="pd-steps">
+      <ol className="muted" style={{ fontSize: 12.5, margin: "12px 0 14px", paddingLeft: 20, display: "grid", gap: 2, listStyle: "decimal" }} data-testid="pd-steps">
         <li><b>Make a print job.</b> The packet and box numbers are made here and never repeat.</li>
         <li><b>Send the files to the press.</b> One strip on the sheet is one packet.</li>
         <li><b>Receive the boxes.</b> Scan the box label and a packet from inside. Until then nothing in the box can be activated.</li>
