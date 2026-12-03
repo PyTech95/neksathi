@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import NekNative from "@/lib/neknative";
 import { appPathFromUrl, claimFromReferrer } from "@/lib/appLink";
+import { isCheckoutWaiting } from "@/lib/pay";
 
 const REF_DONE = "ns_install_ref_done";
 const wait = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
@@ -27,6 +28,9 @@ export default function DeepLinks() {
     const go = (url) => {
       const path = appPathFromUrl(url);
       if (!path || url === last) return false;
+      // Back from paying in the browser while the checkout screen is still open
+      // and waiting: that screen finishes the order, so stay on it.
+      if (path.startsWith("/pay/return") && isCheckoutWaiting()) return false;
       last = url;
       nav(path);
       return true;

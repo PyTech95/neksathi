@@ -28,6 +28,11 @@ describe("links into the app", () => {
     expect(appPathFromUrl("https://api.neksathi.in/scan/abc123")).toBe("/scan/abc123");
     expect(appPathFromUrl("neksathi://open/dashboard")).toBe("/dashboard");
     expect(appPathFromUrl("https://neksathi.in/admin")).toBe("");
+    // back from the payment page in the browser
+    expect(appPathFromUrl("neksathi://open/pay/return?order_id=ns_b12b5356259645e8bd9cc9838b6a")).toBe("/pay/return?order_id=ns_b12b5356259645e8bd9cc9838b6a");
+    expect(appPathFromUrl("neksathi://open/pay/return?order_id=x")).toBe("");
+    expect(appPathFromUrl("neksathi://open/pay/return?order_id=ns_abc123/../../admin")).toBe("");
+    expect(appPathFromUrl("neksathi://open/back")).toBe("");
     expect(appPathFromUrl("https://neksathi.in/claim/../../etc")).toBe("");
   });
 

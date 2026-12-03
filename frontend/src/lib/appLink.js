@@ -33,6 +33,9 @@ export function appPathFromUrl(url) {
   const pub = s.match(/[/](scan|t|c)[/]([A-Za-z0-9_-]{2,64})(?:[/?#]|$)/);
   if (pub) return `/${pub[1]}/${pub[2]}`;
   if (/[/]open[/]dashboard(?:[/?#]|$)/.test(s)) return "/dashboard";
+  // Back from the payment page in the browser ("neksathi://open/pay/return?order_id=ns_…").
+  const paid = s.match(/[/]open[/]pay[/]return[?]order_id=([A-Za-z0-9_-]{6,64})(?:[&#]|$)/);
+  if (paid) return `/pay/return?order_id=${paid[1]}`;
   return "";
 }
 

@@ -115,7 +115,7 @@ async def pay_cfg() -> dict:
 def _checkout_fields(prov: dict) -> dict:
     """What the browser needs to open the right checkout."""
     return {"provider": prov.get("provider"), "payment_session_id": prov.get("payment_session_id"),
-            "cf_mode": prov.get("cf_mode")}
+            "cf_mode": prov.get("cf_mode"), "pay_page": prov.get("pay_page")}
 
 
 PURCHASES_PAUSED_MSG = "Payments are paused for a short time. Please try again a little later."
@@ -144,9 +144,14 @@ async def _create_provider_order(amount_paise: int, receipt: str, customer: Opti
             return dry
         web, api = _public_base(), _api_base()
         try:
-            return await PAY.cashfree_create_order(
+            order = await PAY.cashfree_create_order(
                 amount_paise, customer or {}, return_url=f"{web}/pay/return" if web else None,
                 notify_url=f"{api}/api/payments/cashfree/webhook" if api else None)
+            # The Android app cannot open Cashfree from its own pages (their address is
+            # https://localhost, which Cashfree does not approve), so it pays on this
+            # page of the website, in the phone's browser.
+            order["pay_page"] = f"{web}/pay/start" if web.startswith("https://") else None
+            return order
         except ValueError as e:
             raise HTTPException(400, str(e))
         except Exception as e:

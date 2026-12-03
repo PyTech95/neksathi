@@ -1,3 +1,17 @@
+# December 2026: Cashfree payment from the Android app ("Broken Link! https://localhost/ is not enabled or approved")
+
+**What was wrong:** inside the app every page has the address `https://localhost`. Cashfree opens checkout only from an approved website address (`neksathi.in` is approved), so the pop-up inside the app showed "Broken Link". The website itself was fine.
+
+**The fix:** the app no longer opens Cashfree on its own page. On "Pay" it opens the website's new pay page (`https://neksathi.in/pay/start`) in the phone's browser; that page starts Cashfree's checkout from the approved address. After the payment Cashfree returns to `https://neksathi.in/pay/return`, which shows "Back to the Nek Sathi app" (English and Hindi) and opens the app. Back in the app, the same screen asks the server whether the order is paid (the server asks Cashfree) and finishes the order. If Android closed the app in between, the return link opens the app on the payment result page instead.
+
+- Works the same for every payment in the app: Buy a QR / cart, recharge, a distributor's customer payment and distributor wallet recharge.
+- Coming back without paying shows "Payment is not completed yet" and Pay can be tapped again.
+- The website keeps its pop-up checkout exactly as before. Razorpay is unchanged.
+- No new plugin and no change in the Android project (the `neksathi://open/…` link the app already had is used).
+- Needs both: the website deployed (new pages) and a new app build (the app's Pay button). An app build made before this change keeps showing the error.
+
+Files: `frontend/src/lib/pay.js`, `pages/PayStart.jsx` (new), `App.js`, `lib/appLink.js`, `components/DeepLinks.jsx`, `backend/app/routers/commerce.py` (`pay_page` in every checkout answer). Tests: 6 new frontend tests, 1 new backend test.
+
 # December 2026: packets, boxes and print jobs (sticker stock run like SIM cards)
 
 The problem: 5,000 stickers go to distributors in bundles, a vehicle needs 2 stickers (a bike 3 with the helmet), nothing readable was printed on a sticker, so nobody could say which sticker was with whom, and a distributor who sold past his bundle could not be counted.

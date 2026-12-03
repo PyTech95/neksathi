@@ -265,3 +265,24 @@ def test_razorpay_works_exactly_as_before_when_it_is_active(monkeypatch):
     made, bad, swapped, ok, calls = asyncio.run(go())
     assert made["provider"] == "razorpay" and made["key_id"] == "rzp_test_x" and made["payment_session_id"] is None
     assert bad == 400 and swapped == 400 and ok["ok"] and calls == []
+
+
+def test_the_app_gets_the_website_page_to_pay_on(monkeypatch):
+    """A page inside the Android app has the address https://localhost, which
+    Cashfree does not approve. The order carries the website's own pay page, and
+    Cashfree sends the customer back to the website's return page."""
+    db, fake = _db(monkeypatch)
+    monkeypatch.setenv("FRONTEND_URL", "https://neksathi.in/")
+    made = asyncio.run(cm.order_create(cm.OrderCreateIn(vehicle_id="VH1", plan_id="P999", address=ADDR), user=U))
+    assert made["pay_page"] == "https://neksathi.in/pay/start"
+    sent = fake.calls[0][2]
+    assert sent["order_meta"]["return_url"] == f"https://neksathi.in/pay/return?order_id={made['provider_order_id']}"
+    # no public https address on the server: no pay page is offered
+    db2, _ = _db(monkeypatch)
+    for k in ("FRONTEND_URL", "PUBLIC_WEB_URL", "PUBLIC_APP_URL"):
+        monkeypatch.delenv(k, raising=False)
+    made2 = asyncio.run(cm.order_create(cm.OrderCreateIn(vehicle_id="VH1", plan_id="P999", address=ADDR), user=U))
+    assert made2["pay_page"] is None and made2["payment_session_id"] == "session_abc123"
+    # Razorpay orders have none
+    _db(monkeypatch, active="razorpay")
+    assert cm._checkout_fields({"provider": "razorpay"})["pay_page"] is None

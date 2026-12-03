@@ -1,6 +1,6 @@
 import "@/App.css";
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getThemePref, resolveTheme, applyTheme } from "@/lib/theme";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { I18nProvider } from "@/lib/i18n";
@@ -32,6 +32,7 @@ import AdminWithdrawals from "@/pages/AdminWithdrawals";
 import AdminMoneySettings from "@/pages/AdminMoneySettings";
 import AdminReferrals from "@/pages/AdminReferrals";
 import PayReturn from "@/pages/PayReturn";
+import PayStart, { PayBackToApp, cameFromApp } from "@/pages/PayStart";
 import AdminContent from "@/pages/AdminContent";
 import AdminSecurity from "@/pages/AdminSecurity";
 import { BlogList, BlogPost } from "@/pages/Blog";
@@ -225,9 +226,19 @@ function GetApp() {
 }
 
 // Back from the payment gateway: customers and distributors both land here.
+// A payment that began in the app comes back in the phone's browser, where the
+// person is not logged in: they get "Back to the Nek Sathi app" and the app
+// confirms the payment.
 function PayReturnGate() {
   const { user, loading } = useAuth();
+  const [params] = useSearchParams();
+  const inBrowser = !Capacitor.isNativePlatform() && params.get("web") !== "1";
+  const back = <PayBackToApp orderId={params.get("order_id") || ""} />;
+  if (inBrowser && cameFromApp()) return back;
   if (loading) return <div className="spinner" data-testid="auth-loading" />;
+  // Not logged in on an Android phone: almost surely the app's payment (a browser
+  // that keeps nothing between pages loses the mark above).
+  if (!user && inBrowser && isAndroid()) return back;
   if (!user) return <Navigate to="/login" replace />;
   return <PayReturn />;
 }
@@ -277,6 +288,7 @@ function Shell() {
           <Route path="/documents" element={<Protected><Documents /></Protected>} />
           <Route path="/get-help" element={<Protected><HelpCenter /></Protected>} />
           <Route path="/pay/return" element={<PayReturnGate />} />
+          <Route path="/pay/start" element={<PayStart />} />
           <Route element={<Protected dealerOnly><DealerLayout /></Protected>}>
             <Route path="/dealer" element={<DealerDashboard />} />
             <Route path="/dealer/assign" element={<DealerAssign />} />
