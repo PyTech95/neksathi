@@ -6,6 +6,7 @@ import { isBlankFrame } from "./frame";
 import { Geolocation } from "@capacitor/geolocation";
 import { Camera, CameraResultType, CameraSource, CameraDirection } from "@capacitor/camera";
 import NekNative from "@/lib/neknative";
+import { fixPicker, watchError } from "./driveWatch";
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -46,6 +47,24 @@ export async function getPosition({ timeout = 8000, enableHighAccuracy = true } 
       },
       { timeout, enableHighAccuracy });
   });
+}
+
+// Location permission for a live watch, without waiting for a GPS fix (that wait
+// could be half a minute indoors, with nothing on the screen). In the app it asks
+// through the phone; in a browser the watch itself asks.
+export async function ensureLocationAllowed() {
+  if (!isNative) {
+    if (!navigator.geolocation) throw locErr("unsupported", "This device has no location.");
+    return true;
+  }
+  let perm;
+  try { perm = await Geolocation.checkPermissions(); }
+  catch (_) { throw locErr("off", "Your phone's location is turned off."); }
+  if (!perm || perm.location !== "granted") {
+    try { perm = await Geolocation.requestPermissions(); } catch (_) { /* counted as not allowed below */ }
+    if (!perm || perm.location !== "granted") throw locErr("permission", "Location permission is off for Nek Sathi.");
+  }
+  return true;
 }
 
 // User-facing text + whether we can deep-link to settings (native only).
@@ -215,9 +234,16 @@ export async function recordSosVideo({ seconds = 10, facingMode = "user" } = {})
 // speed_kmh}) on every update, for a live speedometer + moving map. speed_kmh
 // is the GPS-reported speed (null when the device doesn't provide one, so the
 // caller can fall back to distance/time). Returns an async stop() function.
-export async function startDriveWatch(onFix) {
-  const handle = (pos) => {
-    if (!pos || !pos.coords) return;
+// On Android the phone plugin gives a location only about every ten seconds
+// (its interval is fixed), which is far too slow for a speedometer: the number
+// on the screen stood still and the drive looked broken. So in the Android app
+// the WebView's own watch (about one fix a second) runs next to it and is used
+// while it delivers; the plugin's watch stays as the fallback.
+// onError(reason) gets "permission", "off" or "timeout" when a watch fails.
+export async function startDriveWatch(onFix, onError) {
+  const pick = fixPicker();
+  const handle = (pos, source) => {
+    if (!pos || !pos.coords || !pick(source, Date.now())) return;
     const sp = pos.coords.speed;
     onFix({
       latitude: pos.coords.latitude,
@@ -227,14 +253,22 @@ export async function startDriveWatch(onFix) {
       speed_kmh: (sp != null && sp >= 0) ? sp * 3.6 : null,
     });
   };
+  const fail = (err) => { if (onError) { try { onError(watchError(err)); } catch (_) {} } };
+  const stops = [];
   if (isNative) {
-    let wid = null;
-    try { wid = await Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15000 }, (pos) => { if (pos) handle(pos); }); } catch (_) {}
-    return async () => { try { if (wid) await Geolocation.clearWatch({ id: wid }); } catch (_) {} };
+    try {
+      const wid = await Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 10000, minimumUpdateInterval: 1000 }, (pos, err) => { if (pos) handle(pos, "plugin"); else if (err) fail(err); });
+      stops.push(async () => { try { if (wid) await Geolocation.clearWatch({ id: wid }); } catch (_) {} });
+    } catch (e) { fail(e); }
   }
-  let wid = null;
-  try { wid = navigator.geolocation.watchPosition(handle, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }); } catch (_) {}
-  return () => { try { if (wid != null) navigator.geolocation.clearWatch(wid); } catch (_) {} };
+  if ((!isNative || Capacitor.getPlatform() === "android") && navigator.geolocation) {
+    try {
+      // in the app the plugin's watch reports the errors; here only a browser's own are passed on
+      const wid = navigator.geolocation.watchPosition((pos) => handle(pos, "web"), (err) => { if (!isNative) fail(err); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+      stops.push(() => { try { navigator.geolocation.clearWatch(wid); } catch (_) {} });
+    } catch (_) {}
+  }
+  return async () => { for (const stop of stops) { try { await stop(); } catch (_) {} } };
 }
 
 // --- Active-SOS location tracking -------------------------------------------

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { loadLeaflet } from "@/lib/leaflet";
-import { getPosition, startDriveWatch } from "@/lib/native";
+import { ensureLocationAllowed, startDriveWatch, openLocationSettings, isNative } from "@/lib/native";
+import { gpsWait } from "@/lib/driveWatch";
 import { setDriveVehicle, backgroundLocationStatus } from "@/lib/bglocation";
 import { ArrowLeft, Navigation, Gauge, Play, Square, MapPin, Loader2 } from "lucide-react";
 
@@ -26,6 +27,10 @@ export default function Track() {
   const [speedAlerts, setSpeedAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [geoErr, setGeoErr] = useState("");
+  const [geoFix, setGeoFix] = useState(false);     // show "Open location settings" with the error (app only)
+  const [starting, setStarting] = useState(false); // Start Drive pressed, permission being asked
+  const [fixes, setFixes] = useState(0);           // GPS fixes of this drive
+  const [wait, setWait] = useState(null);          // null | "looking" | "slow" | "lost": what to tell the driver
   const [bgOn, setBgOn] = useState(false);
 
   const mapEl = useRef(null);
@@ -36,6 +41,7 @@ export default function Track() {
   const lastPtRef = useRef(null);  // { lat, lng, t }
   const emaRef = useRef(0);
   const drivingRef = useRef(false);
+  const sinceRef = useRef(0);      // when the drive started, then when the last fix came
 
   const loadData = useCallback(async () => {
     const [rv, rt, ra] = await Promise.all([
@@ -98,8 +104,10 @@ export default function Track() {
   // (throttled). Speed prefers the GPS value, falls back to distance/time, and
   // clamps tiny GPS drift to 0 when effectively stopped.
   const onFix = (fix) => {
-    setGeoErr("");
+    if (!drivingRef.current) return;
+    setGeoErr(""); setGeoFix(false);
     const now = Date.now();
+    sinceRef.current = now; setFixes((n) => n + 1); setWait(null);
     let kmh = fix.speed_kmh;
     const prev = lastPtRef.current;
     if (kmh == null && prev) {
@@ -124,30 +132,60 @@ export default function Track() {
     }
   };
 
-  const startDrive = async () => {
-    setGeoErr("");
-    try { await getPosition({ timeout: 8000 }); }      // prompt + warm up GPS
-    catch { setGeoErr("Couldn't get your location. Turn on GPS / location permission and try again."); return; }
-    lastPostRef.current = 0; lastPtRef.current = null; emaRef.current = 0;
-    setLiveTrack([]); setLiveSpeed(0);
-    drivingRef.current = true; setDriving(true);
-    try { setDriveVehicle(id); } catch { /* native only */ }   // keep the trail going if background sharing is on
-    stopRef.current = await startDriveWatch(onFix);
+  const GEO_TEXT = {
+    permission: "Nek Sathi is not allowed to use location. Allow location for the app, then press Start Drive again.",
+    off: "Location is turned off on this device. Turn on Location, then press Start Drive again.",
+    unsupported: "This device has no location, so a drive cannot be recorded here.",
   };
 
-  const stopDrive = async () => {
-    drivingRef.current = false; setDriving(false);
+  // A watch failed. No permission ends the drive with the reason, and so does
+  // "Location is off" when no fix ever came. Once fixes were coming, a failure is a
+  // lost signal (a tunnel, a basement): the drive goes on and the waiting line says so.
+  const onWatchError = (reason) => {
+    if (!drivingRef.current) return;
+    if (reason !== "permission" && !(reason === "off" && !lastPtRef.current)) return;
+    stopDrive(true);
+    setGeoErr(GEO_TEXT[reason]); setGeoFix(isNative);
+  };
+
+  // Start Drive answers at once. Before, it waited for a first GPS fix with nothing
+  // on the screen (in the app that wait had no limit and took up to half a minute
+  // indoors), so the button looked dead.
+  const startDrive = async () => {
+    if (starting || drivingRef.current) return;
+    setGeoErr(""); setGeoFix(false); setStarting(true);
+    try { await ensureLocationAllowed(); }
+    catch (e) { setGeoErr(GEO_TEXT[e?.reason] || GEO_TEXT.off); setGeoFix(isNative && e?.reason !== "unsupported"); setStarting(false); return; }
+    lastPostRef.current = 0; lastPtRef.current = null; emaRef.current = 0;
+    setLiveTrack([]); setLiveSpeed(null); setFixes(0); setWait("looking");
+    sinceRef.current = Date.now();
+    drivingRef.current = true; setDriving(true); setStarting(false);
+    try { setDriveVehicle(id); } catch { /* native only */ }   // keep the trail going if background sharing is on
+    const stop = await startDriveWatch(onFix, onWatchError);
+    if (drivingRef.current) stopRef.current = stop; else { try { await stop(); } catch { /* ignore */ } }   // stopped while the watch was starting
+  };
+
+  const stopDrive = async (quiet) => {
+    drivingRef.current = false; setDriving(false); setWait(null);
     try { setDriveVehicle(""); } catch { /* native only */ }
     if (stopRef.current) { try { const r = stopRef.current(); if (r && r.then) await r; } catch { /* ignore */ } stopRef.current = null; }
     setLiveSpeed(null);
+    if (quiet === true) { setLiveTrack([]); return; }
     await loadData();     // pull the persisted trail + any overspeed alerts
     setLiveTrack([]);
   };
 
+  // While driving: say so when no GPS fix has come for a while (indoors, a basement, Location just switched off).
+  useEffect(() => {
+    if (!driving) return undefined;
+    const id2 = setInterval(() => setWait(gpsWait(Date.now() - sinceRef.current, lastPtRef.current != null)), 1000);
+    return () => clearInterval(id2);
+  }, [driving]);
+
   const allPts = [...track, ...liveTrack];
   const latest = allPts[allPts.length - 1];
   const limit = vehicle?.speed_limit_kmh || 80;
-  const curSpeed = driving ? (liveSpeed ?? 0) : (latest ? Math.round(latest.speed_kmh || 0) : null);
+  const curSpeed = driving ? liveSpeed : (latest ? Math.round(latest.speed_kmh || 0) : null);   // "—" until the first fix of a drive
   const over = curSpeed != null && curSpeed > limit;
   const pings = track.length + liveTrack.length;
 
@@ -165,19 +203,32 @@ export default function Track() {
             <h1 style={{ fontSize: 32, marginTop: 12 }}>{vehicle?.number_plate || "Vehicle"}</h1>
           </div>
           {!driving ? (
-            <button className="btn btn-primary" onClick={startDrive} data-testid="start-drive-btn"><Play size={17} /> Start Drive</button>
+            <button className="btn btn-primary" onClick={startDrive} disabled={starting} aria-busy={starting} data-testid="start-drive-btn">{starting ? <Loader2 size={17} className="spin" /> : <Play size={17} />} {starting ? "Starting…" : "Start Drive"}</button>
           ) : (
-            <button className="btn" onClick={stopDrive} data-testid="stop-drive-btn" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)", color: "#fff" }}><Square size={15} /> Stop Drive</button>
+            <button className="btn" onClick={() => stopDrive()} data-testid="stop-drive-btn" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)", color: "#fff" }}><Square size={15} /> Stop Drive</button>
           )}
         </div>
 
-        {geoErr && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: -6, marginBottom: 12 }} data-testid="track-geo-err">{geoErr}</p>}
+        {geoErr && (
+          <div style={{ color: "var(--danger)", fontSize: 13.5, marginTop: -6, marginBottom: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }} role="alert" data-testid="track-geo-err">
+            <span>{geoErr}</span>
+            {geoFix && <button type="button" className="btn btn-ghost btn-sm" onClick={() => openLocationSettings()} data-testid="track-open-settings">Open location settings</button>}
+          </div>
+        )}
+        {driving && wait && (
+          <p className="muted" style={{ fontSize: 13.5, marginTop: -6, marginBottom: 12, display: "flex", gap: 8, alignItems: "center", color: wait === "looking" ? undefined : "#b45309" }} role="status" data-testid="track-gps-wait">
+            {wait === "looking" && <Loader2 size={15} className="spin" style={{ flex: "0 0 auto" }} />}
+            <span>{wait === "looking" ? "Recording. Looking for GPS… the speed shows as soon as the first fix comes."
+              : wait === "slow" ? "No GPS signal yet. Go outdoors or near a window and keep Location on. The drive is still recording."
+                : "GPS signal lost. The speed will move again when the signal is back."}</span>
+          </p>
+        )}
 
         <div className="grid grid-3" style={{ marginBottom: 16 }}>
           <div className="glass card-pad" data-testid="stat-current-speed">
             <div style={{ color: "#e92546" }}><Gauge size={20} /></div>
             <div className="stat-num" style={{ color: over ? "#ff3b5c" : undefined }}>{curSpeed != null ? curSpeed : "—"}<span style={{ fontSize: 14 }} className="muted"> km/h</span></div>
-            <div className="muted" style={{ fontSize: 13 }}>Current speed</div>
+            <div className="muted" style={{ fontSize: 13 }}>{driving && fixes === 0 ? "Current speed · waiting for GPS" : "Current speed"}</div>
           </div>
           <div className="glass card-pad">
             <div style={{ color: "#ff4d67" }}><Gauge size={20} /></div>

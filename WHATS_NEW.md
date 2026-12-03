@@ -1,3 +1,21 @@
+# December 2026: Live tracking: "Start Drive" answers at once and the speed moves
+
+**Where:** a vehicle → Live tracking and speed.
+
+**What was wrong (found in the code; it could not be run on a phone here):**
+
+1. After **Start Drive** the page waited for a first GPS fix with nothing on the screen. In the Android app that wait has no limit and can take half a minute indoors, so the button looked dead.
+2. In the Android app a new location came only about **every 10 seconds** (the location plugin's fixed pace). The speed number stood still for long stretches, so the drive looked broken.
+
+**Now:**
+
+- **Start Drive** switches to **Stop Drive** and "Live · recording" at once. The button shows "Starting…" for the moment the phone asks for permission.
+- Until the first fix the page says **"Recording. Looking for GPS…"** and the speed shows "—", not a false 0. After 20 seconds without a fix it says what to do (go outdoors or near a window, keep Location on). If the signal is lost during a drive it says so and keeps recording.
+- In the Android app the location now comes about **once a second**, so the speed and the trail move as you drive. The slower source stays as a fallback.
+- If location is not allowed or is switched off, the reason is shown, with **Open location settings** in the app, and the drive is not left running.
+
+Needs a new APK/AAB for the app. Tests: 5 new frontend tests and a browser journey of 14 checks at 390 px and 360 px dark (start, first fix, moving, stop, second drive, location not allowed, no fix for 20 s). **Please try one real drive on a phone**: that is the only real proof of the once-a-second speed.
+
 # December 2026: a tag sticker carries the tag's own name; admin can add a kind with "+"
 
 **The problem:** tag stickers all carried the same words. A stock sticker for keys, a bag or a wallet looked the same, and a customer's own tag sticker said "IF FOUND, PLEASE RETURN" for most tags.
