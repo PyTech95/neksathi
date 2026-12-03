@@ -208,3 +208,38 @@ def test_one_server_bad_answer_is_not_taken_as_no_stations(monkeypatch, resp):
     monkeypatch.setattr(S.httpx, "AsyncClient", _client(resp, {}))
     with pytest.raises(RuntimeError):
         run(S._overpass_ask("https://x/api/interpreter", "QUERY"))
+
+
+# ---------------------------------------------------------------- hospitals: the same road, another kind of place
+HOSPITALS = [
+    {"type": "way", "id": 21, "center": {"lat": 28.4610, "lon": 77.0290}, "tags": {"name": "Civil Hospital", "phone": "0124-2322412", "addr:city": "Gurugram"}},
+    {"type": "node", "id": 22, "lat": 28.4701, "lon": 77.0402, "tags": {"name:en": "City Care Hospital", "emergency:phone": "108"}},
+    {"type": "node", "id": 23, "lat": 28.4400, "lon": 77.0100, "tags": {}},
+]
+hospitals = S.nearby_hospitals.__wrapped__
+
+
+def test_hospitals_nearest_first_and_kept_apart_from_police(db, servers, monkeypatch):
+    asked = []
+
+    async def ask(url, q):
+        asked.append(q)
+        return HOSPITALS if '"amenity"="hospital"' in q else ELEMENTS
+    monkeypatch.setattr(S, "_overpass_ask", ask)
+    out = run(hospitals(None, lat=HERE[0], lng=HERE[1], radius=8000, user=USER))
+    assert out["cached"] is False and [s["name"] for s in out["stations"]] == ["Civil Hospital", "City Care Hospital", "Hospital"]
+    assert out["stations"][0]["phone"] == "0124-2322412" and out["stations"][1]["phone"] == "108"
+    assert '"amenity"="hospital"' in asked[0] and "police" not in asked[0]
+    police = call()                                                   # same place: police is asked on its own
+    assert police["cached"] is False and police["stations"][0]["name"] == "Police Station Sadar"
+    again = run(hospitals(None, lat=HERE[0] + 0.002, lng=HERE[1], radius=8000, user=USER))
+    assert again["cached"] is True and again["stations"][0]["name"] == "Civil Hospital" and len(asked) == 2
+    assert run(db.hospital_cache.count_documents({})) == 1 and run(db.police_cache.count_documents({})) == 1
+
+
+def test_hospitals_no_server_and_nothing_kept(db, servers):
+    for url in S.OVERPASS_SERVERS:
+        servers.plan[url] = RuntimeError("down")
+    with pytest.raises(HTTPException) as e:
+        run(hospitals(None, lat=HERE[0], lng=HERE[1], radius=8000, user=USER))
+    assert e.value.status_code == 502 and "hospitals" in e.value.detail

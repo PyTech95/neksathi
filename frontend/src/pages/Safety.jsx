@@ -4,7 +4,7 @@ import { torch, flashWithSos, setFlashWithSos } from "@/lib/torch";
 import SafeTimerCard from "@/components/SafeTimerCard";
 import FakeCallCard from "@/components/FakeCallCard";
 import DrivingWeekCard from "@/components/DrivingWeekCard";
-import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight } from "lucide-react";
+import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight, Hospital } from "lucide-react";
 import { loadLeaflet } from "@/lib/leaflet";
 import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
@@ -389,7 +389,14 @@ function LiveShare() {
   );
 }
 
-function NearbyPolice() {
+// Police stations or hospitals around the person: a map and the nearest ones in a list.
+const PLACES = {
+  police: { api: "/safety/nearby-police", Icon: Building2, title: "sf.np.title", sub: "sf.np.sub", denied: "sf.np.denied", err: "sf.np.err", empty: "sf.np.empty", gmaps: "police+station+near+me" },
+  hospital: { api: "/safety/nearby-hospitals", Icon: Hospital, title: "sf.nh.title", sub: "sf.nh.sub", denied: "sf.nh.denied", err: "sf.nh.err", empty: "sf.nh.empty", gmaps: "hospital+near+me" },
+};
+
+function NearbyPlaces({ kind = "police" }) {
+  const P = PLACES[kind];
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [stations, setStations] = useState(null);
@@ -403,11 +410,11 @@ function NearbyPolice() {
     try {
       const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000, enableHighAccuracy: true }));
       const { latitude, longitude } = pos.coords;
-      const r = await api.get(`/safety/nearby-police?lat=${latitude}&lng=${longitude}&radius=8000`);
+      const r = await api.get(`${P.api}?lat=${latitude}&lng=${longitude}&radius=8000`);
       setHere({ lat: latitude, lng: longitude });
       setStations(r.data.stations);
     } catch (e) {
-      setErr(e?.code === 1 ? t("sf.np.denied") : (e?.response?.data?.detail || t("sf.np.err")));
+      setErr(e?.code === 1 ? t(P.denied) : (e?.response?.data?.detail || t(P.err)));
     } finally { setBusy(false); }
   };
 
@@ -424,7 +431,7 @@ function NearbyPolice() {
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
       L.circleMarker([here.lat, here.lng], { radius: 8, color: "#e92546", fillColor: "#b3122f", fillOpacity: 1, weight: 3 }).addTo(map).bindPopup(t("sf.np.youHere"));
       stations.forEach((s) => {
-        // station names come from the public map data: shown as plain text, never as HTML
+        // names come from the public map data: shown as plain text, never as HTML
         const tip = document.createElement("div");
         const name = document.createElement("b");
         name.textContent = s.name;
@@ -440,38 +447,38 @@ function NearbyPolice() {
   }, [stations, here]);
 
   return (
-    <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="police-panel">
+    <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid={`${kind}-panel`}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Building2 size={20} className="neon" />
+          <P.Icon size={20} className="neon" />
           <div>
-            <h2 style={{ margin: 0, fontSize: 18 }}>{t("sf.np.title")}</h2>
-            <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>{t("sf.np.sub")}</p>
+            <h2 style={{ margin: 0, fontSize: 18 }}>{t(P.title)}</h2>
+            <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>{t(P.sub)}</p>
           </div>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={find} disabled={busy} data-testid="police-find-btn">
+        <button className="btn btn-primary btn-sm" onClick={find} disabled={busy} data-testid={`${kind}-find-btn`}>
           {busy ? <Loader2 className="spin" size={16} /> : <><Navigation size={16} /> {t("sf.np.find")}</>}
         </button>
       </div>
-      {err && <div style={{ color: "#ff7591", fontSize: 13, marginBottom: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }} data-testid="police-error">{err}<button className="btn btn-ghost btn-sm" onClick={find} disabled={busy} data-testid="police-retry-btn">{t("common.retry")}</button>
-        {/* our list could not be made: Google Maps can still show the stations around the person */}
-        <a className="btn btn-ghost btn-sm" href="https://www.google.com/maps/search/?api=1&query=police+station+near+me" target="_blank" rel="noreferrer" data-testid="police-gmaps"><Navigation size={14} /> {t("sf.np.gmaps")}</a></div>}
+      {err && <div style={{ color: "#ff7591", fontSize: 13, marginBottom: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }} data-testid={`${kind}-error`}>{err}<button className="btn btn-ghost btn-sm" onClick={find} disabled={busy} data-testid={`${kind}-retry-btn`}>{t("common.retry")}</button>
+        {/* our list could not be made: Google Maps can still show the places around the person */}
+        <a className="btn btn-ghost btn-sm" href={`https://www.google.com/maps/search/?api=1&query=${P.gmaps}`} target="_blank" rel="noreferrer" data-testid={`${kind}-gmaps`}><Navigation size={14} /> {t("sf.np.gmaps")}</a></div>}
       {stations && (
         <>
-          <div ref={mapEl} data-testid="police-map" style={{ height: 300, borderRadius: 12, overflow: "hidden", border: "1px solid var(--panel-brd)", marginBottom: 12 }} />
+          <div ref={mapEl} data-testid={`${kind}-map`} style={{ height: 300, borderRadius: 12, overflow: "hidden", border: "1px solid var(--panel-brd)", marginBottom: 12 }} />
           {stations.length === 0 ? (
-            <p className="muted" data-testid="police-empty">{t("sf.np.empty")}</p>
+            <p className="muted" data-testid={`${kind}-empty`}>{t(P.empty)}</p>
           ) : (
             <div style={{ display: "grid", gap: 8 }}>
               {stations.slice(0, 8).map((s) => (
-                <div key={s.id} data-testid="police-row" className="glass" style={{ padding: "10px 14px", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <div key={s.id} data-testid={`${kind}-row`} className="glass" style={{ padding: "10px 14px", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14 }}>{s.name}</div>
                     <div className="muted" style={{ fontSize: 12.5 }}>{t("sf.np.kmAway", { km: s.distance_km })}{s.address ? ` · ${s.address}` : ""}</div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    {s.phone && <a className="btn btn-ghost btn-sm" href={`tel:${s.phone}`}><Phone size={14} /></a>}
-                    <a className="btn btn-ghost btn-sm" href={`https://maps.google.com/?q=${s.latitude},${s.longitude}`} target="_blank" rel="noreferrer"><Navigation size={14} /></a>
+                    {s.phone && <a className="btn btn-ghost btn-sm" href={`tel:${s.phone}`} aria-label={`Call ${s.name}`}><Phone size={14} /></a>}
+                    <a className="btn btn-ghost btn-sm" href={`https://maps.google.com/?q=${s.latitude},${s.longitude}`} target="_blank" rel="noreferrer" aria-label={`Directions to ${s.name}`}><Navigation size={14} /></a>
                   </div>
                 </div>
               ))}
@@ -718,7 +725,8 @@ export default function Safety() {
       <LiveShare />
 
       {/* Nearby police */}
-      <NearbyPolice />
+      <NearbyPlaces kind="police" />
+      <NearbyPlaces kind="hospital" />
 
       {/* Surround audio recording */}
       <ServiceGate service="sos_plus" compact spaced><AudioRecorder /></ServiceGate>

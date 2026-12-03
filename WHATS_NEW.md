@@ -1,3 +1,15 @@
+# December 2026: Nearby Hospitals, with a map
+
+**Where:** Safety → Nearby Hospitals → Find near me (under Nearby Police Stations).
+
+- A map with your place and the hospitals around you, and a list of the nearest ones with the distance, a **call** button when the map data has the phone number, and **directions** in Google Maps.
+- It works the same way as the police stations: an answer is kept for a week for everyone near that place, a second server is asked when the first fails, and when nothing can be fetched the error line has **Try again** and **Search in Google Maps**.
+- The hospitals come from OpenStreetMap. A hospital that is not on that map will not show; Google Maps has more.
+
+API: `GET /safety/nearby-hospitals?lat=&lng=&radius=` (same answer shape as `nearby-police`). New collection `hospital_cache`.
+
+Tests: 3 new backend tests; the browser journey now also presses the hospital card (21 checks).
+
 # December 2026: Nearby Police Stations no longer fails with "Could not fetch"
 
 **Where:** Safety → Nearby Police Stations (website and app; the fix is on the server).

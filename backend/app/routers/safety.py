@@ -579,8 +579,8 @@ async def file_status(sha: str, user: dict = Depends(current_user)):
     return {"verdict": _vt_verdict(stats), "stats": stats}
 
 
-# ---- Nearby police stations --------------------------------------------------
-# The stations come from OpenStreetMap, through public "Overpass" servers. Those
+# ---- Nearby police stations and hospitals ------------------------------------
+# The places come from OpenStreetMap, through public "Overpass" servers. Those
 # servers are free, sometimes busy, and now and then renamed or closed. So:
 #   1. an answer is kept and reused for anyone standing near the same place
 #      (police stations do not move), for a week;
@@ -603,6 +603,12 @@ POLICE_STALE_DEG = 0.05                    # about 5 km: good enough when no ser
 POLICE_ASK = 200                           # stations asked for; the nearest are picked here
 POLICE_KEEP = 60                           # stations kept with one answer
 POLICE_SHOW = 20                           # stations sent to the app
+# What can be looked up: the OpenStreetMap "amenity", where answers are kept, and
+# the name given to a place that has none on the map.
+PLACES = {
+    "police": {"amenity": "police", "kept": "police_cache", "name": "Police Station", "what": "police stations"},
+    "hospital": {"amenity": "hospital", "kept": "hospital_cache", "name": "Hospital", "what": "hospitals"},
+}
 
 
 async def _overpass_ask(url: str, q: str) -> list:
@@ -640,8 +646,8 @@ async def _overpass(q: str) -> Optional[list]:
             task.cancel()
 
 
-def _police_from_elements(elements: list, lat: float, lng: float) -> list:
-    """Map data -> our station rows, nearest first."""
+def _police_from_elements(elements: list, lat: float, lng: float, no_name: str = "Police Station") -> list:
+    """Map data -> our rows (stations or hospitals), nearest first."""
     stations, seen = [], set()
     for el in elements:
         node = el.get("type") == "node"
@@ -654,8 +660,8 @@ def _police_from_elements(elements: list, lat: float, lng: float) -> list:
         tags = el.get("tags", {})
         stations.append({
             "id": sid,
-            "name": tags.get("name") or "Police Station",
-            "phone": tags.get("phone") or tags.get("contact:phone"),
+            "name": tags.get("name") or tags.get("name:en") or no_name,
+            "phone": tags.get("phone") or tags.get("contact:phone") or tags.get("emergency:phone"),
             "address": tags.get("addr:full") or ", ".join(filter(None, [tags.get("addr:street"), tags.get("addr:city")])) or None,
             "latitude": plat, "longitude": plng,
             "distance_km": _haversine_km(lat, lng, plat, plng),
@@ -673,14 +679,14 @@ def _police_for(stations: list, lat: float, lng: float, radius: int) -> list:
     return out[:POLICE_SHOW]
 
 
-async def _police_kept(lat: float, lng: float, radius: int, reach: float, fresh: bool) -> Optional[dict]:
+async def _police_kept(lat: float, lng: float, radius: int, reach: float, fresh: bool, kept: str = "police_cache") -> Optional[dict]:
     """The kept answer whose place is nearest to this one, within `reach` degrees.
     fresh=True: only answers new enough to trust, and made for at least this radius."""
     find = {"lat": {"$gte": lat - reach, "$lte": lat + reach}, "lng": {"$gte": lng - reach, "$lte": lng + reach}}
     if fresh:
         find["radius"] = {"$gte": radius}
     best = None
-    for row in await db.police_cache.find(find, {"_id": 0}).to_list(200):
+    for row in await db[kept].find(find, {"_id": 0}).to_list(200):
         if fresh:
             at = _aware(row.get("checked_at"))
             if not at or at < now_utc() - (POLICE_FRESH if row.get("stations") else POLICE_FRESH_EMPTY):
@@ -693,31 +699,43 @@ async def _police_kept(lat: float, lng: float, radius: int, reach: float, fresh:
     return best[1] if best else None
 
 
-@router.get("/safety/nearby-police")
-@rate_limit("20/minute")
-async def nearby_police(request: Request, lat: float, lng: float, radius: int = 6000, user: dict = Depends(current_user)):
+async def _nearby(kind: str, lat: float, lng: float, radius: int) -> dict:
+    place = PLACES[kind]
     radius = max(1000, min(radius, 25000))
-    kept = await _police_kept(lat, lng, radius, POLICE_NEAR_DEG, fresh=True)
+    kept = await _police_kept(lat, lng, radius, POLICE_NEAR_DEG, fresh=True, kept=place["kept"])
     if kept is not None:
         found = _police_for(kept.get("stations") or [], lat, lng, radius)
         return {"count": len(found), "stations": found, "cached": True}
     q = (f"[out:json][timeout:12];"
-         f'nwr["amenity"="police"](around:{radius},{lat},{lng});'
+         f'nwr["amenity"="{place["amenity"]}"](around:{radius},{lat},{lng});'
          f"out center {POLICE_ASK};")
     elements = await _overpass(q)
     if elements is None:
-        old = await _police_kept(lat, lng, radius, POLICE_STALE_DEG, fresh=False)
+        old = await _police_kept(lat, lng, radius, POLICE_STALE_DEG, fresh=False, kept=place["kept"])
         found = _police_for(old["stations"], lat, lng, radius) if old else []
         if found:
             return {"count": len(found), "stations": found, "cached": True, "stale": True}
-        raise HTTPException(status_code=502, detail="Could not fetch nearby police stations. Try again.")
-    stations = _police_from_elements(elements, lat, lng)
+        raise HTTPException(status_code=502, detail=f"Could not fetch nearby {place['what']}. Try again.")
+    stations = _police_from_elements(elements, lat, lng, place["name"])
     key = f"{round(lat, 3)},{round(lng, 3)},{radius}"
-    await db.police_cache.update_one({"key": key}, {"$set": {
+    await db[place["kept"]].update_one({"key": key}, {"$set": {
         "key": key, "lat": round(lat, 3), "lng": round(lng, 3), "radius": radius,
         "stations": stations[:POLICE_KEEP], "checked_at": now_utc()}}, upsert=True)
     found = stations[:POLICE_SHOW]
     return {"count": len(found), "stations": found, "cached": False}
+
+
+@router.get("/safety/nearby-police")
+@rate_limit("20/minute")
+async def nearby_police(request: Request, lat: float, lng: float, radius: int = 6000, user: dict = Depends(current_user)):
+    return await _nearby("police", lat, lng, radius)
+
+
+@router.get("/safety/nearby-hospitals")
+@rate_limit("20/minute")
+async def nearby_hospitals(request: Request, lat: float, lng: float, radius: int = 6000, user: dict = Depends(current_user)):
+    """Hospitals around a place, nearest first. Same answer shape as nearby-police."""
+    return await _nearby("hospital", lat, lng, radius)
 
 
 # ---- Emergency numbers (shown as Call Police / Call Ambulance on an SOS) -----
