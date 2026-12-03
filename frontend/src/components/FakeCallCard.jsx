@@ -9,6 +9,7 @@ import { Phone, PhoneOff, PhoneIncoming, User } from "lucide-react";
 import NekNative from "@/lib/neknative";
 import { makeRingtone, vibrate, stopVibrate } from "@/lib/rtc";
 import { useT } from "@/lib/i18n";
+import { useFoldActive } from "@/components/Fold";
 
 const DELAYS = [10, 60, 300];
 const isNative = () => { try { return Capacitor.isNativePlatform(); } catch { return false; } };
@@ -59,13 +60,14 @@ export default function FakeCallCard() {
     return () => clearInterval(id);
   }, [stage]);
 
+  useFoldActive(stage !== "idle");         // on the Safety page: its row shows "On" and opens
   const begin = () => { try { localStorage.setItem("ns_fake_caller", name.trim()); } catch { /* fine */ } setLeft(delay); setStage("waiting"); };
   const end = () => { stopRing(); setStage("idle"); setTalk(0); };
   const answer = () => { stopRing(); setTalk(0); setStage("talking"); };
 
   return (
     <div className="glass" style={{ padding: 18, borderRadius: 20, marginTop: 18 }} data-testid="fake-call-card">
-      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      <div className="fold-head" style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <span style={{ width: 44, height: 44, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(59,130,246,.14)", color: "#2563eb", flex: "0 0 auto" }}><PhoneIncoming size={22} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ fontSize: 15.5 }}>{t("fake.title")}</b>

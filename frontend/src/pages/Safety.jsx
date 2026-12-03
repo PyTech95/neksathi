@@ -4,7 +4,7 @@ import { torch, flashWithSos, setFlashWithSos } from "@/lib/torch";
 import SafeTimerCard from "@/components/SafeTimerCard";
 import FakeCallCard from "@/components/FakeCallCard";
 import DrivingWeekCard from "@/components/DrivingWeekCard";
-import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight, Hospital } from "lucide-react";
+import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight, Hospital, Timer, PhoneIncoming } from "lucide-react";
 import { loadLeaflet } from "@/lib/leaflet";
 import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
@@ -19,6 +19,7 @@ import ServiceGate, { ServiceOffer } from "@/components/ServiceGate";
 import { useServices } from "@/lib/services";
 import { cacheGet, cacheSet } from "@/lib/cache";
 import { useT } from "@/lib/i18n";
+import Fold, { useFoldActive } from "@/components/Fold";
 
 // App-only card: opt-in "SOS by volume button". Volume-up x3 within 5s on the
 // lock screen (or app closed) sends an SOS with location to the chosen family
@@ -353,12 +354,13 @@ function LiveShare() {
     setBusy(true);
     try { await api.post(`/me/live-share/${active.id}/stop`); stopLoop(); await load(); } finally { setBusy(false); }
   };
+  useFoldActive(!!active);                 // its row on the Safety page shows "On" and opens while sharing
   const copy = () => { navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   const shareWa = () => window.open(`https://wa.me/?text=${encodeURIComponent(t("sf.ls.waText", { url }))}`, "_blank");
 
   return (
     <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="live-share-panel">
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+      <div className="fold-head" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
         <RadioTower size={20} className="neon" />
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{t("sf.ls.title")}</h2>
@@ -449,7 +451,7 @@ function NearbyPlaces({ kind = "police" }) {
   return (
     <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid={`${kind}-panel`}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="fold-head" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <P.Icon size={20} className="neon" />
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>{t(P.title)}</h2>
@@ -536,10 +538,11 @@ function AudioRecorder() {
     if (audioRef.current) { audioRef.current.src = r.data.audio_base64; audioRef.current.play(); }
   };
   const remove = async (id) => { if (!window.confirm(t("sf.au.delConfirm"))) return; await api.delete(`/me/audio-evidence/${id}`); load(); };
+  useFoldActive(recording);
 
   return (
     <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="audio-panel">
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+      <div className="fold-head" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
         <Mic size={20} className="neon" />
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{t("sf.au.title")}</h2>
@@ -598,7 +601,7 @@ function SosRecipients({ data, onChange }) {
   };
   return (
     <div className="glass" style={{ padding: 18, borderRadius: 18, marginTop: 18, border: sel.size ? "1px solid rgba(52,211,153,.35)" : "1px solid rgba(255,59,92,.45)" }} data-testid="sos-recipients-panel">
-      <h2 style={{ margin: "0 0 4px", fontSize: 18, display: "flex", alignItems: "center", gap: 8 }}><ShieldAlert size={17} style={{ color: "#ff3b5c" }} /> {t("sf.sr.title")}</h2>
+      <h2 className="fold-head" style={{ margin: "0 0 4px", fontSize: 18, display: "flex", alignItems: "center", gap: 8 }}><ShieldAlert size={17} style={{ color: "#ff3b5c" }} /> {t("sf.sr.title")}</h2>
       <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>{t("sf.sr.tick")} {sel.size === 0 && <b style={{ color: "#ff7591" }}>{t("sf.sr.pickOne")}</b>}</p>
       <div style={{ display: "grid", gap: 8 }}>
         {(data.items || []).map((m) => (
@@ -647,6 +650,7 @@ export default function Safety() {
   };
   useEffect(() => { load(); }, []);
   const recipientCount = (sosRec.items || []).filter((m) => m.selected).length;
+  const openSos = history.filter((e) => !e.acknowledged).length;
 
   const openAdd = () => { setEditing(null); setForm({ name: "", phone: "", relation: "", is_primary: false }); setErr(""); setShow(true); };
   const openEdit = (c) => { setEditing(c.id); setForm({ name: c.name, phone: c.phone, relation: c.relation || "", is_primary: c.is_primary }); setErr(""); setShow(true); };
@@ -710,26 +714,36 @@ export default function Safety() {
         </div>
       </div>
 
-      <FlashCard />
-      <SafeTimerCard />
-      <FakeCallCard />
+      {/* From here every part sits behind its own row and opens on a tap: the
+          page was very long on a phone with all of them open. SOS and the siren
+          above stay open, they must be one tap away. */}
+      <Fold id="sf-flash" icon={<Flashlight size={22} />} title={t("flash.title")} sub={t("flash.sub")}><FlashCard /></Fold>
+      <Fold id="sf-timer" icon={<Timer size={22} />} title={t("stm.title")} sub={t("stm.sub")}><SafeTimerCard /></Fold>
+      <Fold id="sf-fake" icon={<PhoneIncoming size={22} />} title={t("fake.title")} sub={t("fake.sub")}><FakeCallCard /></Fold>
 
-      <div style={{ marginTop: 18 }}><CrashDetectionCard /></div>
+      <div style={{ marginTop: 14 }}><CrashDetectionCard /></div>
       <DrivingWeekCard />
 
-      {/* SOS recipients — who in the family circle receives this user's SOS */}
-      <SosRecipients data={sosRec} onChange={load} />
-
+      {/* SOS recipients — who in the family circle receives this user's SOS.
+          Nobody ticked means the SOS reaches nobody: then it is open, with a mark. */}
+      {sosRec.in_family ? (
+        <Fold id="sf-recipients" icon={<ShieldAlert size={22} />} title={t("sf.sr.title")} sub={t("sf.sr.count", { n: recipientCount })} open={recipientCount === 0}
+          badge={recipientCount === 0 ? <span className="pill pill-danger fold-pill" data-testid="fold-warn-sf-recipients">!</span> : null}>
+          <SosRecipients data={sosRec} onChange={load} />
+        </Fold>
+      ) : <SosRecipients data={sosRec} onChange={load} />}
 
       {/* Live location sharing */}
-      <LiveShare />
+      <Fold id="sf-live" icon={<RadioTower size={22} />} title={t("sf.ls.title")} sub={t("sf.ls.sub")}><LiveShare /></Fold>
 
-      {/* Nearby police */}
-      <NearbyPlaces kind="police" />
-      <NearbyPlaces kind="hospital" />
+      {/* Nearby police and hospitals */}
+      <Fold id="sf-police" icon={<Building2 size={22} />} title={t("sf.np.title")} sub={t("sf.np.sub")}><NearbyPlaces kind="police" /></Fold>
+      <Fold id="sf-hospital" icon={<Hospital size={22} />} title={t("sf.nh.title")} sub={t("sf.nh.sub")}><NearbyPlaces kind="hospital" /></Fold>
 
       {/* Surround audio recording */}
-      <ServiceGate service="sos_plus" compact spaced><AudioRecorder /></ServiceGate>
+      <ServiceGate service="sos_plus" compact spaced>
+        <Fold id="sf-audio" icon={<Mic size={22} />} title={t("sf.au.title")} sub={t("sf.au.sub")}><AudioRecorder /></Fold>
+      </ServiceGate>
 
       {/* Safe zones / geo-fencing link */}
       <Link to="/safe-zones" data-testid="safe-zones-card" className="glass glass-hover" style={{ display: "flex", alignItems: "center", gap: 14, padding: 20, borderRadius: 18, marginTop: 18, textDecoration: "none", color: "var(--text)" }}>
@@ -752,8 +766,9 @@ export default function Safety() {
       </Link>
 
       {/* Helplines */}
+      <Fold id="sf-helplines" icon={<Phone size={22} />} title={t("sf.helplinesTitle")} sub={t("sf.helplinesSub")}>
       <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="helplines-panel">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+        <div className="fold-head" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
           <Phone size={20} className="neon" />
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>{t("sf.helplinesTitle")}</h2>
@@ -773,11 +788,14 @@ export default function Safety() {
           ))}
         </div>
       </div>
+      </Fold>
 
-      {/* SOS history */}
+      {/* SOS history: open by itself while an SOS is still active (not marked safe) */}
       {history.length > 0 && (
+        <Fold id="sf-history" icon={<ShieldAlert size={22} />} title={t("sf.historyTitle")} sub={t("sf.historyCount", { n: history.length })} open={openSos > 0}
+          badge={openSos > 0 ? <span className="pill pill-danger fold-pill" data-testid="fold-warn-sf-history">{t("sf.historyActive", { n: openSos })}</span> : null}>
         <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="sos-history-panel">
-          <h2 style={{ margin: "0 0 12px", fontSize: 18 }}>{t("sf.historyTitle")}</h2>
+          <h2 className="fold-head" style={{ margin: "0 0 12px", fontSize: 18 }}>{t("sf.historyTitle")}</h2>
           <div style={{ display: "grid", gap: 8 }}>
             {history.map((e) => (
               <div key={e.id} data-testid={`sos-event-${e.id}`} className="glass" style={{ padding: "10px 14px", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
@@ -805,6 +823,7 @@ export default function Safety() {
             ))}
           </div>
         </div>
+        </Fold>
       )}
 
       {/* Add / edit modal */}
@@ -858,11 +877,12 @@ function FlashCard() {
     const ok = await torch("sos");
     if (ok) setOn(true); else setNote(t("flash.none"));
   };
+  useFoldActive(on);
   return (
     <div className="glass" style={{ padding: 18, borderRadius: 20, marginTop: 18 }} data-testid="flash-card">
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ width: 44, height: 44, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(245,165,36,.16)", color: "#b7791f", flex: "0 0 auto" }}><Flashlight size={22} /></span>
-        <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+        <span className="fold-head" style={{ width: 44, height: 44, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(245,165,36,.16)", color: "#b7791f", flex: "0 0 auto" }}><Flashlight size={22} /></span>
+        <div className="fold-head" style={{ flex: "1 1 160px", minWidth: 0 }}>
           <b style={{ fontSize: 15.5 }}>{t("flash.title")}</b>
           <div className="muted" style={{ fontSize: 13 }}>{t("flash.sub")}</div>
         </div>

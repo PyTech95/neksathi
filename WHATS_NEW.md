@@ -1,3 +1,24 @@
+# December 2026: Safety and Family pages are short now: every part opens on a tap
+
+**Where:** Safety and Family (app and website).
+
+**The problem:** every part of these pages was open at once, so they were very long on a phone.
+
+**Now:** each part is a row with its name and a small arrow. Tap the row and it opens; tap again and it closes.
+
+- **Safety**, behind rows: Flash light signal, Reach safely timer, Fake call, SOS recipients, Live Location Sharing, Nearby Police Stations, Nearby Hospitals, Surround Audio Recording, Important Helplines, Recent SOS activity.
+- **Safety**, left as they were: the **SOS button and the siren** (they must be one tap away), Crash detection and This week's driving (each is one short line), and the links to Helplines, Safe Zones and Lost phone.
+- **Family**, behind rows: Intruder alerts, Place alerts, Place alert rules, Check-in history, Weekly safety digest. The family box, an active SOS and the members list stay open.
+- **Nothing important is hidden:**
+  - A part that is running shows **On** on its row and opens by itself: a live location share, a running timer, a recording, the flash light, a fake call.
+  - **Recent SOS activity** opens by itself and shows "1 active" while an SOS is not marked safe.
+  - **SOS recipients** opens by itself with a red mark when nobody is chosen.
+  - Intruder alerts and Place alerts show how many there are.
+- A part that is closed keeps working (a live share or a recording goes on).
+- What you opened is remembered while the app stays open.
+
+Tests: browser journey of 32 checks at 390 px, 360 px dark and 1440 px.
+
 # December 2026: permissions screen no longer cut by the phone's bars (Android app)
 
 **Where:** the "Allow Nek Sathi to protect you" screen of the Android app.

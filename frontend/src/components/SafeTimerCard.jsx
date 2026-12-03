@@ -7,6 +7,7 @@ import { Timer, ShieldCheck, Plus, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { getHere } from "@/lib/here";
+import { useFoldActive } from "@/components/Fold";
 
 const CHOICES = [15, 30, 60, 120];
 const place = async () => (await getHere({ timeout: 6000 })) || {};
@@ -49,9 +50,10 @@ export default function SafeTimerCard() {
   const more = () => run(async () => api.post("/me/safe-timer/more", { minutes: 15, ...(await place()) }));
 
   const over = timer?.active && left <= 0;
+  useFoldActive(!!timer?.active);          // on the Safety page: its row shows "On" and opens
   return (
     <div className="glass" style={{ padding: 18, borderRadius: 20, marginTop: 18, border: over ? "2px solid #e92546" : undefined }} data-testid="safe-timer-card">
-      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      <div className="fold-head" style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <span style={{ width: 44, height: 44, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(31,138,82,.14)", color: "#1f8a52", flex: "0 0 auto" }}><Timer size={22} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ fontSize: 15.5 }}>{t("stm.title")}</b>
