@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { saveFile } from "@/lib/files";
-import { QrCode, Download, FileText, Loader2, Printer } from "lucide-react";
+import { QrCode, Download, FileText, Loader2, Package } from "lucide-react";
 
 // Shows the owner their own branded Nek Sathi QR sticker (same design as the
 // printed one) with PNG / PDF download. Auth-protected images are fetched as
@@ -66,11 +66,11 @@ export default function QrStickerCard({ kind, id }) {
       ) : pending ? (
         <div className="center" style={{ padding: "22px 16px", textAlign: "center" }} data-testid="qr-sticker-pending">
           <div className="brand-badge" style={{ width: 46, height: 46, borderRadius: 12, margin: "0 auto 12px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Printer size={22} />
+            <Package size={22} />
           </div>
-          <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Your QR is being prepared</p>
+          <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Your stickers are being prepared</p>
           <p className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>
-            It will appear here once we've printed your sticker. We'll notify you — track progress above.
+            Your QR appears here once your stickers are ready. We tell you when they are; you can follow the order above.
           </p>
         </div>
       ) : err ? (
