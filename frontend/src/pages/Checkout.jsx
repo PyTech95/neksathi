@@ -342,7 +342,7 @@ export default function Checkout() {
           <b>{t("co.toPay")}</b><b className="ns-price" style={{ fontSize: 22 }} data-testid="co-total">{rupee(pay)}</b>
         </div>
         {pay === 0 && coupon > 0 && <div style={{ color: "var(--ok)", fontWeight: 800, fontSize: 13.5 }} data-testid="co-free">{t("pay.free")}</div>}
-        <div className="ns-sub" style={{ fontSize: 12.5 }}>{t("co.startsNow")}</div>
+        {!(pay === 0 && coupon > 0) && <div className="ns-sub" style={{ fontSize: 12.5 }}>{t("co.startsNow")}</div>}
       </section>
 
       {err && <div className="ns-card ns-bad" style={{ fontWeight: 700, fontSize: 13.5 }} role="alert" data-testid="co-error">{err}</div>}
