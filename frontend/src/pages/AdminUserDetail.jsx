@@ -12,7 +12,7 @@ import { can } from "@/lib/adminPerms";
 import { ArrowLeft, User, Pencil, Ban, CheckCircle2, Trash2, CalendarPlus, Car, Tag as TagIcon, Wallet, Smartphone, Truck, LifeBuoy, Info, RefreshCw } from "lucide-react";
 
 const SOURCE = { direct: "Direct online", referral: "Referral", dealer: "Distributor" };
-const ORDER = { pending_payment: "Payment pending", paid: "Paid", generating: "QR generating", printed: "Printed", shipped: "Shipped", out_for_delivery: "Out for delivery", delivered: "Delivered" };
+const ORDER = { pending_payment: "Payment pending", paid: "Paid", generating: "New order", printed: "Stickers ready", shipped: "Shipped", out_for_delivery: "Out for delivery", delivered: "Delivered" };
 const QUICK = [7, 30, 90, 365];
 
 function PlanPill({ plan }) {

@@ -35,7 +35,7 @@ function dayKeys(n) {
 }
 const short = (day) => day.slice(8) + "/" + day.slice(5, 7);  // DD/MM
 
-const PIPELINE = [["paid", "Paid"], ["generating", "QR generating"], ["printed", "Printed"], ["shipped", "Shipped"], ["out_for_delivery", "Out for delivery"]];
+const PIPELINE = [["paid", "Paid"], ["generating", "New order"], ["printed", "Stickers ready"], ["shipped", "Shipped"], ["out_for_delivery", "Out for delivery"]];
 const STOCK = [["at_press", "At the press", "#a855f7"], ["available", "Available", "#38bdf8"], ["with_dealers", "With dealers", "#f5a524"], ["activated", "Activated", "#22c55e"], ["blocked", "Blocked", "#a1a1aa"]];
 
 // chart styling that reads well in both Light and Dark theme

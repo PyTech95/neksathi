@@ -879,3 +879,7 @@ Models: Plan gained `validity_days`; Tag gained `qr_ordered` + plan fields; orde
 - On the page a finder sees after scanning a tag (`/t/...`), the owner's first name ("You're helping Rakesh") and the guardian's name were written in white, so in the light theme they could not be read. They now use the theme's text colour.
 - The "Marked as LOST" chip and the "In case of emergency (ICE)" heading were pale pink on a pale background in the light theme; they are dark red there now. The dark theme looks the same as before.
 - Found while making the pictures for the user guide. Checked in the browser at 390 px, light theme.
+
+### Admin: order stages named the same everywhere
+- The dashboard box "Orders waiting at each stage" and the orders list on a customer's page still said "QR generating" and "Printed". Nothing is printed for an online order any more (stock stickers are scanned for it), so both now say "New order" and "Stickers ready", the same words as the QR orders page.
+- Only the words changed. Checked in the browser on the dashboard and on a customer's page.
