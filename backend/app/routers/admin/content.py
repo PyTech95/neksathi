@@ -307,7 +307,7 @@ async def admin_vehicles(_: dict = Depends(require_admin), q: Optional[str] = No
     if q:
         filt = {"number_plate": {"$regex": safe_regex(q), "$options": "i"}}
     items = []
-    async for v in db.vehicles.find(filt).sort("created_at", -1).limit(limit):
+    async for v in db.vehicles.find(filt, {"photo_base64": 0}).sort("created_at", -1).limit(limit):
         owner = await db.users.find_one({"id": v["owner_id"]}, {"_id": 0, "name": 1, "email": 1, "phone": 1})
         contacts = await db.contacts.count_documents({"vehicle_id": v["id"]})
         items.append({

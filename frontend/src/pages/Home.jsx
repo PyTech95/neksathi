@@ -1,13 +1,14 @@
 // The app's home screen (/dashboard). Buy a QR and Activate my QR are the
 // first thing on it, for everyone. A new customer sees how to start; once they
 // have something protected, it shows what is covered and what needs attention.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ShieldAlert, ChevronRight, Phone, Car,
   QrCode, BadgeCheck, EyeOff, CreditCard, MessageCircle, PenLine, Check, Gift,
 } from "lucide-react";
-import api from "@/lib/api";
+import api, { API } from "@/lib/api";
+import { cleanBanners, readBanners, saveBanners, slidesOf } from "@/lib/homeBanners";
 import { useAuth } from "@/context/AuthContext";
 import WelcomeName, { nameMissing } from "@/components/WelcomeName";
 import AppTour from "@/components/AppTour";
@@ -55,15 +56,46 @@ function useSlides(t, products) {
   }, [t, products]);
 }
 
-function Slider({ slides }) {
+// One slide: a banner picture from the admin, or one of the app's own slides.
+function Slide({ s, label, first, onBad }) {
+  if (s.img) {
+    const cls = "ns-slide ns-slide-img";
+    const pic = <img src={s.img} alt={s.title} loading={first ? "eager" : "lazy"} decoding="async" draggable={false} onError={() => onBad && onBad(s.id)} />;
+    const tid = `home-banner-${s.id}`;
+    if (s.link.startsWith("https://")) return <a href={s.link} target="_blank" rel="noopener noreferrer" className={cls} aria-label={label} data-testid={tid}>{pic}</a>;
+    if (s.link) return <Link to={s.link} className={cls} aria-label={label} data-testid={tid}>{pic}</Link>;
+    return <div className={cls} data-testid={tid}>{pic}</div>;
+  }
+  return (
+    <Link to={s.to} className="ns-slide" style={{ background: s.bg }} aria-label={label} data-testid={`home-slide-${s.k}`}>
+      {s.art && <span className="ns-slide-art"><ItemArt name={s.art} paint={s.paint} size={92} /></span>}
+      <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", opacity: 0.85 }}>{s.tag}</span>
+      <span className="ns-h2" style={{ fontSize: 21, lineHeight: 1.15 }}>{s.title}</span>
+      <span style={{ fontSize: 13, opacity: 0.9, lineHeight: 1.4 }}>{s.text}</span>
+      <span className="ns-slide-cta">{s.cta} <ChevronRight size={16} /></span>
+    </Link>
+  );
+}
+
+function Slider({ slides, onBad }) {
   const ref = useRef(null);
   const [at, setAt] = useState(0);
   const hold = useRef(false);
+  const moved = useRef(false);     // the customer, or the timer, has moved the slider
+  const keys = slides.map((s) => s.k).join("|");
+  // Slides arrive in steps (the plans, then the admin's banners). The browser
+  // keeps the slide it was showing in view, so the first slide of the new list
+  // would be off screen. Until the slider has been moved, go back to the first.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !moved.current && el.scrollLeft !== 0) { el.scrollLeft = 0; setAt(0); }
+  }, [keys]);
   useEffect(() => {
     const el = ref.current;
     if (!el || slides.length < 2) return undefined;
     const id = setInterval(() => {
       if (hold.current || document.hidden) return;
+      moved.current = true;
       const next = (Math.round(el.scrollLeft / el.clientWidth) + 1) % slides.length;
       el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
     }, 5000);
@@ -72,16 +104,8 @@ function Slider({ slides }) {
   return (
     <section aria-roledescription="carousel" aria-label="Offers" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div ref={ref} className="ns-slider" onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-        onTouchStart={() => { hold.current = true; }} onTouchEnd={() => { setTimeout(() => { hold.current = false; }, 4000); }} data-testid="home-slider">
-        {slides.map((s, i) => (
-          <Link key={s.k} to={s.to} className="ns-slide" style={{ background: s.bg }} aria-label={`${i + 1} / ${slides.length}: ${s.title}`} data-testid={`home-slide-${s.k}`}>
-            {s.art && <span className="ns-slide-art"><ItemArt name={s.art} paint={s.paint} size={92} /></span>}
-            <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", opacity: 0.85 }}>{s.tag}</span>
-            <span className="ns-h2" style={{ fontSize: 21, lineHeight: 1.15 }}>{s.title}</span>
-            <span style={{ fontSize: 13, opacity: 0.9, lineHeight: 1.4 }}>{s.text}</span>
-            <span className="ns-slide-cta">{s.cta} <ChevronRight size={16} /></span>
-          </Link>
-        ))}
+        onTouchStart={() => { hold.current = true; moved.current = true; }} onWheel={() => { moved.current = true; }} onPointerDown={() => { moved.current = true; }} onTouchEnd={() => { setTimeout(() => { hold.current = false; }, 4000); }} data-testid="home-slider">
+        {slides.map((s, i) => <Slide key={s.k} s={s} first={i === 0} onBad={onBad} label={`${i + 1} / ${slides.length}: ${s.title}`} />)}
       </div>
       {slides.length > 1 && (
         <div style={{ display: "flex", gap: 6, justifyContent: "center" }} aria-hidden="true">
@@ -99,6 +123,9 @@ export default function Home() {
   const [items, setItems] = useState(null);
   const [sosr, setSosr] = useState(null);
   const [chat, setChat] = useState("");
+  // The admin's banners: the last list this phone saw is shown at once, then refreshed.
+  const [ban, setBan] = useState(readBanners);
+  const [badPics, setBadPics] = useState(() => new Set());
 
   useEffect(() => {
     Promise.all([
@@ -110,13 +137,16 @@ export default function Home() {
     ]));
     api.get("/me/sos-recipients").then((r) => setSosr(r.data || { items: [] })).catch(() => setSosr({ items: [] }));
     api.get("/public/app-config").then((r) => setChat(waNumber(r.data?.whatsapp_chat))).catch(() => {});
+    api.get("/public/home-banners").then((r) => { const v = cleanBanners(r.data); setBan(v); saveBanners(v); }).catch(() => {});
   }, []);
 
   const products = useMemo(() => [
     ...serviceProducts(plans.service),
     ...PRODUCTS.map((p) => ({ ...p, plans: plansOf(p, plans.vehicle, plans.tag) })).filter((p) => p.plans.length),
   ], [plans]);
-  const slides = useSlides(t, products);
+  const ownSlides = useSlides(t, products);
+  const slides = useMemo(() => slidesOf(ban, ownSlides, API, badPics), [ban, ownSlides, badPics]);
+  const hidePic = (id) => setBadPics((old) => (old.has(id) ? old : new Set([...old, id])));
   const list = items || [];
   const covered = list.filter((x) => x.plan_status === "active" || x.plan_status === "grace");
   const soon = list.filter((x) => x.plan_status === "active" && (x.plan_days_left || 0) <= 15);
@@ -192,7 +222,7 @@ export default function Home() {
         </Link>
       )}
 
-      <Slider slides={slides} />
+      <Slider slides={slides} onBad={hidePic} />
 
       {items !== null && doneSteps < 3 && (
         <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 10 }} aria-labelledby="home-start-h" data-testid="home-steps">

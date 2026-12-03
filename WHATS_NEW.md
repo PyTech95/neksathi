@@ -909,4 +909,21 @@ Models: Plan gained `validity_days`; Tag gained `qr_ordered` + plan fields; orde
 - The incoming call and the set-up screens use the same rounded buttons.
 
 ### Hindi on the scan page
-- The lines a scanner sees when the owner answers now say "सर" instead of "मालिक" ("सर 5 मिनट में आ रहे हैं"). Other lines on the scan page still say "मालिक".
+- Every line on the scan page that speaks of the owner now says "सर" instead of "मालिक" (49 lines: "सर को कॉल करें", "सर का नंबर निजी रहता है", "सर 5 मिनट में आ रहे हैं" and so on). Three lines inside the app that speak to the owner themself still say "मालिक" (the Home trust line, "मालिक: {name}" on a shared vehicle, and one line on the guest sign-in screen).
+
+### Home banners managed by the admin (4 Dec)
+- Admin → System and tools → **Home banners** (Super Admin). Add a wide picture (best 1280 × 720, JPEG or PNG; a big camera picture is made smaller before it is sent), write what it says, choose where a tap goes (a page of the app, a web address that starts with https://, or nothing), optional first and last day, switch it on or off, move it up or down, delete it. Up to 12 banners.
+- The pictures slide on the app's Home screen, under "Buy a QR" and "Activate my QR". The admin's banners come first, in the admin's order. A change is seen the next time a customer opens the app; no new app build is needed for a new banner.
+- One switch: "After my banners, also show the app's own slides" (the QR price, the safety pack, Activate a sticker, Refer and earn). On by default. When no banner is live the app always shows its own slides, so Home is never empty.
+- The phone keeps the last list and the pictures it has seen, so Home does not wait for the network. A banner whose picture cannot be loaded is left out.
+- Fixed on the way: on a cold start the slider could open on the third slide instead of the first (the browser kept the earlier slide in view when more slides arrived).
+- API: `GET /public/home-banners`, `GET /public/home-banners/{id}/image` (no login); `GET/POST /admin/home-banners`, `PUT/DELETE /admin/home-banners/{id}`, `POST /admin/home-banners/order`, `PUT /admin/home-banners/settings` (Super Admin). Changes are named in the admin activity log, without the picture.
+- Needs the new app build once (older app versions do not know about banners).
+
+### A customer can add a photo of their vehicle
+- Vehicle page: a small camera button on the picture in the header, and "Photo of this vehicle" under Vehicle details (Add / Change / Remove). The photo is made small on the phone (480 pixels wide, usually under 60 KB) and saved at once.
+- The photo is shown in place of the drawing on Home, My plans, the Vehicles page and the vehicle page, and to family members the vehicle is shared with. It is also used on the owner's own "lost" poster.
+- **A person who scans the QR does not get the photo**: the public scan answer no longer carries it (it carried the field before, though no screen could set it).
+- API: new `PUT /vehicles/{id}/photo` (`{"photo_base64": "data:image/jpeg;base64,..."}`, empty removes). Only JPEG, PNG or WebP, at most 400,000 characters; the same rule now applies to `photo_base64` on `POST/PUT /vehicles`.
+
+Tests for these two: 13 new backend tests (`tests/test_home_banners.py`, `tests/test_vehicle_photo.py`), 5 frontend tests (`lib/homeBanners.test.js`), and two browser journeys on the real backend (banners: 40 checks, vehicle photo: 26 checks) at 390 px light and 360 px dark. Not tried inside the Android app: choosing a picture there uses the same file chooser the tag photo already uses.

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center, customers, partners, tools, system, packets
+from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center, customers, partners, tools, system, packets, banners
 
 router = APIRouter()
 router.include_router(users.router)
@@ -20,3 +20,4 @@ router.include_router(tools.router)        # before customers: /admin/users/expo
 router.include_router(customers.router)
 router.include_router(partners.router)
 router.include_router(system.router)
+router.include_router(banners.router)     # pictures in the Home slider

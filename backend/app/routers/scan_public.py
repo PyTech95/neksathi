@@ -24,7 +24,7 @@ router = APIRouter()
 
 @router.get("/public/qr/{qr_id}", response_model=PublicVehicleOut)
 async def public_qr_lookup(qr_id: str):
-    v = await db.vehicles.find_one({"qr_id": qr_id})
+    v = await db.vehicles.find_one({"qr_id": qr_id}, {"photo_base64": 0})
     if not v:
         raise HTTPException(status_code=404, detail="QR not found or vehicle removed")
     owner = await db.users.find_one({"id": v["owner_id"]})
@@ -38,7 +38,7 @@ async def public_qr_lookup(qr_id: str):
         model=v.get("model"),
         make_model=v.get("make_model"),
         color=v.get("color"),
-        photo_base64=v.get("photo_base64"),
+        photo_base64=None,      # the owner's own photo stays in the owner's app
         owner_first_name=first_name,
         plan_status=ps.get("status", "active"),
         plan_days_left=ps.get("days_left", 0),

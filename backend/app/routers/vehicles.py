@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, 
 from app.config import log
 from app.db import db
 from app.schemas import AlertSoundIn, AccidentIn, AlertOut, CHUNK_MAX_BYTES, ContactIn, ContactOut, InviteCreateOut, LocationIn, LocationOut, LostModeIn, QrPauseIn, PublicInvitePreview, SOSChunkIn, SOSCompleteIn, SOSInitIn, SOSVideoIn, SOSVideoMeta, SharedVehicleOut, UserSOSVideoIn, VehicleIn, VehicleOut
+from app.schemas.vehicles import VehiclePhotoIn
 from app.security import _prefs, current_user
 from app.services.alert_sound import sound_fields, sound_out
 from app.services.fcm import send_push
@@ -67,7 +68,7 @@ async def create_vehicle(payload: VehicleIn, user: dict = Depends(current_user))
         "model": model,
         "make_model": make_model,
         "color": payload.color,
-        "photo_base64": payload.photo_base64,
+        "photo_base64": payload.photo_base64 or None,
         "qr_id": new_id(),
         "speed_limit_kmh": payload.speed_limit_kmh,
         "lost_mode": False,
@@ -103,6 +104,19 @@ async def update_vehicle(vehicle_id: str, payload: VehicleIn, user: dict = Depen
         "photo_base64": payload.photo_base64 if payload.photo_base64 is not None else v.get("photo_base64"),
         "speed_limit_kmh": payload.speed_limit_kmh,
     }
+    await db.vehicles.update_one({"id": vehicle_id}, {"$set": update})
+    v.update(update)
+    return to_vehicle_out(clean(v))
+
+
+@router.put("/vehicles/{vehicle_id}/photo", response_model=VehicleOut)
+async def set_vehicle_photo(vehicle_id: str, payload: VehiclePhotoIn, user: dict = Depends(current_user)):
+    """The owner's own photo of the vehicle, shown in the app in place of the
+    drawing. Empty removes it. It is never sent to a person who scans the QR."""
+    v = await db.vehicles.find_one({"id": vehicle_id, "owner_id": user["id"]}, {"photo_base64": 0})
+    if not v:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+    update = {"photo_base64": payload.photo_base64 or None}
     await db.vehicles.update_one({"id": vehicle_id}, {"$set": update})
     v.update(update)
     return to_vehicle_out(clean(v))

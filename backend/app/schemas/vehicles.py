@@ -3,7 +3,30 @@ from __future__ import annotations
 from datetime import datetime
 import base64
 from typing import List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# A vehicle's own photo is kept small: the app shrinks it before sending (about
+# 60 KB). It is a data URI of a JPEG, PNG or WebP picture and nothing else.
+PHOTO_MAX_CHARS = 400_000
+_PHOTO_HEADS = ("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")
+
+
+def clean_photo(v: Optional[str]) -> Optional[str]:
+    """The photo as it will be stored. None = not sent, "" = remove the photo."""
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        return ""
+    if not v.startswith(_PHOTO_HEADS):
+        raise ValueError("The photo must be a JPEG, PNG or WebP picture.")
+    if len(v) > PHOTO_MAX_CHARS:
+        raise ValueError("The photo is too large. Please choose a smaller one.")
+    try:
+        base64.b64decode(v.split(",", 1)[1], validate=True)
+    except Exception:
+        raise ValueError("The photo could not be read. Please choose it again.")
+    return v
 
 
 class VehicleIn(BaseModel):
@@ -15,6 +38,21 @@ class VehicleIn(BaseModel):
     color: Optional[str] = None
     photo_base64: Optional[str] = None  # data:image/... base64
     speed_limit_kmh: int = Field(default=80, ge=10, le=300)
+
+    @field_validator("photo_base64")
+    @classmethod
+    def _photo(cls, v):
+        return clean_photo(v)
+
+
+class VehiclePhotoIn(BaseModel):
+    """The owner's own photo of the vehicle. Empty or missing removes it."""
+    photo_base64: Optional[str] = None
+
+    @field_validator("photo_base64")
+    @classmethod
+    def _photo(cls, v):
+        return clean_photo(v)
 
 
 class VehicleOut(BaseModel):

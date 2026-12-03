@@ -1,14 +1,15 @@
 // System (Super Admin): is everything working, app notices (maintenance,
 // pause purchases, ask old apps to update), a message to a group of users,
-// and coupons.
+// coupons, and the banners on the app's Home screen.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { inr, dt, errText } from "@/lib/money";
 import AdminModal from "@/components/AdminModal";
+import AdminBanners from "@/components/AdminBanners";
 import { Activity, CheckCircle2, AlertTriangle, XCircle, RefreshCw, Megaphone, TicketPercent, Wrench, Info, Plus, Trash2, Pencil } from "lucide-react";
 
-const TABS = [["health", "Health"], ["app", "App notices"], ["message", "Message to users"], ["coupons", "Promo codes"]];
+const TABS = [["health", "Health"], ["app", "App notices"], ["message", "Message to users"], ["coupons", "Promo codes"], ["banners", "Home banners"]];
 const ICON = { ok: [CheckCircle2, "var(--ok)"], warn: [AlertTriangle, "var(--warn)"], bad: [XCircle, "var(--danger)"] };
 const STATE = { live: ["Live", "pill-ok"], off: ["Switched off", "pill-muted"], not_started: ["Not started", "pill-info"], ended: ["Ended", "pill-muted"], used_up: ["Used up", "pill-warn"] };
 const EMPTY_COUPON = { code: "", kind: "percent", value: "", max_discount_rupees: "", min_amount_rupees: "", applies_to: "all", starts_on: "", ends_on: "", max_uses: "", per_customer: "once", active: true, note: "" };
@@ -241,7 +242,7 @@ export default function AdminSystem() {
     <div className="page" data-testid="admin-system-page">
       <div className="container-nk" style={{ maxWidth: 860 }}>
         <h1 className="nk-title" style={{ marginBottom: 6 }}><Activity size={26} /> <span>System and <span className="neon">tools</span></span></h1>
-        <p className="muted" style={{ marginBottom: 14 }}>Check that everything is working, put a notice in the app, message your users and make coupons.</p>
+        <p className="muted" style={{ marginBottom: 14 }}>Check that everything is working, put a notice in the app, message your users, make promo codes and change the banners on the Home screen.</p>
         <div className="admin-seg" style={{ marginBottom: 16, display: "inline-flex", flexWrap: "wrap" }}>
           {TABS.map(([k, label]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setParams({ tab: k })} data-testid={`sys-tab-${k}`}>{label}</button>)}
         </div>
@@ -249,6 +250,7 @@ export default function AdminSystem() {
         {tab === "app" && <AppNotices />}
         {tab === "message" && <Broadcast />}
         {tab === "coupons" && <Coupons />}
+        {tab === "banners" && <AdminBanners />}
       </div>
     </div>
   );

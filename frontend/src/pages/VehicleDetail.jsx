@@ -1,11 +1,11 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import LostHelp from "@/components/LostHelp";
 import VehicleExtras from "@/components/VehicleExtras";
 import { formatPlate } from "@/lib/vehicleData";
 import QrStickerCard from "@/components/QrStickerCard";
-import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, Camera, Check, Copy, ShieldAlert, Navigation, Trash2, Users, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
 
 import PayButton from "@/components/PayButton";
 import AlertSoundPicker from "@/components/AlertSoundPicker";
@@ -13,6 +13,7 @@ import { useT } from "@/lib/i18n";
 import { OwnedArt } from "@/components/ItemArt";
 import Fold, { FoldLink } from "@/components/Fold";
 import { paintOf } from "@/lib/vehicleLook";
+import { fileToDataURL } from "@/lib/cardMedia";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
@@ -24,6 +25,26 @@ export default function VehicleDetail() {
   const [inviteCopied, setInviteCopied] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const { t } = useT();
+  // The owner's own photo of the vehicle: made small on the phone, then saved straight away.
+  const fileRef = useRef(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoErr, setPhotoErr] = useState("");
+  const savePhoto = async (photo) => {
+    setPhotoBusy(true); setPhotoErr("");
+    try { const r = await api.put(`/vehicles/${id}/photo`, { photo_base64: photo }); setV(r.data); }
+    catch (e) { setPhotoErr(t("vh.photoFail")); }
+    finally { setPhotoBusy(false); }
+  };
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    let photo = "";
+    try { photo = await fileToDataURL(file, { maxDim: 480, quality: 0.8 }); }
+    catch (e2) { setPhotoErr(t("vh.photoFail")); return; }
+    await savePhoto(photo);
+  };
+  const choosePhoto = () => fileRef.current?.click();
   // The sound of this vehicle's scan alerts: saved straight away.
   const saveSound = async (snd) => {
     try { const r = await api.put(`/vehicles/${id}/alert-sound`, snd); setV(r.data); }
@@ -64,9 +85,16 @@ export default function VehicleDetail() {
                 {v.color && <span style={{ textTransform: "capitalize" }}>{paintOf(v.color) && <i style={{ background: paintOf(v.color) }} />}{v.color}</span>}
                 <span>{v.speed_limit_kmh} km/h</span>
               </div>
-              <span className="vh-art"><OwnedArt item={v} size={84} /></span>
+              <span className="vh-art">
+                {v.photo_base64
+                  ? <img className="vh-photo" src={v.photo_base64} alt={t("vh.photoAlt", { plate: formatPlate(v.number_plate) })} data-testid="vehicle-photo" />
+                  : <OwnedArt item={v} size={84} />}
+                <button type="button" className="vh-cam" onClick={choosePhoto} disabled={photoBusy} aria-label={t(v.photo_base64 ? "vh.photoChange" : "vh.photoAdd")} data-testid="vehicle-photo-quick"><Camera size={16} /></button>
+              </span>
             </div>
           </header>
+          <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} style={{ display: "none" }} data-testid="vehicle-photo-input" />
+          {photoErr && <p role="alert" style={{ color: "var(--danger)", fontSize: 13, fontWeight: 700, margin: "10px 2px 0" }} data-testid="vehicle-photo-error">{photoErr}</p>}
 
           {/* plan / order status */}
           {v.qr_ordered ? (
@@ -119,6 +147,17 @@ export default function VehicleDetail() {
             <QrStickerCard kind="vehicle" id={v.id} />
           </Fold>
           <Fold id="vh-details" art="docs" title="Vehicle details" sub={[v.make_model, v.color, `${v.speed_limit_kmh} km/h limit`].filter(Boolean).join(" · ")}>
+            <div className="glass" style={{ padding: 14, borderRadius: 14, marginBottom: 10, display: "flex", gap: 12, alignItems: "center" }} data-testid="vehicle-photo-box">
+              <span style={{ flex: "0 0 auto" }}><OwnedArt item={v} size={64} /></span>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <b style={{ fontSize: 14.5 }}>{t("vh.photoTitle")}</b>
+                <p className="muted" style={{ fontSize: 12.5, margin: "3px 0 9px", lineHeight: 1.4 }}>{t("vh.photoHint")}</p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={choosePhoto} disabled={photoBusy} data-testid="vehicle-photo-btn"><Camera size={14} /> {photoBusy ? t("vh.photoSaving") : t(v.photo_base64 ? "vh.photoChange" : "vh.photoAdd")}</button>
+                  {v.photo_base64 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => savePhoto("")} disabled={photoBusy} data-testid="vehicle-photo-remove"><Trash2 size={13} /> {t("vh.photoRemove")}</button>}
+                </div>
+              </div>
+            </div>
             <div className="glass" style={{ padding: 14, borderRadius: 14, fontSize: 14 }} data-testid="vehicle-details">
               <Row label="Vehicle number" value={formatPlate(v.number_plate)} />
               <Row label="Type" value={v.vehicle_type} cap />

@@ -943,7 +943,7 @@ async def my_order(oid: str, user: dict = Depends(current_user)):
 @router.get("/me/vehicles/plans")
 async def my_vehicle_plans(user: dict = Depends(current_user)):
     out = []
-    async for v in db.vehicles.find({"owner_id": user["id"]}).sort("created_at", -1):
+    async for v in db.vehicles.find({"owner_id": user["id"]}, {"photo_base64": 0}).sort("created_at", -1):
         out.append({"vehicle_id": v["id"], "number_plate": v.get("number_plate"),
                     "qr_id": v.get("qr_id"), "qr_ordered": bool(v.get("qr_ordered")),
                     "plan": plan_state(v)})
@@ -2028,7 +2028,7 @@ async def admin_vendor_dashboard(vendor_id: str, skip: int = 0, limit: int = 50,
     }
     customers = []
     active = grace = expired = 0
-    cursor = db.vehicles.find({"vendor_id": vendor_id}).sort("created_at", -1).skip(int(skip)).limit(min(int(limit), 100))
+    cursor = db.vehicles.find({"vendor_id": vendor_id}, {"photo_base64": 0}).sort("created_at", -1).skip(int(skip)).limit(min(int(limit), 100))
     async for v in cursor:
         st = plan_state(v)
         if st["status"] == "active":
@@ -2092,7 +2092,7 @@ async def dealer_assignments(skip: int = 0, limit: int = 50, user: dict = Depend
     skip = max(0, int(skip)); limit = max(1, min(100, int(limit)))
     total = await db.vehicles.count_documents({"vendor_id": vendor_id})
     customers = []
-    cursor = db.vehicles.find({"vendor_id": vendor_id}).sort("created_at", -1).skip(skip).limit(limit)
+    cursor = db.vehicles.find({"vendor_id": vendor_id}, {"photo_base64": 0}).sort("created_at", -1).skip(skip).limit(limit)
     async for v in cursor:
         st = plan_state(v)
         owner = await db.users.find_one({"id": v["owner_id"]}, {"_id": 0, "phone": 1, "name": 1})

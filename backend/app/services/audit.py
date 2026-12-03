@@ -83,6 +83,11 @@ _LABELS = [
     ("POST", r"/admin/coupons", "Added a coupon", None),
     ("PUT", rf"/admin/coupons/{_ID}", "Changed a coupon", "coupon"),
     ("DELETE", rf"/admin/coupons/{_ID}", "Deleted a coupon", "coupon"),
+    ("POST", r"/admin/home-banners", "Added a Home banner", None),
+    ("PUT", r"/admin/home-banners/settings", "Changed whether the app's own Home slides show", None),
+    ("POST", r"/admin/home-banners/order", "Changed the order of the Home banners", None),
+    ("PUT", rf"/admin/home-banners/{_ID}", "Changed a Home banner", "banner"),
+    ("DELETE", rf"/admin/home-banners/{_ID}", "Deleted a Home banner", "banner"),
     ("POST", r"/admin/security/login-otp/enable", "Switched ON the OTP for admin login", None),
     ("POST", r"/admin/security/login-otp/disable", "Switched OFF the OTP for admin login", None),
 ]

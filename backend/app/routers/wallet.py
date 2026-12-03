@@ -550,7 +550,7 @@ async def dealer_sub_customers(sub_id: str, skip: int = 0, limit: int = 50, user
     await _my_sub(parent, sub_id)
     total = await db.vehicles.count_documents({"vendor_id": sub_id})
     items = []
-    async for v in db.vehicles.find({"vendor_id": sub_id}).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 100))):
+    async for v in db.vehicles.find({"vendor_id": sub_id}, {"photo_base64": 0}).sort("created_at", -1).skip(max(0, skip)).limit(max(1, min(limit, 100))):
         st = plan_state(v)
         owner = await db.users.find_one({"id": v["owner_id"]}, {"_id": 0, "name": 1})
         items.append({"vehicle_id": v["id"], "number_plate": v.get("number_plate"),
