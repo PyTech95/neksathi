@@ -173,6 +173,8 @@ class SOSVideoMeta(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     created_at: datetime
+    camera: Optional[str] = None            # "front" or "back", when the app said which
+    sos_event_id: Optional[str] = None      # the SOS this clip was recorded for
 
 
 class UserSOSVideoIn(BaseModel):
@@ -183,6 +185,10 @@ class UserSOSVideoIn(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     vehicle_id: Optional[str] = None
+    # A clip recorded for an SOS (a detected crash): which SOS, which camera, why.
+    sos_event_id: Optional[str] = Field(default=None, max_length=64)
+    camera: Optional[Literal["front", "back"]] = None
+    source: Optional[str] = Field(default=None, max_length=20)
 
 
 CHUNK_MAX_BYTES = 5 * 1024 * 1024          # ~5 MB base64 per chunk
@@ -194,6 +200,9 @@ class SOSInitIn(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     vehicle_id: Optional[str] = None
+    sos_event_id: Optional[str] = Field(default=None, max_length=64)
+    camera: Optional[Literal["front", "back"]] = None
+    source: Optional[str] = Field(default=None, max_length=20)
 
 
 class SOSChunkIn(BaseModel):

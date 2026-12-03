@@ -8,9 +8,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from app.db import db
-from app.security import require_admin, current_user
+from app.security import require_admin, require_super_admin, current_user
+from app.services.audit import audit
 from app.utils import now_utc
 
 router = APIRouter()
@@ -334,6 +335,21 @@ async def live_users(_: dict = Depends(require_admin), limit: int = 100):
     return {"count": len(out), "results": out}
 
 
+@router.get("/admin/sos-video/{video_id}")
+async def sos_video_for_admin(video_id: str, admin: dict = Depends(require_super_admin)):
+    """A clip recorded with an SOS (a detected crash). Super Admin only, and every
+    viewing is written to the activity log."""
+    doc = await db.sos_videos.find_one({"id": video_id})
+    if not doc or not doc.get("sos_event_id"):
+        raise HTTPException(status_code=404, detail="Video not found")
+    u = await db.users.find_one({"id": doc.get("user_id")}) or {}
+    await audit(admin, "sos_video.view", target_type="user", target_id=doc.get("user_id"), target_name=u.get("name"),
+                detail={"video_id": video_id, "sos_event_id": doc.get("sos_event_id"), "camera": doc.get("camera")})
+    return {"id": video_id, "camera": doc.get("camera"), "duration_ms": int(doc.get("duration_ms") or 0),
+            "user_name": u.get("name") or "Nek Sathi User", "created_at": _aware(doc.get("created_at")),
+            "video_base64": doc["video_base64"]}
+
+
 @router.get("/admin/sos-events")
 async def sos_events_list(_: dict = Depends(require_admin), days: int = 30, limit: int = 200):
     """Each SOS with user, time, location and whether it is still active."""
@@ -353,6 +369,9 @@ async def sos_events_list(_: dict = Depends(require_admin), days: int = 30, limi
                         "user_phone": (u or {}).get("phone") or "",
                         "latitude": s.get("latitude"), "longitude": s.get("longitude"),
                         "has_photo": bool(s.get("has_photo")), "source": s.get("source"),
+                        # clips recorded with the SOS; only a Super Admin can open one
+                        "videos": [{"id": v.get("id"), "camera": v.get("camera"), "duration_ms": int(v.get("duration_ms") or 0)}
+                                   for v in (s.get("videos") or []) if v.get("id")],
                         "acknowledged": bool(s.get("acknowledged")), "active": active,
                         "created_at": ca})
     except Exception:

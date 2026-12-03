@@ -43,6 +43,7 @@ class SOSEventOut(BaseModel):
     escalated: bool = False
     source: Optional[str] = "app"
     created_at: datetime
+    videos: List[dict] = []                 # clips recorded with this SOS: [{id, camera, duration_ms}]
 
 
 class LiveShareStartIn(BaseModel):

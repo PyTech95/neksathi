@@ -32,7 +32,8 @@ export default function CrashDetectionCard() {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 700, fontSize: 14.5 }}>Crash detection</div>
         <div className="muted" style={{ fontSize: 12.5 }}>
-          {on ? "On — a hard impact starts a countdown, then auto-sends an SOS unless you cancel." : "Detect a hard impact and auto-send an SOS to your family if you don't respond."}
+          {on ? "On: a hard impact starts a countdown, then sends an SOS unless you cancel. A short video (back camera, then front) is recorded and sent with it to your family and Nek Sathi."
+            : "Detect a hard impact and send an SOS, with a short video, to your family if you don't respond."}
         </div>
       </div>
       <button

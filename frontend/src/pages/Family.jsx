@@ -10,6 +10,7 @@ import BackgroundLocationCard from "@/components/BackgroundLocationCard";
 import { Users, ShieldCheck, Copy, CheckCircle2, LogOut, UserMinus, MapPin, BatteryMedium, Activity, Loader2, Crown, Eye, EyeOff, LocateFixed, Clock, Smartphone, LogIn, Bell, Moon, Send, BarChart3, AlertTriangle, HeartHandshake, BatteryLow, ShieldAlert, Timer, BellRing, ChevronDown, UserPlus, Camera, Lock, Gauge, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import Fold from "@/components/Fold";
+import SosVideos from "@/components/SosVideos";
 
 function fmtSecs(s) { if (!s) return "0m"; const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
@@ -432,12 +433,13 @@ export default function Family() {
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     <ShieldAlert size={22} style={{ color: "#ff3b5c", flexShrink: 0 }} />
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 14.5, fontWeight: 800, color: "#ff3b5c" }}>🆘 {s.is_me ? t("fam.yourSosActive") : t("fam.memberSosActive", { name: s.member_name })}{s.source && s.source !== "app" ? t("fam.quickSosSuffix") : ""}{s.escalated ? t("fam.escalatedSuffix") : ""}</div>
+                      <div style={{ fontSize: 14.5, fontWeight: 800, color: "#ff3b5c" }}>🆘 {s.is_me ? t("fam.yourSosActive") : t("fam.memberSosActive", { name: s.member_name })}{s.source === "crash" ? t("fam.crashSuffix") : s.source && s.source !== "app" ? t("fam.quickSosSuffix") : ""}{s.escalated ? t("fam.escalatedSuffix") : ""}</div>
                       <div className="muted" style={{ fontSize: 12.5 }}>{new Date(s.created_at).toLocaleString()}{s.message ? ` · "${s.message}"` : ""}</div>
                     </div>
                     {s.latitude != null && <a className="btn btn-danger btn-sm" href={`https://maps.google.com/?q=${s.latitude},${s.longitude}`} target="_blank" rel="noreferrer" data-testid={`active-sos-nav-${s.id}`}><MapPin size={14} /> {t("fam.navigate")}</a>}
                   </div>
                   {!s.is_me && s.has_photo && <SosPhoto sosId={s.id} testPrefix={`active-sos-${s.id}`} />}
+                  <SosVideos sosId={s.id} videos={s.videos} testPrefix={`active-sos-${s.id}`} />
                   {/* Police / Ambulance / Location — one per line, same on every phone */}
                   <SosActions sos={s} compact testPrefix={`active-sos-${s.id}`} />
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>

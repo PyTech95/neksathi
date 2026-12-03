@@ -1,3 +1,33 @@
+# December 2026: a detected crash records a short video and sends it to the family and the Super Admin
+
+**Where:** Safety → Crash detection (part of Road safety). App and website.
+
+**What happens when a crash is detected**
+
+1. The red countdown screen opens (20 seconds, as before) and the phone **starts recording at once**: the **back camera for 8 seconds, then the front camera for 7 seconds** (15 seconds in all, with sound). The screen says so: "Recording video: back camera … It is sent with the SOS to your family and Nek Sathi. 'I'm OK' deletes it."
+2. **"I'm OK"**: the recording stops and nothing is kept or sent.
+3. **No answer, or "Send SOS now"**: the SOS goes out as before, and the two clips are sent with it. If "Send SOS now" is pressed early the SOS goes at once and the clips follow when the recording ends.
+
+A phone app can open only one camera at a time, so the two cameras are recorded one after the other, not together.
+
+**Who can watch**
+
+- **Every member of the sender's family circle**: on Family, the active SOS shows **Back camera** and **Front camera** buttons (also in the SOS pop-up). They get one notification: "Video from Sunil's crash".
+- **The sender**: Safety → Recent SOS activity.
+- **The Super Admin**: Admin → dashboard → SOS users → the SOS row says "crash detected" and has the two buttons. Super Admins get a notification. Other admins see that videos exist but cannot open them. **Every viewing by an admin is written to the activity log.**
+- Nobody else: a person outside the family is refused.
+
+**Also**
+
+- A clip is sent in small pieces, so a server upload limit does not stop it, and a piece that fails is sent again.
+- If one camera cannot be used the other clip is still sent; if neither can, the SOS goes without a video and a front photo is taken as before.
+- Fixed on the way: a recorded clip could not be played back at all (its address was written with a codec list that broke it).
+- A crash SOS is now named "Crash SOS" / "(crash detected)", not "quick SOS".
+
+API: `sos_event_id`, `camera`, `source` on `POST /user/sos-video` and `/user/sos-video/init`; `videos` on `/family/active-sos`, `/me/sos-events`, `/admin/sos-events`; new `GET /family/sos/{id}/video/{video_id}` and `GET /admin/sos-video/{id}` (Super Admin).
+
+Tests: 10 new backend tests (`tests/test_crash_video.py`), 11 frontend tests, and a browser journey of 26 checks with a stand-in camera at 390 px and 360 px dark. **Not tried on a real phone**: please do one test (shake or tap the phone hard with crash detection on, wait for the countdown to end) before telling users. Needs a new APK/AAB. The privacy policy should say that a crash records a short video and who can see it.
+
 # December 2026: business card page: a picture in the header
 
 **Where:** Smart QR → your digital card → Edit → under **Logo** there is now **Header image (optional)**.

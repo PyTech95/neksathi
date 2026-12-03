@@ -261,6 +261,8 @@ async def list_sos_events(user: dict = Depends(current_user), limit: int = 30):
         e = clean(e)
         e["has_photo"] = bool(e.get("photo_base64"))
         e.pop("photo_base64", None)
+        e["videos"] = [{"id": v.get("id"), "camera": v.get("camera"), "duration_ms": int(v.get("duration_ms") or 0)}
+                       for v in (e.get("videos") or []) if v.get("id")]
         items.append(SOSEventOut(**e))
     return items
 

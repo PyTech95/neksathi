@@ -193,39 +193,50 @@ export async function captureSosPhoto(eventId, facing = "user") {
 
 // Records a short SOS video clip and returns { video_base64, duration_ms }, or
 // null on denial/failure. Note: a WebView can only open ONE camera at a time, so
-// true simultaneous front+back capture isn't possible here — this uses the front
-// ("user") camera by default (who is with the person). Low bitrate keeps the
-// base64 within the backend's upload cap for a ~10s clip.
-export async function recordSosVideo({ seconds = 10, facingMode = "user" } = {}) {
+// true simultaneous front+back capture isn't possible here: the caller records
+// one camera, then the other (see lib/crashVideo.js). Low bitrate keeps a clip small.
+// control (optional): { cancelled, stop }. control.stop() ends the clip now and
+// nothing is returned; it is set while a clip is being recorded.
+export async function recordSosVideo({ seconds = 10, facingMode = "user", control = null } = {}) {
   if (!navigator.mediaDevices || !window.MediaRecorder) return null;
+  if (control && control.cancelled) return null;
   let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: true,
-    });
-  } catch (_) { return null; }
+  const video = { facingMode, width: { ideal: 640 }, height: { ideal: 480 } };
+  try { stream = await navigator.mediaDevices.getUserMedia({ video, audio: true }); }
+  catch (_) {
+    // the microphone may be refused or busy: a silent video is better than none
+    try { stream = await navigator.mediaDevices.getUserMedia({ video }); } catch (_e) { return null; }
+  }
+  const stopAll = () => { try { stream.getTracks().forEach((t) => t.stop()); } catch (_) {} };
+  if (control && control.cancelled) { stopAll(); return null; }
   return await new Promise((resolve) => {
     const chunks = [];
     const started = Date.now();
-    const stopAll = () => { try { stream.getTracks().forEach((t) => t.stop()); } catch (_) {} };
+    let dropped = false;
+    let timer = null;
     let mr;
     try {
       const types = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
       const mime = types.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
-      mr = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 600000 }) : new MediaRecorder(stream);
+      mr = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 450000, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
     } catch (_) { stopAll(); return resolve(null); }
     mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     mr.onstop = () => {
+      clearTimeout(timer);
       stopAll();
-      const blob = new Blob(chunks, { type: mr.mimeType || "video/webm" });
+      if (control) control.stop = null;
+      if (dropped || !chunks.length) return resolve(null);
+      // Only "video/webm", not "video/webm;codecs=vp8,opus": the comma in the codec list
+      // would cut the data: address in two and the clip could not be played.
+      const blob = new Blob(chunks, { type: String(mr.mimeType || "video/webm").split(";")[0] || "video/webm" });
       const reader = new FileReader();
       reader.onloadend = () => resolve({ video_base64: reader.result, duration_ms: Date.now() - started });
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     };
     try { mr.start(); } catch (_) { stopAll(); return resolve(null); }
-    setTimeout(() => { try { if (mr.state !== "inactive") mr.stop(); } catch (_) {} }, seconds * 1000);
+    if (control) control.stop = () => { dropped = true; try { if (mr.state !== "inactive") mr.stop(); else { stopAll(); resolve(null); } } catch (_) { stopAll(); resolve(null); } };
+    timer = setTimeout(() => { try { if (mr.state !== "inactive") mr.stop(); } catch (_) {} }, seconds * 1000);
   });
 }
 

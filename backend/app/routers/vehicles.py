@@ -396,6 +396,46 @@ async def get_sos_video(video_id: str, user: dict = Depends(current_user)):
     }
 
 
+# ---- clips recorded for an SOS (a detected crash: back camera, then front) ----
+MAX_SOS_CLIPS = 6          # clips kept with one SOS
+
+
+async def _sos_of_clip(user: dict, sos_event_id: Optional[str]) -> Optional[dict]:
+    """The sender's own SOS that a clip says it belongs to, or None."""
+    if not sos_event_id:
+        return None
+    ev = await db.sos_events.find_one({"id": sos_event_id, "user_id": user["id"]})
+    if not ev or len(ev.get("videos") or []) >= MAX_SOS_CLIPS:
+        return None
+    return ev
+
+
+async def _attach_clip(user: dict, ev: dict, vid_id: str, camera: Optional[str], duration_ms: int, source: Optional[str]) -> None:
+    """Put a clip on its SOS. With the first clip of an SOS the family circle and
+    the Super Admins are told, once, that there is a video to watch."""
+    first = not (ev.get("videos") or [])
+    await db.sos_events.update_one({"id": ev["id"]}, {"$push": {"videos": {
+        "id": vid_id, "camera": camera, "duration_ms": int(duration_ms or 0), "created_at": now_utc()}}})
+    if not first:
+        return
+    name = user.get("name") or "A family member"
+    what = "crash" if (source or ev.get("source")) == "crash" else "SOS"
+    try:
+        family = [u for u in await family_circle_ids(user["id"]) if u != user["id"]]
+        await send_push(recipients=family, data={
+            "title": f"🎥 Video from {name}'s {what}",
+            "message": "Open Nek Sathi to watch what the phone recorded.",
+            "action_url": "/family"}, idempotency_key=f"sosvid-{ev['id']}")
+        admins = [a["id"] async for a in db.users.find({"is_admin": True})
+                  if (a.get("admin_role") or "super") == "super" and not a.get("suspended") and a.get("id") != user["id"]]
+        await send_push(recipients=admins, data={
+            "title": f"🎥 {what.capitalize()} video: {name}",
+            "message": "A video came with an SOS. Open the admin panel to watch it.",
+            "action_url": "/admin"}, idempotency_key=f"sosvid-admin-{ev['id']}")
+    except Exception as _e:
+        log.warning("push (sos clip) failed: %s", _e)
+
+
 @router.post("/user/sos-video", response_model=SOSVideoMeta)
 async def upload_user_sos_video(payload: UserSOSVideoIn, user: dict = Depends(current_user)):
     vehicle_id: Optional[str] = None
@@ -420,6 +460,11 @@ async def upload_user_sos_video(payload: UserSOSVideoIn, user: dict = Depends(cu
         "longitude": payload.longitude,
         "created_at": now,
     }
+    ev = await _sos_of_clip(user, payload.sos_event_id)
+    if ev:
+        doc.update({"sos_event_id": ev["id"], "camera": payload.camera, "source": payload.source or ev.get("source")})
+    elif payload.camera:
+        doc["camera"] = payload.camera
     await db.sos_videos.insert_one(dict(doc))
 
     # Fold into the unified alerts feed (so /alerts still surfaces it).
@@ -437,6 +482,14 @@ async def upload_user_sos_video(payload: UserSOSVideoIn, user: dict = Depends(cu
         "created_at": now,
         "contact_channels": [],
     })
+
+    # A clip of an SOS goes on that SOS: the family sees it there, and they and the
+    # Super Admins are told once per SOS (not once per clip).
+    if ev:
+        await _attach_clip(user, ev, vid_id, payload.camera, payload.duration_ms, payload.source)
+        return SOSVideoMeta(id=vid_id, vehicle_id=vehicle_id, duration_ms=payload.duration_ms, size_bytes=size,
+                            latitude=payload.latitude, longitude=payload.longitude, created_at=now,
+                            camera=payload.camera, sos_event_id=ev["id"])
 
     # Fan-out push to the user themselves (so their other devices see it)
     # and to family contacts of any of their vehicles that have a linked
@@ -497,6 +550,7 @@ async def sos_video_init(payload: SOSInitIn, user: dict = Depends(current_user))
         "id": upload_id, "user_id": user["id"], "vehicle_id": vehicle_id,
         "total_chunks": payload.total_chunks, "duration_ms": payload.duration_ms,
         "latitude": payload.latitude, "longitude": payload.longitude,
+        "sos_event_id": payload.sos_event_id, "camera": payload.camera, "source": payload.source,
         "status": "uploading", "created_at": now_utc(),
     })
     return {"upload_id": upload_id, "chunk_max_bytes": CHUNK_MAX_BYTES, "total_chunks": payload.total_chunks}
@@ -556,10 +610,13 @@ async def sos_video_complete(payload: SOSCompleteIn, user: dict = Depends(curren
         number_plate = v["number_plate"] if v else None
 
     vid_id, now = new_id(), now_utc()
+    ev = await _sos_of_clip(user, sess.get("sos_event_id"))
     await db.sos_videos.insert_one({
         "id": vid_id, "user_id": user["id"], "vehicle_id": vehicle_id,
         "video_base64": video_base64, "duration_ms": sess.get("duration_ms", 0), "size_bytes": size,
         "latitude": sess.get("latitude"), "longitude": sess.get("longitude"), "created_at": now,
+        **({"sos_event_id": ev["id"], "camera": sess.get("camera"), "source": sess.get("source") or ev.get("source")} if ev
+           else ({"camera": sess.get("camera")} if sess.get("camera") else {})),
     })
     alert_id = new_id()
     await db.alerts.insert_one({
@@ -571,6 +628,12 @@ async def sos_video_complete(payload: SOSCompleteIn, user: dict = Depends(curren
     })
     await db.sos_uploads.update_one({"id": payload.upload_id}, {"$set": {"status": "completed", "video_id": vid_id, "completed_at": now}})
     await db.sos_chunks.delete_many({"upload_id": payload.upload_id})  # free storage
+
+    if ev:      # a clip of an SOS: it goes on that SOS, family and Super Admins are told once
+        await _attach_clip(user, ev, vid_id, sess.get("camera"), sess.get("duration_ms", 0), sess.get("source"))
+        return SOSVideoMeta(id=vid_id, vehicle_id=vehicle_id, duration_ms=sess.get("duration_ms", 0), size_bytes=size,
+                            latitude=sess.get("latitude"), longitude=sess.get("longitude"), created_at=now,
+                            camera=sess.get("camera"), sos_event_id=ev["id"])
 
     try:
         recipients: set[str] = set(await family_circle_ids(user["id"]))

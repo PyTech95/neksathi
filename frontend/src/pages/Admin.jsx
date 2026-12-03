@@ -9,6 +9,9 @@ import QuickTiles from "@/components/QuickTiles";
 import AdminSetup from "@/components/AdminSetup";
 import { QrCode as QrCodeIcon, Truck as TruckIcon, Store as StoreIcon, Tag as TagIcon, Gift as GiftIcon, Users as UsersIcon } from "lucide-react";
 import CsvButton from "@/components/CsvButton";
+import SosVideos from "@/components/SosVideos";
+import { useAuth } from "@/context/AuthContext";
+import { isSuper } from "@/lib/adminPerms";
 import {
   ResponsiveContainer, ComposedChart, LineChart, BarChart, AreaChart, PieChart, Pie, Cell,
   Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -80,6 +83,7 @@ export default function Admin() {
   const [updated, setUpdated] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [sosList, setSosList] = useState(null);     // null = closed
+  const { user: me } = useAuth();                   // SOS videos are for the Super Admin only
   const timer = useRef(null);
 
   const loadDashboard = useCallback(async () => {
@@ -375,7 +379,11 @@ export default function Admin() {
                       {x.active ? "Active" : x.acknowledged ? "Acknowledged" : "Ended"}
                     </span>
                   </div>
-                  <div className="muted" style={{ fontSize: 12 }}>{x.user_phone}{x.user_phone ? " · " : ""}{x.created_at ? new Date(x.created_at).toLocaleString() : ""}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>{x.user_phone}{x.user_phone ? " · " : ""}{x.created_at ? new Date(x.created_at).toLocaleString() : ""}{x.source === "crash" ? " · crash detected" : ""}</div>
+                  {/* clips the phone recorded with this SOS (a detected crash): Super Admin only, each viewing is logged */}
+                  {(x.videos || []).length > 0 && (isSuper(me)
+                    ? <div style={{ marginTop: 8 }}><SosVideos sosId={x.id} videos={x.videos} from="admin" testPrefix={`sos-row-${x.id}`} /></div>
+                    : <div className="muted" style={{ fontSize: 12, marginTop: 4 }} data-testid={`sos-row-${x.id}-video-locked`}>{x.videos.length === 1 ? "1 video" : `${x.videos.length} videos`} · only the Super Admin can open them</div>)}
                 </div>
                 {x.latitude != null && x.longitude != null && (
                   <a href={`https://www.google.com/maps?q=${x.latitude},${x.longitude}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" data-testid={`sos-map-${x.id}`}><MapPin size={13} /> Map</a>

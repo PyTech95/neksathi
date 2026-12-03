@@ -621,6 +621,10 @@ async def family_active_sos(user: dict = Depends(current_user)):
                       # whether the sender's phone captured a photo with this SOS
                       # (fetched on demand via GET /family/sos/{id}/photo)
                       "has_photo": bool(s.get("photo_base64")),
+                      # short clips the phone recorded with this SOS (a detected crash:
+                      # back camera, then front), fetched one at a time on demand via
+                      # GET /family/sos/{id}/video/{video_id}
+                      "videos": _sos_clips(s),
                       # explicit UTC so phones show local time, not the raw UTC clock
                       "created_at": _aware(s.get("created_at")),
                       # any member of the circle may mark it handled
@@ -652,6 +656,35 @@ async def family_resolve_sos(sos_id: str, user: dict = Depends(current_user)):
     except Exception:
         pass
     return {"ok": True, "acknowledged": True}
+
+
+def _sos_clips(s: dict) -> list:
+    return [{"id": v.get("id"), "camera": v.get("camera"), "duration_ms": int(v.get("duration_ms") or 0)}
+            for v in (s.get("videos") or []) if v.get("id")]
+
+
+async def _may_see_sos(s: dict, user: dict) -> bool:
+    """The sender, or any member of the sender's family circle."""
+    if s["user_id"] == user["id"]:
+        return True
+    fam = await _my_family(user["id"])
+    return bool(fam and await db.family_members.find_one({"family_id": fam["id"], "user_id": s["user_id"]}))
+
+
+@router.get("/family/sos/{sos_id}/video/{video_id}")
+async def family_sos_video(sos_id: str, video_id: str, user: dict = Depends(current_user)):
+    """One clip recorded with a member's SOS, for the member and their family circle."""
+    s = await db.sos_events.find_one({"id": sos_id})
+    clip = next((v for v in ((s or {}).get("videos") or []) if v.get("id") == video_id), None)
+    if not s or not clip:
+        raise HTTPException(status_code=404, detail="No such video for this SOS.")
+    if not await _may_see_sos(s, user):
+        raise HTTPException(status_code=403, detail="Not allowed to view this SOS video.")
+    doc = await db.sos_videos.find_one({"id": video_id, "user_id": s["user_id"]})
+    if not doc:
+        raise HTTPException(status_code=404, detail="This video is no longer kept.")
+    return {"id": video_id, "camera": clip.get("camera"), "duration_ms": int(clip.get("duration_ms") or 0),
+            "video_base64": doc["video_base64"]}
 
 
 @router.get("/family/sos/{sos_id}/photo")
