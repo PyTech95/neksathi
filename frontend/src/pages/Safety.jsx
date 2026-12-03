@@ -394,6 +394,7 @@ function NearbyPolice() {
   const [busy, setBusy] = useState(false);
   const [stations, setStations] = useState(null);
   const [err, setErr] = useState("");
+  const [here, setHere] = useState(null);        // {lat, lng} of the last search
   const mapEl = useRef(null);
   const mapObj = useRef(null);
 
@@ -403,27 +404,40 @@ function NearbyPolice() {
       const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000, enableHighAccuracy: true }));
       const { latitude, longitude } = pos.coords;
       const r = await api.get(`/safety/nearby-police?lat=${latitude}&lng=${longitude}&radius=8000`);
+      setHere({ lat: latitude, lng: longitude });
       setStations(r.data.stations);
-      drawMap(latitude, longitude, r.data.stations);
     } catch (e) {
       setErr(e?.code === 1 ? t("sf.np.denied") : (e?.response?.data?.detail || t("sf.np.err")));
     } finally { setBusy(false); }
   };
 
-  const drawMap = (lat, lng, list) => {
+  // The map is drawn here, after React has put its box on the page. It used to be
+  // drawn straight from find(): when the map code was already in memory (a second
+  // press, or another map opened earlier in the app) that ran before the box was
+  // there, so the box stayed empty while the list below it filled.
+  useEffect(() => {
+    if (!stations || !here) return undefined;
+    let gone = false;
     loadLeaflet().then((L) => {
-      if (!mapEl.current) return;
-      if (mapObj.current) { mapObj.current.remove(); mapObj.current = null; }
-      const map = L.map(mapEl.current, { zoomControl: true }).setView([lat, lng], 13);
+      if (gone || !mapEl.current) return;
+      const map = L.map(mapEl.current, { zoomControl: true }).setView([here.lat, here.lng], 13);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
-      L.circleMarker([lat, lng], { radius: 8, color: "#e92546", fillColor: "#b3122f", fillOpacity: 1, weight: 3 }).addTo(map).bindPopup(t("sf.np.youHere"));
-      list.forEach((s) => {
-        L.marker([s.latitude, s.longitude]).addTo(map).bindPopup(`<b>${s.name}</b><br/>${t("sf.np.kmAway", { km: s.distance_km })}`);
+      L.circleMarker([here.lat, here.lng], { radius: 8, color: "#e92546", fillColor: "#b3122f", fillOpacity: 1, weight: 3 }).addTo(map).bindPopup(t("sf.np.youHere"));
+      stations.forEach((s) => {
+        // station names come from the public map data: shown as plain text, never as HTML
+        const tip = document.createElement("div");
+        const name = document.createElement("b");
+        name.textContent = s.name;
+        tip.append(name, document.createElement("br"), t("sf.np.kmAway", { km: s.distance_km }));
+        L.marker([s.latitude, s.longitude]).addTo(map).bindPopup(tip);
       });
       mapObj.current = map;
+      // the box may still be settling into the page; measure it once more
+      setTimeout(() => { if (!gone) map.invalidateSize(); }, 150);
     });
-  };
-  useEffect(() => () => { if (mapObj.current) mapObj.current.remove(); }, []);
+    return () => { gone = true; if (mapObj.current) { mapObj.current.remove(); mapObj.current = null; } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stations, here]);
 
   return (
     <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="police-panel">

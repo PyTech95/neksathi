@@ -1,3 +1,14 @@
+# December 2026: Nearby Police Stations map no longer stays empty
+
+**Where:** Safety → Nearby Police Stations → Find near me.
+
+- **The problem:** the list of stations came, but the map box above it stayed white. It happened on the second press of "Find near me", and on the first press too if another map (Family, Track, Safe zones) had been opened earlier in the same visit. The very first press after opening the app worked, which is why it looked fine earlier.
+- **The cause:** the map was drawn straight from the button, before its box was on the page. When the map code was already in memory this ran too early and found no box.
+- **The fix:** the map is now drawn after its box is on the page, every time. The other maps in the app were already made this way and are not changed.
+- Station names in a pin's note are now shown as plain text.
+
+Checked in a browser at 390 px, 360 px dark and 1440 px: first, second and third press, a map opened before, a slow answer, and leaving and coming back. The street picture itself comes from OpenStreetMap on a real phone; in the test a stand-in picture was used.
+
 # December 2026: payment history on the distributor page
 
 **Where:** Admin → Distributors → open a distributor. A new **Payment history** box sits under the counters.
