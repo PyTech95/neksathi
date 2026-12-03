@@ -1,3 +1,15 @@
+# December 2026: business card page: a picture in the header
+
+**Where:** Smart QR → your digital card → Edit → under **Logo** there is now **Header image (optional)**.
+
+- Choose a picture and save. It fills the band across the top of your public card page (the page people see when they scan the card's QR). Your logo sits on top of it, as before.
+- A wide picture looks best, for example 1200 × 450. The picture is made smaller before it is saved, so the page stays fast.
+- The cross on the picture removes it; the header is then the plain red band again.
+
+The page could already show such a picture; only the place to add one was missing in the editor. No server change.
+
+Tests: browser journey of 10 checks at 390 px and 1366 px (add, save, public page, remove).
+
 # December 2026: Live tracking: "Start Drive" answers at once and the speed moves
 
 **Where:** a vehicle → Live tracking and speed.

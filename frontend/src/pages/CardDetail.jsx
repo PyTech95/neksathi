@@ -155,6 +155,15 @@ export default function CardDetail() {
                   <input type="file" accept="image/*" onChange={pickImage((d) => setForm((f) => ({ ...f, logo_base64: d })), true)} data-testid="f-logo" />
                 </label>
               </div>
+              {/* The picture across the top of the card page. Without one the header is a plain red band. */}
+              <div className="nkc-field"><label>Header image (optional)</label>
+                <label className={`nkc-upload nkc-upload-wide${form.cover_base64 ? " has" : ""}`}>
+                  {form.cover_base64 ? <><img src={form.cover_base64} alt="Header" data-testid="f-cover-preview" /><button type="button" className="rm" aria-label="Remove the header image" onClick={(e) => { e.preventDefault(); setForm((f) => ({ ...f, cover_base64: null })); }} data-testid="f-cover-remove"><X size={13} /></button></>
+                    : <><Upload size={20} />Upload a picture for the top of your page</>}
+                  <input type="file" accept="image/*" onChange={pickImage((d) => setForm((f) => ({ ...f, cover_base64: d })))} data-testid="f-cover" />
+                </label>
+                <div className="nkc-hint" style={{ marginTop: 6 }}>A wide picture looks best (for example 1200 × 450). Your logo sits on top of it.</div>
+              </div>
             </div>
 
             <div className="nkc-grp">
