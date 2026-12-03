@@ -81,7 +81,7 @@ def test_coupon_rules_and_checkout(db):
         await _seed(db)
         mk = lambda **k: sy.CouponIn(**{"code": "new 50", "kind": "percent", "value": 50, **k})
         bad = []
-        for body in (mk(value=95), mk(code="!!!!"), mk(starts_on="2026-12-10", ends_on="2026-12-01")):
+        for body in (mk(value=101), mk(code="!!!!"), mk(starts_on="2026-12-10", ends_on="2026-12-01")):
             try:
                 await sy.admin_coupon_create(body, SUPER)
                 bad.append("ok")

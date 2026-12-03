@@ -14,6 +14,7 @@ import { useServices, offersFor, addServiceToCart } from "@/lib/services";
 import BottomSheet from "@/components/BottomSheet";
 import { ProductIcon, TopBar, FeatureList } from "@/components/ShopBits";
 import { useShopPlans, daysText } from "@/pages/Shop";
+import { PlanPromo } from "@/components/CheckoutExtras";
 
 const SOON = 15;
 
@@ -63,13 +64,14 @@ export default function MyPlans() {
   const pay = async () => {
     setBusy(true); setMsg({ ok: "", err: "" });
     try {
-      await renewPlan({ productType: sheet.kind, vehicleId: sheet.kind === "vehicle" ? sheet.id : undefined, tagId: sheet.kind === "tag" ? sheet.id : undefined, planId: pick || undefined });
+      await renewPlan({ productType: sheet.kind, vehicleId: sheet.kind === "vehicle" ? sheet.id : undefined, tagId: sheet.kind === "tag" ? sheet.id : undefined, planId: pick || undefined, couponCode: quote?.coupon_code || undefined });
       setSheet(null); setMsg({ ok: t("plans.renewed"), err: "" }); load();
     } catch (e) {
       setMsg({ ok: "", err: e?.message === "Payment cancelled" ? t("co.cancelled") : (e?.response?.data?.detail || t("co.failed")) });
     } finally { setBusy(false); }
   };
   const chosen = sheetPlans.find((p) => p.id === pick);
+  const [quote, setQuote] = useState(null);      // what is left to pay once a promo code is in
 
   return (
     <div className="ns-page" data-testid="myplans-page">
@@ -97,7 +99,7 @@ export default function MyPlans() {
         return (
           <article key={`${it.kind}-${it.id}`} className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid={`myplans-item-${it.id}`}>
             <Link to={it.link} className="ns-row" style={{ color: "var(--text)", textDecoration: "none" }}>
-              <ProductIcon product={it.product} size={20} />
+              <ProductIcon product={it.product} item={it} size={42} />
               <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
                 <div style={{ fontWeight: 800, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{it.title}</div>
                 <div className="ns-sub" style={{ fontSize: 12.5 }}>{t(`shop.p.${it.product.key}`)}{it.plan_name ? ` · ${it.plan_name}` : ""}</div>
@@ -135,9 +137,10 @@ export default function MyPlans() {
               ))}
             </div>
             {msg.err && <div className="ns-bad" style={{ padding: 10, borderRadius: 12, fontWeight: 700, fontSize: 13 }} role="alert">{msg.err}</div>}
+            {chosen && <PlanPromo productType={sheet.kind} planId={chosen.id} vehicleId={sheet.kind === "vehicle" ? sheet.id : undefined} tagId={sheet.kind === "tag" ? sheet.id : undefined} onQuote={setQuote} />}
             {chosen && (
               <button type="button" className="ns-btn ns-btn-block" disabled={busy || plans.paused} onClick={pay} data-testid="renew-pay">
-                {busy ? <Loader2 size={18} className="spin" /> : null} {t("co.payBtn", { amount: rupee(chosen.price_cents) })}
+                {busy ? <Loader2 size={18} className="spin" /> : null} {quote?.coupon_code && quote.pay_paise === 0 ? t("pay.freeBtn") : t("co.payBtn", { amount: rupee(quote?.coupon_code ? quote.pay_paise : chosen.price_cents) })}
               </button>
             )}
           </div>

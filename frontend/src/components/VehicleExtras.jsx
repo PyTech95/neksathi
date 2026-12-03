@@ -7,6 +7,7 @@ import { MapPin, Navigation, Trash2, StickyNote, Loader2, Droplet } from "lucide
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { getHere } from "@/lib/here";
+import Fold from "@/components/Fold";
 
 const GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const HOURS = [1, 3, 0];        // 0 = until I remove it
@@ -42,8 +43,9 @@ export default function VehicleExtras({ vehicleId }) {
 
   return (
     <div data-testid="vehicle-extras">
+      <Fold id="vx-park" art="live" title={t("vx.parkTitle")} sub={p ? t("vx.parkedAt", { when }) : t("vx.parkSub")} badge={p ? <span className="pill pill-ok fold-pill" data-testid="vx-park-on">{t("fold.on")}</span> : null}>
       <section className="glass" style={card} aria-labelledby="vx-park-h" data-testid="vx-parked">
-        <h3 id="vx-park-h" style={{ fontSize: 15.5, margin: 0, display: "flex", gap: 8, alignItems: "center" }}><MapPin size={17} /> {t("vx.parkTitle")}</h3>
+        <h3 id="vx-park-h" className="fold-head" style={{ fontSize: 15.5, margin: 0, display: "flex", gap: 8, alignItems: "center" }}><MapPin size={17} /> {t("vx.parkTitle")}</h3>
         {p ? (
           <>
             <p style={{ margin: "8px 0 10px", fontSize: 14 }} data-testid="vx-parked-at">{t("vx.parkedAt", { when })}{p.note ? <><br /><b>{p.note}</b></> : null}</p>
@@ -58,9 +60,11 @@ export default function VehicleExtras({ vehicleId }) {
           </>
         )}
       </section>
+      </Fold>
 
+      <Fold id="vx-note" art="note" title={t("vx.noteTitle")} sub={x.scan_note ? t("vx.noteOn", { note: x.scan_note }) : t("vx.noteSub")} badge={x.scan_note ? <span className="pill pill-ok fold-pill" data-testid="vx-note-pill">{t("fold.on")}</span> : null}>
       <section className="glass" style={card} aria-labelledby="vx-note-h" data-testid="vx-note">
-        <h3 id="vx-note-h" style={{ fontSize: 15.5, margin: 0, display: "flex", gap: 8, alignItems: "center" }}><StickyNote size={17} /> {t("vx.noteTitle")}</h3>
+        <h3 id="vx-note-h" className="fold-head" style={{ fontSize: 15.5, margin: 0, display: "flex", gap: 8, alignItems: "center" }}><StickyNote size={17} /> {t("vx.noteTitle")}</h3>
         <p className="muted" style={{ margin: "6px 0 10px", fontSize: 13 }}>{t("vx.noteSub")}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
           {["vx.q1", "vx.q2", "vx.q3"].map((k) => <button key={k} type="button" onClick={() => setNote(t(k))} data-testid={`vx-quick-${k.slice(-1)}`}
@@ -78,14 +82,19 @@ export default function VehicleExtras({ vehicleId }) {
         <button type="button" className="btn btn-primary btn-block" style={{ marginTop: 8 }} disabled={!!busy || !note.trim()} onClick={() => saveNote(note.trim())} data-testid="vx-note-save">{busy === "note" ? <Loader2 size={16} className="spin" /> : null} {t("vx.noteSave")}</button>
         {x.scan_note && <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} disabled={!!busy} onClick={() => saveNote("")} data-testid="vx-note-remove"><Trash2 size={15} /> {t("vx.noteRemove")}</button>}
         {x.scan_note && <p style={{ margin: "10px 0 0", fontSize: 13, color: "#1f8a52", fontWeight: 700 }} data-testid="vx-note-on">{t("vx.noteOn", { note: x.scan_note })}</p>}
+      </section>
+      </Fold>
 
-        <label htmlFor="vx-blood" style={{ display: "flex", gap: 8, alignItems: "center", margin: "16px 0 6px", fontSize: 14, fontWeight: 700 }}><Droplet size={16} color="#e92546" /> {t("vx.blood")}</label>
+      <Fold id="vx-blood" art="blood" title={t("vx.blood")} sub={t("vx.bloodSub")} badge={x.blood_group ? <span className="pill pill-ok fold-pill" data-testid="vx-blood-pill">{x.blood_group}</span> : null}>
+      <section className="glass" style={card} data-testid="vx-blood-box">
+        <label htmlFor="vx-blood" className="fold-head" style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 6px", fontSize: 14, fontWeight: 700 }}><Droplet size={16} color="#e92546" /> {t("vx.blood")}</label>
         <select id="vx-blood" className="input" value={x.blood_group || ""} disabled={!!busy} onChange={(e) => setGroup(e.target.value)} data-testid="vx-blood">
           <option value="">{t("vx.bloodNone")}</option>
           {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
         <p className="muted" style={{ margin: "6px 0 0", fontSize: 12.5 }}>{t("vx.bloodSub")}</p>
       </section>
+      </Fold>
       {err && <p style={{ color: "var(--danger)", fontSize: 13.5, fontWeight: 700, margin: "10px 0 0" }} role="alert" data-testid="vx-error">{err}</p>}
     </div>
   );

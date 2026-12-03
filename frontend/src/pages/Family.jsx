@@ -535,7 +535,7 @@ export default function Family() {
           {/* From here every part sits behind its own row and opens on a tap: with
               photos and lists all open the page was very long on a phone. */}
           <div style={{ marginTop: 22 }} />
-          <Fold id="fam-intruder" icon={<ShieldAlert size={22} />} title={t("fam.intruderTitle")} sub={t("fam.intruderShort")}
+          <Fold id="fam-intruder" art="svc_theft" icon={<ShieldAlert size={22} />} title={t("fam.intruderTitle")} sub={t("fam.intruderShort")}
             badge={intruders.length > 0 ? <span className="pill pill-danger fold-pill" data-testid="fold-count-fam-intruder">{intruders.length}</span> : null}>
           <div>
           <p className="muted" style={{ fontSize: 13, margin: "4px 2px 12px" }}>{t("fam.intruderDesc")}</p>
@@ -567,7 +567,7 @@ export default function Family() {
             </div>
           )}
 
-          <Fold id="fam-places" icon={<MapPin size={22} />} title={t("fam.placeAlerts")}
+          <Fold id="fam-places" art="svc_zones" icon={<MapPin size={22} />} title={t("fam.placeAlerts")}
             badge={placeEvents.length > 0 ? <span className="pill pill-muted fold-pill" data-testid="fold-count-fam-places">{placeEvents.length}</span> : null}>
           <div style={{ paddingTop: 4 }}>
           {placeEvents.length === 0 ? (
@@ -588,7 +588,7 @@ export default function Family() {
           </div>
           </Fold>
           {rules?.is_guardian && (
-            <Fold id="fam-rules" icon={<Bell size={22} />} title={t("fam.rulesTitle")} sub={t("fam.rulesSub")}>
+            <Fold id="fam-rules" art="gear" icon={<Bell size={22} />} title={t("fam.rulesTitle")} sub={t("fam.rulesSub")}>
             <div className="glass" style={{ padding: 16, borderRadius: 14, marginTop: 22 }} data-testid="alert-rules-card">
               <h2 className="fold-head" style={{ fontSize: 18, margin: "0 0 4px", display: "flex", alignItems: "center", gap: 8 }}><Bell size={17} className="neon" /> {t("fam.rulesTitle")}</h2>
               <p className="muted fold-head" style={{ fontSize: 13, marginTop: 0 }}>{t("fam.rulesSub")}</p>
@@ -645,7 +645,7 @@ export default function Family() {
           )}
 
           {data.is_guardian && checkIns.outgoing?.length > 0 && (
-            <Fold id="fam-checkins" icon={<HeartHandshake size={22} />} title={t("fam.checkinHistory")}
+            <Fold id="fam-checkins" art="svc_pack" icon={<HeartHandshake size={22} />} title={t("fam.checkinHistory")}
               badge={<span className="pill pill-muted fold-pill">{checkIns.outgoing.length}</span>}>
             <div className="glass" style={{ padding: 16, borderRadius: 14, marginTop: 18 }} data-testid="checkin-history">
               <h2 className="fold-head" style={{ fontSize: 18, margin: "0 0 10px", display: "flex", alignItems: "center", gap: 8 }}><HeartHandshake size={17} className="neon" /> {t("fam.checkinHistory")}</h2>
@@ -668,7 +668,7 @@ export default function Family() {
           )}
 
           {digest && (
-            <Fold id="fam-digest" icon={<BarChart3 size={22} />} title={t("fam.digestTitle")}>
+            <Fold id="fam-digest" art="docs" icon={<BarChart3 size={22} />} title={t("fam.digestTitle")}>
             <div className="glass" style={{ padding: 16, borderRadius: 14, marginTop: 18 }} data-testid="digest-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <h2 className="fold-head" style={{ fontSize: 18, margin: 0, display: "flex", alignItems: "center", gap: 8 }}><BarChart3 size={17} className="neon" /> {t("fam.digestTitle")}</h2>

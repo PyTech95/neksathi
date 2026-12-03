@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from app.db import db
 from app.routers import commerce as C
 from app.security import current_user
+from app.services import wallet as W
 from app.services.stock_qr import read_value
 from app.utils import new_id, now_utc
 
@@ -94,10 +95,12 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
     pack_saving = await apply_packs(lines)                  # a pack's saving comes off its own items
     lines.sort(key=lambda x: -x["price"])                   # other discounts go on the most expensive item
 
+    from app.routers.admin.system import cart_wide_percent
     await C._supersede_pending(user["id"])
     cart_id = new_id()
     now = now_utc()
     docs = []
+    first_coupon = None
     for n, ln in enumerate(lines):
         item, doc, plan, price = ln["item"], ln["doc"], ln["plan"], ln["price"]
         pack, pack_disc = ln["pack"], ln["pack_disc"]
@@ -107,8 +110,13 @@ async def cart_checkout(body: CartIn, user: dict = Depends(current_user)):
             c_disc, coupon = await C._coupon(user, body.coupon_code, price, doc, "new")
             amount, ref_disc, wallet_used, hold_id, ref_ok = await C._price_for(
                 user, price, use_wallet=body.use_wallet, doc=doc, record_id=oid, coupon_disc=c_disc, supersede=False)
+            first_coupon = coupon
         else:
-            c_disc, coupon, amount, ref_disc, wallet_used, hold_id, ref_ok = 0, None, price, 0, 0, None, False
+            # a percent coupon (50% off, free) is taken off every item of the cart
+            pct = cart_wide_percent(first_coupon)
+            coupon = first_coupon if pct else None
+            c_disc = min(price, W.pct_of(price, pct)) if pct else 0
+            amount, ref_disc, wallet_used, hold_id, ref_ok = price - c_disc, 0, 0, None, False
         common = {
             "id": oid, "user_id": user["id"], "cart_id": cart_id, "cart_position": n,
             "referral_discount_paise": ref_disc, "wallet_used_paise": wallet_used, "wallet_hold_entry_id": hold_id,

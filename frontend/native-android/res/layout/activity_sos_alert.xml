@@ -1,11 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Full-screen SOS alert shown to the family (also over the lock screen).
+     It follows the app's look: the logo and name on top, the app's red, rounded
+     buttons with an icon, one colour per action. The ids are used by
+     SosAlertActivity; keep them when changing this file. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#230A10"
+    android:background="@drawable/ns_bg_sos"
     android:gravity="center_horizontal"
-    android:padding="24dp">
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="6dp">
+
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:src="@mipmap/ic_launcher_round"
+            android:contentDescription="Nek Sathi" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="Nek Sathi"
+            android:textColor="#FFFFFF"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/ns_chip"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:text="SOS ALERT"
+            android:textColor="#B8163A"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <View
         android:id="@+id/sos_spacer_top"
@@ -14,21 +55,13 @@
         android:layout_weight="1" />
 
     <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="🆘 NEK SATHI SOS"
-        android:textColor="#FF3B5C"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="18dp" />
-
-    <TextView
         android:id="@+id/sos_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
         android:text="A family member raised an SOS"
         android:textColor="#FFFFFF"
-        android:textSize="25sp"
+        android:textSize="26sp"
         android:textStyle="bold"
         android:gravity="center" />
 
@@ -37,10 +70,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Needs urgent help — respond now"
-        android:textColor="#F0A9B6"
+        android:textColor="#FFD9E0"
         android:textSize="16sp"
         android:gravity="center"
-        android:layout_marginTop="10dp" />
+        android:layout_marginTop="8dp" />
 
     <!-- The whole photo, never cropped: it takes all the free space between the
          text and the buttons (the two spacers are hidden once it is shown). -->
@@ -51,6 +84,8 @@
         android:layout_weight="1"
         android:layout_marginTop="14dp"
         android:layout_marginBottom="14dp"
+        android:background="@drawable/ns_card"
+        android:padding="6dp"
         android:adjustViewBounds="true"
         android:scaleType="fitCenter"
         android:visibility="gone"
@@ -65,68 +100,89 @@
     <Button
         android:id="@+id/btn_police"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="60dp"
+        android:background="@drawable/ns_btn_blue"
+        android:drawableStart="@drawable/ic_ns_shield"
+        android:drawablePadding="8dp"
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp"
         android:text="Call Police"
         android:textColor="#FFFFFF"
         android:textAllCaps="false"
         android:textStyle="bold"
         android:textSize="17sp"
-        android:layout_marginBottom="10dp"
-        android:backgroundTint="#2563EB" />
+        android:layout_marginBottom="12dp" />
 
     <Button
         android:id="@+id/btn_ambulance"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="60dp"
+        android:background="@drawable/ns_btn_red"
+        android:drawableStart="@drawable/ic_ns_cross"
+        android:drawablePadding="8dp"
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp"
         android:text="Call Ambulance"
         android:textColor="#FFFFFF"
         android:textAllCaps="false"
         android:textStyle="bold"
         android:textSize="17sp"
-        android:layout_marginBottom="10dp"
-        android:backgroundTint="#DC2626" />
+        android:layout_marginBottom="12dp" />
 
     <Button
         android:id="@+id/btn_location"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="60dp"
+        android:background="@drawable/ns_btn_green"
+        android:drawableStart="@drawable/ic_ns_pin"
+        android:drawablePadding="8dp"
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp"
         android:text="See location"
         android:textColor="#FFFFFF"
         android:textAllCaps="false"
         android:textStyle="bold"
-        android:textSize="17sp"
-        android:backgroundTint="#059669" />
+        android:textSize="17sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginTop="18dp"
-        android:layout_marginBottom="16dp">
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="10dp">
 
         <Button
             android:id="@+id/btn_mute"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:layout_marginEnd="10dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/ns_btn_dark"
+            android:drawableStart="@drawable/ic_ns_mute"
+            android:drawablePadding="4dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="Mute"
             android:textColor="#FFFFFF"
             android:textAllCaps="false"
-            android:textSize="16sp"
-            android:backgroundTint="#3F3F46" />
+            android:textStyle="bold"
+            android:textSize="16sp" />
 
         <Button
             android:id="@+id/btn_resolve"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/ns_btn_dark"
+            android:drawableStart="@drawable/ic_ns_check"
+            android:drawablePadding="4dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="Mark resolved"
             android:textColor="#FFFFFF"
             android:textAllCaps="false"
             android:textStyle="bold"
-            android:textSize="16sp"
-            android:backgroundTint="#16A34A" />
+            android:textSize="16sp" />
     </LinearLayout>
 </LinearLayout>

@@ -5,6 +5,7 @@ import FirstScanSheet from "@/components/FirstScanSheet";
 import { TAG_META } from "@/pages/Tags";
 import InAppCall from "@/components/InAppCall";
 import { PackageSearch, Siren, Lock, AlertTriangle, MessageCircle, CheckCircle2, MapPin, HeartPulse, Phone, Video, Loader2, ShieldPlus, Bell, Baby } from "lucide-react";
+import ItemArt from "@/components/ItemArt";
 
 // Every finder action maps to a backend alert type the owner understands.
 const ACTION_DEFS = {
@@ -96,7 +97,7 @@ export default function PublicTag() {
       <div className="container-nk" style={{ maxWidth: 560 }}>
         <div className="glass card-pad" style={{ padding: 26, marginBottom: 22 }}>
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-            <div className="brand-badge" style={{ width: 52, height: 52, borderRadius: 14 }}>{m.icon}</div>
+            <ItemArt name={m.art} size={60} />
             <div><div className="chip" data-testid="tag-scan-name">{tag.name}</div><p className="muted" style={{ marginTop: 6, fontSize: 14 }}>{m.label}{tag.description ? ` · ${tag.description}` : ""}</p></div>
           </div>
           {tag.lost_mode && <div className="chip pt-warn" style={{ marginTop: 14, background: "rgba(255,59,92,.16)", borderColor: "rgba(255,59,92,.4)" }} data-testid="tag-lost-chip">⚠️ Marked as LOST{tag.reward_text ? ` · ${tag.reward_text}` : ""}</div>}

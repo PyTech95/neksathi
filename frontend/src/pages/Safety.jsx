@@ -718,9 +718,9 @@ export default function Safety() {
       {/* From here every part sits behind its own row and opens on a tap: the
           page was very long on a phone with all of them open. SOS and the siren
           above stay open, they must be one tap away. */}
-      <Fold id="sf-flash" icon={<Flashlight size={22} />} title={t("flash.title")} sub={t("flash.sub")}><FlashCard /></Fold>
-      <Fold id="sf-timer" icon={<Timer size={22} />} title={t("stm.title")} sub={t("stm.sub")}><SafeTimerCard /></Fold>
-      <Fold id="sf-fake" icon={<PhoneIncoming size={22} />} title={t("fake.title")} sub={t("fake.sub")}><FakeCallCard /></Fold>
+      <Fold id="sf-flash" art="torch" icon={<Flashlight size={22} />} title={t("flash.title")} sub={t("flash.sub")}><FlashCard /></Fold>
+      <Fold id="sf-timer" art="timer" icon={<Timer size={22} />} title={t("stm.title")} sub={t("stm.sub")}><SafeTimerCard /></Fold>
+      <Fold id="sf-fake" art="ring" icon={<PhoneIncoming size={22} />} title={t("fake.title")} sub={t("fake.sub")}><FakeCallCard /></Fold>
 
       <div style={{ marginTop: 14 }}><CrashDetectionCard /></div>
       <DrivingWeekCard />
@@ -728,22 +728,22 @@ export default function Safety() {
       {/* SOS recipients — who in the family circle receives this user's SOS.
           Nobody ticked means the SOS reaches nobody: then it is open, with a mark. */}
       {sosRec.in_family ? (
-        <Fold id="sf-recipients" icon={<ShieldAlert size={22} />} title={t("sf.sr.title")} sub={t("sf.sr.count", { n: recipientCount })} open={recipientCount === 0}
+        <Fold id="sf-recipients" art="svc_family" icon={<ShieldAlert size={22} />} title={t("sf.sr.title")} sub={t("sf.sr.count", { n: recipientCount })} open={recipientCount === 0}
           badge={recipientCount === 0 ? <span className="pill pill-danger fold-pill" data-testid="fold-warn-sf-recipients">!</span> : null}>
           <SosRecipients data={sosRec} onChange={load} />
         </Fold>
       ) : <SosRecipients data={sosRec} onChange={load} />}
 
       {/* Live location sharing */}
-      <Fold id="sf-live" icon={<RadioTower size={22} />} title={t("sf.ls.title")} sub={t("sf.ls.sub")}><LiveShare /></Fold>
+      <Fold id="sf-live" art="live" icon={<RadioTower size={22} />} title={t("sf.ls.title")} sub={t("sf.ls.sub")}><LiveShare /></Fold>
 
       {/* Nearby police and hospitals */}
-      <Fold id="sf-police" icon={<Building2 size={22} />} title={t("sf.np.title")} sub={t("sf.np.sub")}><NearbyPlaces kind="police" /></Fold>
-      <Fold id="sf-hospital" icon={<Hospital size={22} />} title={t("sf.nh.title")} sub={t("sf.nh.sub")}><NearbyPlaces kind="hospital" /></Fold>
+      <Fold id="sf-police" art="police" icon={<Building2 size={22} />} title={t("sf.np.title")} sub={t("sf.np.sub")}><NearbyPlaces kind="police" /></Fold>
+      <Fold id="sf-hospital" art="hospital" icon={<Hospital size={22} />} title={t("sf.nh.title")} sub={t("sf.nh.sub")}><NearbyPlaces kind="hospital" /></Fold>
 
       {/* Surround audio recording */}
       <ServiceGate service="sos_plus" compact spaced>
-        <Fold id="sf-audio" icon={<Mic size={22} />} title={t("sf.au.title")} sub={t("sf.au.sub")}><AudioRecorder /></Fold>
+        <Fold id="sf-audio" art="mic" icon={<Mic size={22} />} title={t("sf.au.title")} sub={t("sf.au.sub")}><AudioRecorder /></Fold>
       </ServiceGate>
 
       {/* Safe zones / geo-fencing link */}
@@ -767,7 +767,7 @@ export default function Safety() {
       </Link>
 
       {/* Helplines */}
-      <Fold id="sf-helplines" icon={<Phone size={22} />} title={t("sf.helplinesTitle")} sub={t("sf.helplinesSub")}>
+      <Fold id="sf-helplines" art="call" icon={<Phone size={22} />} title={t("sf.helplinesTitle")} sub={t("sf.helplinesSub")}>
       <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="helplines-panel">
         <div className="fold-head" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
           <Phone size={20} className="neon" />
@@ -793,7 +793,7 @@ export default function Safety() {
 
       {/* SOS history: open by itself while an SOS is still active (not marked safe) */}
       {history.length > 0 && (
-        <Fold id="sf-history" icon={<ShieldAlert size={22} />} title={t("sf.historyTitle")} sub={t("sf.historyCount", { n: history.length })} open={openSos > 0}
+        <Fold id="sf-history" art="clock" icon={<ShieldAlert size={22} />} title={t("sf.historyTitle")} sub={t("sf.historyCount", { n: history.length })} open={openSos > 0}
           badge={openSos > 0 ? <span className="pill pill-danger fold-pill" data-testid="fold-warn-sf-history">{t("sf.historyActive", { n: openSos })}</span> : null}>
         <div className="glass" style={{ padding: 22, borderRadius: 18, marginTop: 18 }} data-testid="sos-history-panel">
           <h2 className="fold-head" style={{ margin: "0 0 12px", fontSize: 18 }}>{t("sf.historyTitle")}</h2>

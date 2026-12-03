@@ -8,13 +8,19 @@ import PlateInput from "@/components/PlateInput";
 import StickerSlots from "@/components/StickerSlots";
 import { stickerSlots, slotsReady, slotSerials } from "@/lib/stickerSlots";
 import { ArrowLeft, QrCode, Smartphone, CheckCircle2, Circle, ShieldCheck, Star, Wallet, AlertTriangle } from "lucide-react";
+import ItemArt from "@/components/ItemArt";
+import ArtPicker from "@/components/ArtPicker";
+import { artOfTag } from "@/lib/vehicleLook";
 
-const TYPES = ["car", "bike", "tractor", "commercial", "other"];
+const TYPES = [
+  { value: "car", art: "car", label: "Car" }, { value: "bike", art: "bike", label: "Bike" }, { value: "tractor", art: "tractor", label: "Tractor" },
+  { value: "commercial", art: "truck", label: "Truck or taxi" }, { value: "other", art: "pickup", label: "Other" },
+];
 // Everything a distributor can sell: a vehicle sticker, a tag sticker, or a safety service (no sticker).
 const KINDS = [
-  { key: "vehicle", title: "Vehicle QR", sub: "Car, bike, truck, tractor" },
-  { key: "tag", title: "Tag QR", sub: "Phone, bag, child, pet, keys, door" },
-  { key: "service", title: "Safety service", sub: "No sticker needed" },
+  { key: "vehicle", art: "car", title: "Vehicle QR", sub: "Car, bike, truck, tractor" },
+  { key: "tag", art: "bag", title: "Tag QR", sub: "Phone, bag, child, pet, keys, door" },
+  { key: "service", art: "svc_pack", title: "Safety service", sub: "No sticker needed" },
 ];
 const TAG_TYPES = [
   ["phone", "Phone"], ["laptop", "Laptop"], ["kid", "Child"], ["patient", "Patient / elderly"], ["person", "Person"],
@@ -155,9 +161,12 @@ export default function DealerAssign() {
                   const on = kind === k.key;
                   return (
                     <button type="button" key={k.key} role="radio" aria-checked={on} onClick={() => setKind(k.key)} data-testid={`assign-kind-${k.key}`}
-                      style={{ textAlign: "left", cursor: "pointer", padding: "12px 12px", borderRadius: 14, font: "inherit", color: "inherit", background: on ? "rgba(233,37,70,.10)" : "transparent", border: on ? "2px solid #e92546" : "2px solid rgba(179,18,47,.16)" }}>
-                      <b style={{ display: "block", fontSize: 14.5 }}>{k.title}</b>
-                      <small className="muted" style={{ fontSize: 11.5, lineHeight: 1.35, display: "block" }}>{k.sub}</small>
+                      style={{ textAlign: "left", cursor: "pointer", padding: "10px 12px", borderRadius: 14, font: "inherit", color: "inherit", background: on ? "rgba(233,37,70,.10)" : "transparent", border: on ? "2px solid #e92546" : "2px solid rgba(179,18,47,.16)", display: "flex", alignItems: "center", gap: 10 }}>
+                      <ItemArt name={k.art} size={42} />
+                      <span style={{ minWidth: 0 }}>
+                        <b style={{ display: "block", fontSize: 14.5 }}>{k.title}</b>
+                        <small className="muted" style={{ fontSize: 11.5, lineHeight: 1.35, display: "block" }}>{k.sub}</small>
+                      </span>
                     </button>
                   );
                 })}
@@ -178,18 +187,16 @@ export default function DealerAssign() {
             {kind === "vehicle" && (
               <>
                 <PlateInput value={form.number_plate} onChange={(v) => setForm((f) => ({ ...f, number_plate: v }))} testid="assign-plate" scan />
-                <div className="grid grid-2">
-                  <div className="field"><label>Type</label><select className="input" value={form.vehicle_type} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vehicle_type: v, plan_id: "" })); }} data-testid="assign-type">{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-                  <div className="field"><label>Make & model</label><input className="input" value={form.make_model} onChange={set("make_model")} data-testid="assign-model" placeholder="optional" /></div>
+                <div className="field"><label>Which vehicle is it?</label>
+                  <ArtPicker options={TYPES} value={form.vehicle_type} onChange={(v) => setForm((f) => ({ ...f, vehicle_type: v, plan_id: "" }))} testid="assign-type" label="Which vehicle is it?" columns={5} size={36} />
                 </div>
+                <div className="field"><label>Make & model</label><input className="input" value={form.make_model} onChange={set("make_model")} data-testid="assign-model" placeholder="optional, e.g. Maruti Swift" /></div>
               </>
             )}
             {kind === "tag" && (
-              <div className="grid grid-2">
+              <div>
                 <div className="field"><label>What is the tag for?</label>
-                  <select className="input" value={form.tag_type} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, tag_type: v, plan_id: "" })); }} data-testid="assign-tag-type">
-                    {TAG_TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-                  </select>
+                  <ArtPicker options={TAG_TYPES.map(([v, label]) => ({ value: v, art: artOfTag(v), label }))} value={form.tag_type} onChange={(v) => setForm((f) => ({ ...f, tag_type: v, plan_id: "" }))} testid="assign-tag-type" label="What is the tag for?" />
                 </div>
                 <div className="field"><label>Name (optional)</label><input className="input" value={form.item_name} onChange={set("item_name")} maxLength={60} data-testid="assign-item-name" placeholder="e.g. School bag, Bruno" /></div>
               </div>

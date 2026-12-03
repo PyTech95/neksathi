@@ -3,16 +3,17 @@ import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import LostHelp from "@/components/LostHelp";
 import QrStickerCard from "@/components/QrStickerCard";
-import { TAG_META } from "@/pages/Tags";
+import { TAG_META, TAG_CHOICES } from "@/pages/Tags";
 import { ArrowLeft, ShieldAlert, Pencil, Save, Camera, Trash2, X, QrCode, Truck, ShieldCheck } from "lucide-react";
 
 import PayButton from "@/components/PayButton";
 import AlertSoundPicker from "@/components/AlertSoundPicker";
 import { soundOf } from "@/lib/alertSound";
+import { OwnedArt } from "@/components/ItemArt";
+import ArtPicker from "@/components/ArtPicker";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
-const TAG_TYPES = Object.keys(TAG_META);
 const TAG_PERSON = ["kid", "person", "patient", "staff"];
 
 export default function TagDetail() {
@@ -79,8 +80,8 @@ export default function TagDetail() {
         <Link to="/tags" className="nav-link" style={{ display: "inline-flex", marginBottom: 18 }}><ArrowLeft size={16} /> Back to tags</Link>
         <div className="glass card-pad" style={{ padding: 28 }}>
           <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 18 }}>
-            <div className="brand-badge" style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden" }}>{t.photo_base64 ? <img src={t.photo_base64} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : m.icon}</div>
-            <div style={{ flex: 1 }}><h1 style={{ fontSize: 26 }}>{t.name}</h1><p className="muted" style={{ fontSize: 14 }}>{m.label}{t.description ? ` · ${t.description}` : ""}</p></div>
+            <OwnedArt item={t} size={60} />
+            <div style={{ flex: 1, minWidth: 0 }}><h1 style={{ fontSize: 23, lineHeight: 1.2, overflowWrap: "anywhere" }}>{t.name}</h1><p className="muted" style={{ fontSize: 14 }}>{m.label}{t.description ? ` · ${t.description}` : ""}</p></div>
             <button className="btn btn-ghost btn-sm" onClick={openEdit} data-testid="edit-tag-btn"><Pencil size={14} /> Edit</button>
           </div>
           {(t.blood_group || t.guardian_name) && (
@@ -134,8 +135,8 @@ export default function TagDetail() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}><h2 style={{ fontSize: 22 }}>Edit tag</h2><button className="btn btn-ghost btn-sm" style={{ padding: 8 }} onClick={() => setEditing(false)}><X size={16} /></button></div>
             <form onSubmit={save}>
               <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 16 }}>
-                <div style={{ width: 72, height: 72, borderRadius: 14, background: "linear-gradient(135deg,#b3122f,#e92546)", display: "grid", placeItems: "center", overflow: "hidden", flexShrink: 0 }} data-testid="tag-photo-preview">
-                  {form.photo_base64 ? <img src={form.photo_base64} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : m.icon}
+                <div style={{ width: 72, height: 72, borderRadius: 14, display: "grid", placeItems: "center", overflow: "hidden", flexShrink: 0 }} data-testid="tag-photo-preview">
+                  <OwnedArt item={{ tag_type: form.tag_type, photo_base64: form.photo_base64 }} size={72} />
                 </div>
                 <div>
                   <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} style={{ display: "none" }} data-testid="tag-photo-input" />
@@ -143,9 +144,9 @@ export default function TagDetail() {
                   {form.photo_base64 && <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={() => setForm({ ...form, photo_base64: "" })} data-testid="tag-photo-remove"><Trash2 size={13} color="#ff3b5c" /></button>}
                 </div>
               </div>
-              <div className="grid grid-2">
-                <div className="field"><label>Name</label><input className="input" value={form.name} onChange={setF("name")} required data-testid="edit-tag-name" /></div>
-                <div className="field"><label>Type</label><select className="input" value={form.tag_type} onChange={setF("tag_type")} data-testid="edit-tag-type">{TAG_TYPES.map((k) => <option key={k} value={k}>{TAG_META[k].label}</option>)}</select></div>
+              <div className="field"><label>Name</label><input className="input" value={form.name} onChange={setF("name")} required data-testid="edit-tag-name" /></div>
+              <div className="field"><label>What is it for?</label>
+                <ArtPicker options={TAG_CHOICES} value={form.tag_type} onChange={(v) => setForm((f) => ({ ...f, tag_type: v }))} testid="edit-tag-type" label="What is it for?" />
               </div>
               <div className="field"><label>Description</label><input className="input" value={form.description} onChange={setF("description")} data-testid="edit-tag-desc" /></div>
               {editIsPerson && (

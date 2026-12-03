@@ -14,6 +14,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
 import { renewPlan } from "@/lib/recharge";
+import { PlanPromo } from "@/components/CheckoutExtras";
 import { PRODUCTS, plansOf, defaultPlan, planFeatures, validityDays } from "@/lib/catalog";
 import { isValidPlate } from "@/lib/vehicleData";
 import { waNumber } from "@/lib/whatsapp";
@@ -42,6 +43,7 @@ export default function Activate() {
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);           // { id, kind, product }
   const [planId, setPlanId] = useState("");
+  const [quote, setQuote] = useState(null);      // what is left to pay once a promo code is in
   const [paid, setPaid] = useState(false);
   const [chat, setChat] = useState("");
   const [stickers, setStickers] = useState([]);     // one per place (front, back, helmet…): see StickerSlots
@@ -138,7 +140,7 @@ export default function Activate() {
   const payPlan = async () => {
     setErr(""); setBusy(true);
     try {
-      await renewPlan({ productType: done.kind, vehicleId: done.kind === "vehicle" ? done.id : undefined, tagId: done.kind === "tag" ? done.id : undefined, planId });
+      await renewPlan({ productType: done.kind, vehicleId: done.kind === "vehicle" ? done.id : undefined, tagId: done.kind === "tag" ? done.id : undefined, planId, couponCode: quote?.coupon_code || undefined });
       setPaid(true);
     } catch (e) {
       setErr(e?.message === "Payment cancelled" ? t("co.cancelled") : (e?.response?.data?.detail || t("co.failed")));
@@ -213,7 +215,7 @@ export default function Activate() {
                 {options.map((p) => (
                   <button key={p.key} type="button" role="radio" aria-checked={key === p.key} onClick={() => pick(p.key)} data-testid={`act-type-${p.key}`}
                     style={{ border: key === p.key ? "2px solid #d01c3f" : "1px solid var(--panel-brd)", background: "var(--bg-2)", color: "var(--text)", borderRadius: 14, padding: "10px 4px", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, font: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer", minHeight: 86 }}>
-                    <ProductIcon product={p} size={20} />
+                    <ProductIcon product={p} size={40} />
                     <span style={{ textAlign: "center", lineHeight: 1.2 }}>{t(`act.t.${p.key}`)}</span>
                   </button>
                 ))}
@@ -280,9 +282,10 @@ export default function Activate() {
               </div>
             ))}
           </div>
+          {plan && <PlanPromo productType={done.kind} planId={plan.id} vehicleId={done.kind === "vehicle" ? done.id : undefined} tagId={done.kind === "tag" ? done.id : undefined} onQuote={setQuote} />}
           {plan && (
             <button type="button" className="ns-btn ns-btn-block" disabled={busy || plans.paused} onClick={payPlan} data-testid="act-pay">
-              {busy ? <Loader2 size={18} className="spin" /> : null} {t("co.payBtn", { amount: rupee(plan.price_cents) })}
+              {busy ? <Loader2 size={18} className="spin" /> : null} {quote?.coupon_code && quote.pay_paise === 0 ? t("pay.freeBtn") : t("co.payBtn", { amount: rupee(quote?.coupon_code ? quote.pay_paise : plan.price_cents) })}
             </button>
           )}
           <button type="button" className="ns-btn ns-btn-ghost ns-btn-block" onClick={() => nav(itemLink)} data-testid="act-later">{t("act.payLater")}</button>

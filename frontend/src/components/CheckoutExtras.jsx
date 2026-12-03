@@ -36,7 +36,28 @@ export function quoteMath(quote, planRs, useWallet) {
   return { refDiscRs, walletRs, couponRs, payRs };
 }
 
-export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact = false }) {
+// `couponTotal` (paise) is what the code takes off the whole purchase when that
+// is more than `quote.coupon_discount_paise` (a percent code on a cart of several items).
+// The promo code box for paying ONE plan (a renewal in My plans, the first plan
+// of a sticker just activated). It asks the server what is left to pay and
+// tells the page through onQuote(quote): the page sends quote.coupon_code when
+// it pays and shows quote.pay_paise on its button.
+export function PlanPromo({ productType, planId, vehicleId, tagId, onQuote }) {
+  const quote = useQuote({ kind: "renewal", product_type: productType === "tag" ? "tag" : "vehicle", plan_id: planId, vehicle_id: vehicleId, tag_id: tagId });
+  useEffect(() => { if (onQuote) onQuote(quote); }, [quote]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <CheckoutExtras quote={quote} compact noWallet />
+      {quote?.coupon_code && quote.pay_paise === 0 && <PlanFree />}
+    </>
+  );
+}
+function PlanFree() {
+  const { t } = useT();
+  return <div style={{ color: "var(--ok)", fontWeight: 800, fontSize: 13.5 }} data-testid="plan-free">{t("pay.free")}</div>;
+}
+
+export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact = false, couponTotal, noWallet = false }) {
   const { t } = useT();
   const [code, setCode] = useState("");
   if (!quote) return null;
@@ -50,23 +71,24 @@ export default function CheckoutExtras({ quote, useWallet, setUseWallet, compact
           <b style={{ color: "var(--ok)" }}>−{inr(quote.referral_discount_paise)}</b>
         </div>
       )}
-      {quote.has_coupons && (quote.coupon_code ? (
+      {(quote.coupon_code ? (
         <div className={compact ? "" : "glass"} style={{ padding: pad, borderRadius: 12, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 13.5 }} data-testid="coupon-applied">
           <span className="nk-inline"><TicketPercent size={15} color="#10b981" /> {t("pay.coupon")} {quote.coupon_code}
             <button type="button" onClick={() => { setCode(""); quote.setCoupon(""); }} style={{ border: 0, background: "none", color: "var(--muted)", textDecoration: "underline", cursor: "pointer", font: "inherit", fontSize: 12.5, marginLeft: 6 }} data-testid="coupon-remove">{t("pay.couponRemove")}</button></span>
-          <b style={{ color: "var(--ok)" }}>−{inr(quote.coupon_discount_paise)}</b>
+          <b style={{ color: "var(--ok)" }}>−{inr(couponTotal ?? quote.coupon_discount_paise)}</b>
         </div>
       ) : (
         <div data-testid="coupon-box">
+          <label htmlFor="coupon-input" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5, fontWeight: 700, marginBottom: 6 }}><TicketPercent size={15} color="#10b981" /> {t("pay.coupon")}</label>
           <div style={{ display: "flex", gap: 8 }}>
-            <input className="input" style={{ flex: "1 1 auto", minWidth: 0 }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))} placeholder={t("pay.couponPlaceholder")} aria-label={t("pay.couponPlaceholder")} data-testid="coupon-input"
+            <input className="input" style={{ flex: "1 1 auto", minWidth: 0 }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))} placeholder={t("pay.couponPlaceholder")} id="coupon-input" autoCapitalize="characters" autoComplete="off" data-testid="coupon-input"
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
             <button type="button" className="btn btn-ghost" style={{ flex: "0 0 auto", whiteSpace: "nowrap" }} onClick={apply} disabled={code.trim().length < 3} data-testid="coupon-apply">{t("pay.couponApply")}</button>
           </div>
           {quote.coupon_error && quote.coupon_tried && <p style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }} data-testid="coupon-error">{quote.coupon_error}</p>}
         </div>
       ))}
-      {quote.wallet_usable_paise > 0 && (
+      {!noWallet && quote.wallet_usable_paise > 0 && (
         <label className={compact ? "" : "glass"} style={{ padding: pad, borderRadius: 12, display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontSize: 13.5, borderColor: useWallet ? "var(--accent)" : "var(--panel-brd)" }} data-testid="use-wallet-toggle">
           <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
           <span className="nk-inline" style={{ flex: 1 }}><Wallet size={15} /> {t("pay.useWallet")}</span>

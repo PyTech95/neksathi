@@ -86,9 +86,12 @@ export default function Checkout() {
     price_paise: top && packed.save[top.uid] ? eff(top) : undefined,
   });
   const refDisc = quote?.referral_discount_paise || 0;
-  const coupon = quote?.coupon_discount_paise || 0;
+  // a percent code (50% off, free) also comes off every other item of the cart, exactly as the server does it
+  const couponRest = quote?.coupon_code && quote?.coupon_percent
+    ? ready.filter((r) => r !== top).reduce((s, r) => s + Math.min(eff(r), Math.round((eff(r) * quote.coupon_percent) / 100)), 0) : 0;
+  const coupon = (quote?.coupon_discount_paise || 0) + couponRest;
   const topPrice = top ? eff(top) : 0;
-  const wallet = useWallet ? Math.min(quote?.wallet_usable_paise || 0, Math.max(0, topPrice - refDisc - coupon)) : 0;
+  const wallet = useWallet ? Math.min(quote?.wallet_usable_paise || 0, Math.max(0, topPrice - refDisc - (quote?.coupon_discount_paise || 0))) : 0;
   const pay = Math.max(0, base - packDisc - refDisc - coupon - wallet);
 
   const setLine = (uid, patch) => saveCart((ls) => ls.map((l) => (l.uid === uid ? { ...l, ...patch } : l)));
@@ -233,7 +236,7 @@ export default function Checkout() {
           return (
             <div key={r.uid} style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: i ? 12 : 0, borderTop: i ? "1px solid var(--panel-brd)" : "none" }} data-bad={bad[r.uid] ? "1" : undefined} data-testid={`co-line-${r.key}-${n}`}>
               <div className="ns-row">
-                <ProductIcon product={r.product} size={20} />
+                <ProductIcon product={r.product} size={40} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800 }}>{svc ? name : `${name}${same.length > 1 ? ` ${n + 1}` : ""} · ${r.plan.name}`}</div>
                   {r.pack && packed.complete[r.pack] && <span className="ns-pill ns-ok" style={{ marginBottom: 2 }} data-testid={`co-pack-${r.uid}`}>{t("co.inPack", { name: packed.complete[r.pack].pack.name })}</span>}
@@ -310,18 +313,20 @@ export default function Checkout() {
         </>
       )}
 
-      {quote && (quote.has_coupons || quote.referral_discount_paise > 0 || quote.wallet_usable_paise > 0) && (
-        <section className="ns-card" aria-labelledby="co-off-h">
+      {quote && (
+        <section className="ns-card" aria-labelledby="co-off-h" data-testid="co-offers">
           <h2 id="co-off-h" className="ns-h3">{t("co.offers")}</h2>
-          <CheckoutExtras quote={quote} useWallet={useWallet} setUseWallet={setUseWallet} compact />
+          <CheckoutExtras quote={quote} useWallet={useWallet} setUseWallet={setUseWallet} compact couponTotal={coupon} />
         </section>
       )}
 
-      <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-labelledby="co-pay-h">
-        <h2 id="co-pay-h" className="ns-h3">{t("co.payWith")}</h2>
-        <div className="ns-chips">{["UPI", "PhonePe", "Google Pay", "Paytm", t("co.m.card"), t("co.m.net")].map((m) => <span key={m} className="ns-pill ns-info">{m}</span>)}</div>
-        <div className="ns-sub" style={{ fontSize: 12.5 }}>{t("co.payNote")}</div>
-      </section>
+      {!(pay === 0 && coupon > 0) && (
+        <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-labelledby="co-pay-h">
+          <h2 id="co-pay-h" className="ns-h3">{t("co.payWith")}</h2>
+          <div className="ns-chips">{["UPI", "PhonePe", "Google Pay", "Paytm", t("co.m.card"), t("co.m.net")].map((m) => <span key={m} className="ns-pill ns-info">{m}</span>)}</div>
+          <div className="ns-sub" style={{ fontSize: 12.5 }}>{t("co.payNote")}</div>
+        </section>
+      )}
 
       <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }} aria-label={t("co.price")} data-testid="co-price">
         {ready.map((r) => (
@@ -336,6 +341,7 @@ export default function Checkout() {
         <div className="ns-row" style={{ justifyContent: "space-between", borderTop: "1px solid var(--panel-brd)", paddingTop: 8, marginTop: 2 }}>
           <b>{t("co.toPay")}</b><b className="ns-price" style={{ fontSize: 22 }} data-testid="co-total">{rupee(pay)}</b>
         </div>
+        {pay === 0 && coupon > 0 && <div style={{ color: "var(--ok)", fontWeight: 800, fontSize: 13.5 }} data-testid="co-free">{t("pay.free")}</div>}
         <div className="ns-sub" style={{ fontSize: 12.5 }}>{t("co.startsNow")}</div>
       </section>
 
@@ -343,7 +349,7 @@ export default function Checkout() {
       <StickyBar style={{ background: "var(--bg-2)", borderTop: "1px solid var(--panel-brd)" }} testid="co-paybar">
           {verified ? (
             <button type="button" className="ns-btn ns-btn-block" disabled={!!busy || !ready.length || plans.paused || packWait} onClick={submit} data-testid="co-pay">
-              {busy ? <><Loader2 size={18} className="spin" /> {t(busy === "confirm" ? "co.confirming" : "co.working")}</> : <><Lock size={17} /> {t("co.payBtn", { amount: rupee(pay) })}</>}
+              {busy ? <><Loader2 size={18} className="spin" /> {t(busy === "confirm" ? "co.confirming" : "co.working")}</> : <><Lock size={17} /> {pay === 0 && coupon > 0 ? t("pay.freeBtn") : t("co.payBtn", { amount: rupee(pay) })}</>}
             </button>
           ) : (
             <Link to="/settings" className="ns-btn ns-btn-block" data-testid="co-pay-locked"><ShieldCheck size={17} /> {t("co.verifyToPay")}</Link>

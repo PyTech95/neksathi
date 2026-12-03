@@ -8,10 +8,10 @@ import { inr, dt, errText } from "@/lib/money";
 import AdminModal from "@/components/AdminModal";
 import { Activity, CheckCircle2, AlertTriangle, XCircle, RefreshCw, Megaphone, TicketPercent, Wrench, Info, Plus, Trash2, Pencil } from "lucide-react";
 
-const TABS = [["health", "Health"], ["app", "App notices"], ["message", "Message to users"], ["coupons", "Coupons"]];
+const TABS = [["health", "Health"], ["app", "App notices"], ["message", "Message to users"], ["coupons", "Promo codes"]];
 const ICON = { ok: [CheckCircle2, "var(--ok)"], warn: [AlertTriangle, "var(--warn)"], bad: [XCircle, "var(--danger)"] };
 const STATE = { live: ["Live", "pill-ok"], off: ["Switched off", "pill-muted"], not_started: ["Not started", "pill-info"], ended: ["Ended", "pill-muted"], used_up: ["Used up", "pill-warn"] };
-const EMPTY_COUPON = { code: "", kind: "percent", value: "", max_discount_rupees: "", min_amount_rupees: "", applies_to: "all", starts_on: "", ends_on: "", max_uses: "", active: true, note: "" };
+const EMPTY_COUPON = { code: "", kind: "percent", value: "", max_discount_rupees: "", min_amount_rupees: "", applies_to: "all", starts_on: "", ends_on: "", max_uses: "", per_customer: "once", active: true, note: "" };
 const Msg = ({ m }) => (m ? <div className={`nk-banner ${m.ok ? "ok" : "danger"}`} style={{ marginBottom: 12 }} data-testid="sys-msg"><Info size={18} /> <span>{m.text}</span></div> : null);
 
 function Health() {
@@ -139,6 +139,16 @@ function Broadcast() {
   );
 }
 
+// A fresh code: FREE, HALF or SAVE + the percent + 4 random letters and digits (no 0/O/1/I, which are easy to misread).
+function makeCode(form) {
+  const v = Number(form.value) || 0;
+  const head = form.kind === "percent" ? (v >= 100 ? "FREE" : `SAVE${Math.round(v) || ""}`) : `OFF${Math.round(v) || ""}`;
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const buf = new Uint32Array(4);
+  window.crypto.getRandomValues(buf);
+  return (head + Array.from(buf, (n) => abc[n % abc.length]).join("")).slice(0, 20);
+}
+
 function Coupons() {
   const [items, setItems] = useState(null);
   const [form, setForm] = useState(null);
@@ -150,7 +160,7 @@ function Coupons() {
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr("");
     const body = { code: form.code, kind: form.kind, value: Number(form.value), max_discount_rupees: Number(form.max_discount_rupees) || 0, min_amount_rupees: Number(form.min_amount_rupees) || 0,
-      applies_to: form.applies_to, starts_on: form.starts_on || null, ends_on: form.ends_on || null, max_uses: Number(form.max_uses) || 0, active: !!form.active, note: form.note || null };
+      applies_to: form.applies_to, starts_on: form.starts_on || null, ends_on: form.ends_on || null, max_uses: Number(form.max_uses) || 0, per_customer: form.per_customer === "many" ? "many" : "once", active: !!form.active, note: form.note || null };
     try { if (form.id) await api.put(`/admin/coupons/${form.id}`, body); else await api.post("/admin/coupons", body); setForm(null); load(); }
     catch (e2) { setErr(errText(e2, "Could not save.")); }
     finally { setBusy(false); }
@@ -165,15 +175,15 @@ function Coupons() {
     <div data-testid="sys-coupons">
       <div className="glass card-pad" style={{ padding: 18 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
-          <h2 className="nk-inline" style={{ fontSize: 17, gap: 8 }}><TicketPercent size={17} /> Coupons</h2>
-          <button className="btn btn-primary btn-sm" onClick={() => edit(null)} data-testid="coupon-add"><Plus size={14} /> New coupon</button>
+          <h2 className="nk-inline" style={{ fontSize: 17, gap: 8 }}><TicketPercent size={17} /> Promo codes (coupons)</h2>
+          <button className="btn btn-primary btn-sm" onClick={() => edit(null)} data-testid="coupon-add"><Plus size={14} /> New promo code</button>
         </div>
-        <p className="muted" style={{ fontSize: 13.5, marginBottom: 8 }}>A customer types the code while paying online. One customer can use a coupon once. It is not added on top of the referral discount, and it does not change a distributor's commission.</p>
+        <p className="muted" style={{ fontSize: 13.5, marginBottom: 8 }}>A customer types the code in the “Promo code” box while paying in the app or on the website. A 100% code makes the purchase free: no payment is asked. A percent code comes off every item in the cart. A code is not added on top of the referral discount, and it does not change a distributor's commission.</p>
         {items.length === 0 ? <p className="muted" style={{ fontSize: 13.5 }} data-testid="coupons-empty">No coupon yet.</p> : items.map((c) => (
           <div className="nk-ledger-row" key={c.id} data-testid={`coupon-${c.code}`}>
-            <div className="what"><b>{c.code} · {c.kind === "percent" ? `${c.value}% off${c.max_discount_rupees ? ` (up to ₹${c.max_discount_rupees})` : ""}` : `₹${c.value} off`}</b>
+            <div className="what"><b>{c.code} · {c.free ? "Free (100% off)" : c.kind === "percent" ? `${c.value}% off${c.max_discount_rupees ? ` (up to ₹${c.max_discount_rupees})` : ""}` : `₹${c.value} off`}</b>
               <small>{c.applies_to === "new" ? "New QR orders only" : c.applies_to === "renewal" ? "Renewals only" : "New orders and renewals"}{c.min_amount_rupees ? ` · plans of ₹${c.min_amount_rupees} or more` : ""}{c.starts_on || c.ends_on ? ` · ${c.starts_on || "now"} to ${c.ends_on || "no end"}` : ""}{c.note ? ` · ${c.note}` : ""}</small>
-              <small>Used {c.used}{c.max_uses ? ` of ${c.max_uses}` : ""} time{c.used === 1 ? "" : "s"} · {inr(c.given_paise)} given</small></div>
+              <small>Used {c.used}{c.max_uses ? ` of ${c.max_uses}` : ""} time{c.used === 1 ? "" : "s"} · {inr(c.given_paise)} given · {c.per_customer === "many" ? "one customer can use it many times" : "once per customer"}</small></div>
             <div className="amt" style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
               <span className={`pill ${(STATE[c.state] || STATE.off)[1]}`}>{(STATE[c.state] || STATE.off)[0]}</span>
               <div style={{ display: "flex", gap: 6 }}>
@@ -188,9 +198,16 @@ function Coupons() {
         <AdminModal title={form.id ? "Change coupon" : "New coupon"} onClose={() => setForm(null)} testid="coupon-modal" width={480}>
           <form onSubmit={save}>
             <div className="field"><label>Code the customer types</label><input className="input" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} required minLength={3} maxLength={20} placeholder="DIWALI50" data-testid="coupon-code" /></div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "-4px 0 12px" }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm({ ...form, code: makeCode(form) })} data-testid="coupon-generate">Make a code for me</button>
+              <span className="muted" style={{ fontSize: 12.5 }}>Quick:</span>
+              {[[100, "Free"], [50, "50% off"], [20, "20% off"], [10, "10% off"]].map(([v, label]) => (
+                <button type="button" key={v} className={`btn btn-sm ${form.kind === "percent" && Number(form.value) === v ? "btn-primary" : "btn-ghost"}`} onClick={() => setForm({ ...form, kind: "percent", value: String(v), max_discount_rupees: "" })} data-testid={`coupon-quick-${v}`}>{label}</button>
+              ))}
+            </div>
             <div className="nk-seg2" style={{ marginBottom: 12 }}>
               <div className="field" style={{ marginBottom: 0 }}><label>Type</label><select className="input" value={form.kind} onChange={set("kind")} data-testid="coupon-kind"><option value="percent">Percent off</option><option value="flat">Rupees off</option></select></div>
-              <div className="field" style={{ marginBottom: 0 }}><label>{form.kind === "percent" ? "Percent (1 to 90)" : "Rupees off"}</label><input className="input" type="number" min={1} max={form.kind === "percent" ? 90 : 100000} step="0.01" value={form.value} onChange={set("value")} required data-testid="coupon-value" /></div>
+              <div className="field" style={{ marginBottom: 0 }}><label>{form.kind === "percent" ? "Percent (1 to 100; 100 = free)" : "Rupees off"}</label><input className="input" type="number" min={1} max={form.kind === "percent" ? 100 : 100000} step="0.01" value={form.value} onChange={set("value")} required data-testid="coupon-value" /></div>
             </div>
             <div className="nk-seg2" style={{ marginBottom: 12 }}>
               {form.kind === "percent" && <div className="field" style={{ marginBottom: 0 }}><label>Most it can take off (₹), empty = no limit</label><input className="input" type="number" min={0} value={form.max_discount_rupees} onChange={set("max_discount_rupees")} data-testid="coupon-max-disc" /></div>}
@@ -201,7 +218,11 @@ function Coupons() {
               <div className="field" style={{ marginBottom: 0 }}><label>First day (optional)</label><input className="input" type="date" value={form.starts_on} onChange={set("starts_on")} data-testid="coupon-start" /></div>
               <div className="field" style={{ marginBottom: 0 }}><label>Last day (optional)</label><input className="input" type="date" value={form.ends_on} onChange={set("ends_on")} data-testid="coupon-end" /></div>
             </div>
-            <div className="field"><label>How many times in all, empty = no limit</label><input className="input" type="number" min={0} value={form.max_uses} onChange={set("max_uses")} data-testid="coupon-uses" /></div>
+            <div className="nk-seg2" style={{ marginBottom: 12 }}>
+              <div className="field" style={{ marginBottom: 0 }}><label>How many times in all, empty = no limit</label><input className="input" type="number" min={0} value={form.max_uses} onChange={set("max_uses")} data-testid="coupon-uses" /></div>
+              <div className="field" style={{ marginBottom: 0 }}><label>One customer can use it</label><select className="input" value={form.per_customer || "once"} onChange={set("per_customer")} data-testid="coupon-per-customer"><option value="once">Once</option><option value="many">Any number of times (for testing or a demo)</option></select></div>
+            </div>
+            {form.kind === "percent" && Number(form.value) === 100 && !Number(form.max_discount_rupees) && <p style={{ fontSize: 13, marginBottom: 12, padding: "10px 12px", borderRadius: 12, background: "rgba(245,165,36,.12)", border: "1px solid rgba(245,165,36,.45)" }} data-testid="coupon-free-note">Anyone who has this code gets the plan free, with no payment. Share it only with the people you mean, and set a last day or a number of uses.</p>}
             <div className="field"><label>Note for you (optional)</label><input className="input" value={form.note} onChange={set("note")} maxLength={120} placeholder="Diwali offer on Instagram" /></div>
             <label className="nk-inline" style={{ gap: 8, marginBottom: 12, cursor: "pointer" }}><input type="checkbox" checked={!!form.active} onChange={set("active")} data-testid="coupon-active" /> Switched on</label>
             {err && <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }} data-testid="coupon-error">{err}</p>}

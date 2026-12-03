@@ -1,25 +1,29 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { Tag, Plus, Trash2, ChevronRight, X, QrCode, Baby, PawPrint, Briefcase, Luggage, KeyRound, Smartphone, Laptop, DoorOpen, User, Package, HeartPulse, IdCard } from "lucide-react";
+import ItemArt, { OwnedArt } from "@/components/ItemArt";
+import ArtPicker from "@/components/ArtPicker";
+import { Plus, Trash2, ChevronRight, X, QrCode, Baby, PawPrint, Briefcase, Luggage, KeyRound, Smartphone, Laptop, DoorOpen, User, Package, HeartPulse, IdCard } from "lucide-react";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger" };
 
 export const TAG_META = {
-  person: { icon: <User size={18} />, label: "Person" },
-  kid: { icon: <Baby size={18} />, label: "School kid" },
-  patient: { icon: <HeartPulse size={18} />, label: "Patient / Elderly" },
-  staff: { icon: <IdCard size={18} />, label: "Office / Staff" },
-  pet: { icon: <PawPrint size={18} />, label: "Pet" },
-  bag: { icon: <Briefcase size={18} />, label: "Bag" },
-  luggage: { icon: <Luggage size={18} />, label: "Luggage" },
-  keys: { icon: <KeyRound size={18} />, label: "Keys" },
-  phone: { icon: <Smartphone size={18} />, label: "Phone" },
-  laptop: { icon: <Laptop size={18} />, label: "Laptop" },
-  door: { icon: <DoorOpen size={18} />, label: "Door" },
-  other: { icon: <Package size={18} />, label: "Other" },
+  person: { icon: <User size={18} />, art: "person", label: "Person" },
+  kid: { icon: <Baby size={18} />, art: "kid", label: "School kid" },
+  patient: { icon: <HeartPulse size={18} />, art: "patient", label: "Patient / Elderly" },
+  staff: { icon: <IdCard size={18} />, art: "staff", label: "Office / Staff" },
+  pet: { icon: <PawPrint size={18} />, art: "pet", label: "Pet" },
+  bag: { icon: <Briefcase size={18} />, art: "bag", label: "Bag" },
+  luggage: { icon: <Luggage size={18} />, art: "luggage", label: "Luggage" },
+  keys: { icon: <KeyRound size={18} />, art: "keys", label: "Keys" },
+  phone: { icon: <Smartphone size={18} />, art: "phone", label: "Phone" },
+  laptop: { icon: <Laptop size={18} />, art: "laptop", label: "Laptop" },
+  door: { icon: <DoorOpen size={18} />, art: "door", label: "Door" },
+  other: { icon: <Package size={18} />, art: "tag", label: "Other" },
 };
 const TYPES = Object.keys(TAG_META);
+// The choices of the "what is this tag for" picker, each with its picture.
+export const TAG_CHOICES = TYPES.map((k) => ({ value: k, art: TAG_META[k].art, label: TAG_META[k].label }));
 
 export default function Tags() {
   const [tags, setTags] = useState([]);
@@ -68,7 +72,7 @@ export default function Tags() {
 
         {loading ? <div className="spinner" /> : tags.length === 0 ? (
           <div className="glass card-pad center" style={{ padding: 50 }} data-testid="empty-tags">
-            <Tag size={44} color="#b3122f" />
+            <div style={{ display: "flex", justifyContent: "center", gap: 6 }}><ItemArt name="kid" size={60} /><ItemArt name="pet" size={60} /><ItemArt name="keys" size={60} /></div>
             <h3 style={{ fontSize: 22, margin: "14px 0 6px" }}>No tags yet</h3>
             <p className="muted" style={{ marginBottom: 20 }}>A QR tag for your phone, bag, keys, child or pet. Buy one, or activate a tag you already have.</p>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
@@ -84,7 +88,7 @@ export default function Tags() {
               return (
                 <div key={t.id} className="glass glass-hover card-pad" data-testid={`tag-card-${t.name}`}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div className="brand-badge" style={{ borderRadius: 12 }}>{m.icon}</div>
+                    <OwnedArt item={t} size={56} />
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                       {t.qr_ordered && t.plan_status && t.plan_status !== "none" && (
                         <span className={`pill ${PLAN_PILL[t.plan_status] || "pill-muted"}`}>
@@ -123,10 +127,8 @@ export default function Tags() {
             </div>
             <form onSubmit={add}>
               <div className="field"><label>Name</label><input className="input" value={form.name} onChange={set("name")} required data-testid="tag-name" placeholder="e.g. Sunil's school bag" /></div>
-              <div className="field"><label>Type</label>
-                <select className="input" value={form.tag_type} onChange={set("tag_type")} data-testid="tag-type">
-                  {TYPES.map((t) => <option key={t} value={t}>{TAG_META[t].label}</option>)}
-                </select>
+              <div className="field"><label>What is it for?</label>
+                <ArtPicker options={TAG_CHOICES} value={form.tag_type} onChange={(v) => setForm((f) => ({ ...f, tag_type: v }))} testid="tag-type" label="What is it for?" />
               </div>
               <div className="field"><label>Description (optional)</label><input className="input" value={form.description} onChange={set("description")} data-testid="tag-desc" /></div>
               {isPerson && (

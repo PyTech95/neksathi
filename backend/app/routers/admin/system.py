@@ -162,13 +162,14 @@ async def admin_app_settings_save(body: AppSettingsIn, admin: dict = Depends(req
 class CouponIn(BaseModel):
     code: str = Field(min_length=3, max_length=20)
     kind: Literal["percent", "flat"]
-    value: float = Field(gt=0, le=100000)                      # percent (1-90) or rupees
+    value: float = Field(gt=0, le=100000)                      # percent (1-100; 100 = free) or rupees
     max_discount_rupees: float = Field(default=0, ge=0, le=100000)   # for a percent coupon; 0 = no upper limit
     min_amount_rupees: float = Field(default=0, ge=0, le=1000000)
     applies_to: Literal["all", "new", "renewal"] = "all"
     starts_on: Optional[str] = None                             # YYYY-MM-DD (India time)
     ends_on: Optional[str] = None
     max_uses: int = Field(default=0, ge=0, le=10_000_000)      # 0 = no limit
+    per_customer: Literal["once", "many"] = "once"             # "many": one customer may use it again and again (a demo code)
     active: bool = True
     note: Optional[str] = Field(default=None, max_length=120)
 
@@ -187,15 +188,15 @@ def _coupon_doc(body: CouponIn) -> dict:
     code = re.sub(r"[^A-Z0-9]", "", body.code.upper())
     if len(code) < 3:
         raise HTTPException(400, "A coupon code needs at least 3 letters or digits.")
-    if body.kind == "percent" and not (1 <= body.value <= 90):
-        raise HTTPException(400, "A percent coupon is between 1 and 90.")
+    if body.kind == "percent" and not (1 <= body.value <= 100):
+        raise HTTPException(400, "A percent coupon is between 1 and 100. 100 means free.")
     a, b = _day(body.starts_on), _day(body.ends_on, end=True)
     if a and b and b <= a:
         raise HTTPException(400, "The last day is before the first day.")
     return {"code": code, "kind": body.kind, "value": float(body.value),
             "max_discount_paise": W.rupees_to_paise(body.max_discount_rupees), "min_amount_paise": W.rupees_to_paise(body.min_amount_rupees),
             "applies_to": body.applies_to, "starts_at": a, "ends_at": b, "starts_on": (body.starts_on or "").strip() or None,
-            "ends_on": (body.ends_on or "").strip() or None, "max_uses": int(body.max_uses), "active": bool(body.active),
+            "ends_on": (body.ends_on or "").strip() or None, "max_uses": int(body.max_uses), "per_customer": body.per_customer, "active": bool(body.active),
             "note": (body.note or "").strip() or None}
 
 
@@ -208,6 +209,7 @@ def _coupon_out(c: dict) -> dict:
             "max_discount_rupees": int(c.get("max_discount_paise") or 0) / 100, "min_amount_rupees": int(c.get("min_amount_paise") or 0) / 100,
             "applies_to": c.get("applies_to") or "all", "starts_on": c.get("starts_on"), "ends_on": c.get("ends_on"),
             "max_uses": int(c.get("max_uses") or 0), "used": int(c.get("used") or 0), "given_paise": int(c.get("given_paise") or 0),
+            "per_customer": c.get("per_customer") or "once", "free": is_free_coupon(c),
             "active": bool(c.get("active")), "note": c.get("note"), "state": state, "created_at": _iso(c.get("created_at"))}
 
 
@@ -250,10 +252,25 @@ async def admin_coupon_delete(coupon_id: str, _: dict = Depends(require_super_ad
     return {"ok": True, "deleted": True}
 
 
+def is_free_coupon(c: Optional[dict]) -> bool:
+    """A 100 percent coupon with no upper limit: the customer pays nothing."""
+    return bool(c) and c.get("kind") == "percent" and float(c.get("value") or 0) >= 100 and not int(c.get("max_discount_paise") or 0)
+
+
+def cart_wide_percent(c: Optional[dict]):
+    """The percent a coupon takes off EVERY item of a cart, or None. A percent
+    coupon with no upper limit works on the whole cart; a flat coupon or a
+    capped one works on the most expensive item only."""
+    if c and c.get("kind") == "percent" and not int(c.get("max_discount_paise") or 0):
+        return float(c["value"])
+    return None
+
+
 async def coupon_discount(user: dict, code: Optional[str], plan_price: int, *, kind: str, referral_discount: int = 0):
     """(discount in paise, coupon) for a checkout, or a clear error. `kind` is
     "new" (a QR order) or "renewal". A coupon is not added on top of the
-    referral discount, and one customer uses a coupon once."""
+    referral discount (a free coupon simply covers what is left), and one
+    customer uses a coupon once unless the coupon says "many"."""
     code = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
     if not code:
         return 0, None
@@ -271,14 +288,16 @@ async def coupon_discount(user: dict, code: Optional[str], plan_price: int, *, k
         raise HTTPException(400, "This coupon is only for " + ("a new QR order." if c["applies_to"] == "new" else "a renewal."))
     if int(plan_price) < int(c.get("min_amount_paise") or 0):
         raise HTTPException(400, f"This coupon works on plans of ₹{int(c['min_amount_paise']) // 100} or more.")
-    if referral_discount > 0:
+    free = is_free_coupon(c)
+    if referral_discount > 0 and not free:
         raise HTTPException(400, "You already get the referral discount on this purchase. A coupon cannot be added to it.")
-    if await db.coupon_uses.find_one({"coupon_id": c["id"], "user_id": user["id"]}):
+    if (c.get("per_customer") or "once") != "many" and await db.coupon_uses.find_one({"coupon_id": c["id"], "user_id": user["id"]}):
         raise HTTPException(400, "You have already used this coupon.")
     disc = W.pct_of(plan_price, c["value"]) if c["kind"] == "percent" else W.rupees_to_paise(c["value"])
     if c["kind"] == "percent" and int(c.get("max_discount_paise") or 0) > 0:
         disc = min(disc, int(c["max_discount_paise"]))
-    disc = max(0, min(disc, int(plan_price) - 100))        # the customer always pays at least Rs 1
+    # never more than what is left to pay; a coupon may bring the amount to zero (then no payment is asked)
+    disc = max(0, min(disc, int(plan_price) - int(referral_discount or 0)))
     return disc, c
 
 
@@ -288,9 +307,10 @@ async def record_coupon_use(rec: dict) -> None:
         if not rec.get("coupon_id") or await db.coupon_uses.find_one({"record_id": rec["id"]}):
             return
         d = int(rec.get("coupon_discount_paise") or 0)
+        first = int(rec.get("cart_position") or 0) == 0      # a cart of several items counts as one use
         await db.coupon_uses.insert_one({"id": new_id(), "coupon_id": rec["coupon_id"], "code": rec.get("coupon_code"),
                                          "user_id": rec.get("user_id"), "record_id": rec["id"], "discount_paise": d, "created_at": now_utc()})
-        await db.coupons.update_one({"id": rec["coupon_id"]}, {"$inc": {"used": 1, "given_paise": d}})
+        await db.coupons.update_one({"id": rec["coupon_id"]}, {"$inc": {"used": 1 if first else 0, "given_paise": d}})
     except Exception:
         pass
 

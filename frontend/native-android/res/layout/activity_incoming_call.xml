@@ -60,7 +60,7 @@
             android:textColor="#FFFFFF"
             android:textAllCaps="false"
             android:textSize="16sp"
-            android:backgroundTint="#E11D48" />
+            android:background="@drawable/ns_btn_red" />
 
         <Button
             android:id="@+id/btn_accept"
@@ -72,6 +72,6 @@
             android:textColor="#FFFFFF"
             android:textAllCaps="false"
             android:textSize="16sp"
-            android:backgroundTint="#16A34A" />
+            android:background="@drawable/ns_btn_green" />
     </LinearLayout>
 </LinearLayout>

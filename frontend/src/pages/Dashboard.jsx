@@ -13,20 +13,20 @@ import { useT } from "@/lib/i18n";
 // Top strip — the four things people reach for first. Each points at a real page.
 // `label` stays English (data-testid); `tkey` drives the display.
 const QUICK_ACTIONS = [
-  { to: "/theft-protection", icon: Lock, label: "Anti-Theft", tkey: "home.q.antitheft" },
-  { to: "/family", icon: MapPin, label: "Live Location", tkey: "home.q.live" },
-  { to: "/scanner", icon: ScanLine, label: "Scan QR", tkey: "home.q.scan" },
+  { to: "/theft-protection", icon: Lock, art: "svc_theft", label: "Anti-Theft", tkey: "home.q.antitheft" },
+  { to: "/family", icon: MapPin, art: "live", label: "Live Location", tkey: "home.q.live" },
+  { to: "/scanner", icon: ScanLine, art: "scan", label: "Scan QR", tkey: "home.q.scan" },
   { to: "/safety", icon: Siren, label: "SOS", tkey: "home.q.sos", primary: true },
 ];
 
 // Clean services grid (like the "More" tiles) — every card opens its real page.
 const SERVICES = [
-  { to: "/safety", icon: AlertTriangle, title: "Accident Safety", tkey: "svc.accident", dkey: "svc.accident.sub" },
-  { to: "/theft-protection", icon: Lock, title: "Anti-Theft", tkey: "svc.antitheft", dkey: "svc.antitheft.sub" },
-  { to: "/safe-zones", icon: Radar, title: "Safe Zones", tkey: "svc.zones", dkey: "svc.zones.sub" },
-  { to: "/family", icon: Users, title: "Family", tkey: "svc.family", dkey: "svc.family.sub" },
-  { to: "/tags", icon: ScanLine, title: "Smart QR / Tags", tkey: "svc.tags", dkey: "svc.tags.sub" },
-  { to: "/helplines", icon: Phone, title: "Helplines", tkey: "svc.helplines", dkey: "svc.helplines.sub" },
+  { to: "/safety", icon: AlertTriangle, art: "svc_sos", title: "Accident Safety", tkey: "svc.accident", dkey: "svc.accident.sub" },
+  { to: "/theft-protection", icon: Lock, art: "svc_theft", title: "Anti-Theft", tkey: "svc.antitheft", dkey: "svc.antitheft.sub" },
+  { to: "/safe-zones", icon: Radar, art: "svc_zones", title: "Safe Zones", tkey: "svc.zones", dkey: "svc.zones.sub" },
+  { to: "/family", icon: Users, art: "svc_family", title: "Family", tkey: "svc.family", dkey: "svc.family.sub" },
+  { to: "/tags", icon: ScanLine, art: "tag", title: "Smart QR / Tags", tkey: "svc.tags", dkey: "svc.tags.sub" },
+  { to: "/helplines", icon: Phone, art: "call", title: "Helplines", tkey: "svc.helplines", dkey: "svc.helplines.sub" },
 ];
 
 function greetingKey() {
@@ -39,14 +39,15 @@ function greetingKey() {
 
 const VEHICLE_TYPES = ["car", "bike", "tractor", "commercial", "other"];
 const VEHICLE_TYPE_META = {
-  car: { labelKey: "vtype.car", icon: Car },
-  bike: { labelKey: "vtype.bike", icon: Bike },
-  tractor: { labelKey: "vtype.tractor", icon: Tractor },
-  commercial: { labelKey: "vtype.commercial", icon: Truck },
+  car: { labelKey: "vtype.car", icon: Car, art: "car" },
+  bike: { labelKey: "vtype.bike", icon: Bike, art: "bike" },
+  tractor: { labelKey: "vtype.tractor", icon: Tractor, art: "tractor" },
+  commercial: { labelKey: "vtype.commercial", icon: Truck, art: "truck" },
   other: { labelKey: "vtype.other", icon: CircleHelp },
 };
 
 import PayButton from "@/components/PayButton";
+import ItemArt, { OwnedArt } from "@/components/ItemArt";
 
 // Small status pill for a vehicle card.
 function vehicleStatus(v, t) {
@@ -146,16 +147,14 @@ export default function Dashboard() {
 
         {/* Quick actions strip */}
         <div className="glass" data-testid="home-quick-actions" style={{ padding: "14px 8px", borderRadius: 18, display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 6, marginBottom: 18 }}>
-          {QUICK_ACTIONS.map(({ to, icon: Icon, label, tkey, primary }) => (
+          {QUICK_ACTIONS.map(({ to, icon: Icon, art, label, tkey, primary }) => (
             <Link key={label} to={to} data-testid={`quick-${label.toLowerCase().replace(/\s+/g, "-")}`}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 7, textDecoration: "none", color: "var(--text)", padding: "4px 2px" }}>
-              <span style={{ width: 48, height: 48, borderRadius: 15, display: "grid", placeItems: "center",
-                background: primary ? "linear-gradient(135deg,#b3122f,#e92546)" : "rgba(233,37,70,.12)",
-                color: primary ? "#fff" : "#ff5a74",
-                border: primary ? "none" : "1px solid rgba(233,37,70,.32)",
-                boxShadow: primary ? "0 6px 16px rgba(233,37,70,.35)" : "none" }}>
-                <Icon size={22} />
-              </span>
+              {art ? <ItemArt name={art} size={48} /> : (
+                <span style={{ width: 48, height: 48, borderRadius: "50%", display: "grid", placeItems: "center", background: "linear-gradient(135deg,#b3122f,#e92546)", color: "#fff", boxShadow: "0 6px 16px rgba(233,37,70,.35)" }}>
+                  <Icon size={22} />
+                </span>
+              )}
               <span style={{ fontSize: 11.5, fontWeight: 600, textAlign: "center", lineHeight: 1.15, color: primary ? "#ff5a74" : "var(--text)" }}>{t(tkey)}</span>
             </Link>
           ))}
@@ -187,7 +186,7 @@ export default function Dashboard() {
           <div className="spinner" />
         ) : (vehicles.length === 0 && tags.length === 0 && cards.length === 0) ? (
           <div className="glass card-pad center" style={{ padding: 40 }} data-testid="empty-vehicles">
-            <Car size={40} color="#e92546" />
+            <div style={{ display: "flex", justifyContent: "center", gap: 6 }}><ItemArt name="car" size={64} /><ItemArt name="bike" size={64} /><ItemArt name="bag" size={64} /></div>
             <h3 style={{ fontSize: 20, margin: "12px 0 6px" }}>{t("home.noPlans")}</h3>
             <p className="muted" style={{ marginBottom: 18 }}>{t("home.noPlans.sub")}</p>
             {/* The same two ways in as on Home: buy one, or activate a sticker you already have. */}
@@ -200,8 +199,6 @@ export default function Dashboard() {
         ) : (
           <div className="vrow" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "2px 2px 6px", scrollbarWidth: "none" }}>
             {vehicles.map((v) => {
-              const M = VEHICLE_TYPE_META[v.vehicle_type] || VEHICLE_TYPE_META.car;
-              const VIcon = M.icon;
               const st = vehicleStatus(v, t);
               // Whole card is tappable → opens that vehicle (order page if no QR yet).
               const to = v.qr_ordered ? `/vehicle/${v.id}` : `/buy-qr/${v.id}`;
@@ -209,7 +206,7 @@ export default function Dashboard() {
                 <Link key={v.id} to={to} data-testid={`vehicle-card-${v.number_plate}`}
                   className="glass glass-hover" style={{ flex: "0 0 180px", padding: 15, borderRadius: 18, textDecoration: "none", color: "var(--text)", position: "relative" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74" }}><VIcon size={21} /></span>
+                    <OwnedArt item={v} size={54} />
                     {v.lost_mode ? <span className="chip" style={{ background: "rgba(255,59,92,.16)", borderColor: "rgba(255,59,92,.4)", color: "#ffb3c0" }}><ShieldAlert size={12} /> {t("dash.lost")}</span> : <ChevronRight size={18} className="muted" />}
                   </div>
                   <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: ".03em", margin: "13px 0 3px" }}>{formatPlate(v.number_plate)}</div>
@@ -230,7 +227,7 @@ export default function Dashboard() {
                 <Link key={tg.id} to={to} data-testid={`plan-tag-${tg.id}`}
                   className="glass glass-hover" style={{ flex: "0 0 180px", padding: 15, borderRadius: 18, textDecoration: "none", color: "var(--text)", position: "relative" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74" }}><ScanLine size={21} /></span>
+                    <OwnedArt item={tg} size={54} />
                     <ChevronRight size={18} className="muted" />
                   </div>
                   <div style={{ fontSize: 17, fontWeight: 800, margin: "13px 0 3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{tg.name}</div>
@@ -248,7 +245,7 @@ export default function Dashboard() {
               <Link key={cd.id} to={`/card/${cd.id}`} data-testid={`plan-card-${cd.id}`}
                 className="glass glass-hover" style={{ flex: "0 0 180px", padding: 15, borderRadius: 18, textDecoration: "none", color: "var(--text)", position: "relative" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74" }}><CreditCard size={21} /></span>
+                  <ItemArt name="card" size={54} />
                   <ChevronRight size={18} className="muted" />
                 </div>
                 <div style={{ fontSize: 17, fontWeight: 800, margin: "13px 0 3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cd.display_name}</div>
@@ -267,12 +264,10 @@ export default function Dashboard() {
         {/* Safety services */}
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: "26px 2px 12px" }}>{t("home.services")}</h2>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          {SERVICES.map(({ to, icon: Icon, title, tkey, dkey }) => (
+          {SERVICES.map(({ to, icon: Icon, art, title, tkey, dkey }) => (
             <Link key={title} to={to} className="glass glass-hover" data-testid={`service-${title.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "")}`}
               style={{ padding: 15, borderRadius: 16, textDecoration: "none", color: "var(--text)", display: "flex", flexDirection: "column", gap: 2 }}>
-              <span style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(233,37,70,.12)", border: "1px solid rgba(233,37,70,.32)", color: "#ff5a74", marginBottom: 9 }}>
-                <Icon size={21} />
-              </span>
+              {art ? <ItemArt name={art} size={46} style={{ marginBottom: 8 }} /> : <Icon size={21} />}
               <b style={{ fontSize: 14.5 }}>{t(tkey)}</b>
               <small className="muted" style={{ fontSize: 11.5, lineHeight: 1.3 }}>{t(dkey)}</small>
             </Link>
@@ -286,8 +281,8 @@ export default function Dashboard() {
             <div className="grid grid-3">
               {shared.map((v) => (
                 <div key={v.id} className="glass card-pad" data-testid={`shared-card-${v.number_plate}`}>
-                  <div className="brand-badge" style={{ borderRadius: 12 }}><Car size={18} /></div>
-                  <h3 style={{ fontSize: 22, margin: "14px 0 4px" }}>{formatPlate(v.number_plate)}</h3>
+                  <OwnedArt item={v} size={54} />
+                  <h3 style={{ fontSize: 22, margin: "10px 0 4px" }}>{formatPlate(v.number_plate)}</h3>
                   <p className="muted" style={{ fontSize: 14, textTransform: "capitalize" }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}</p>
                   <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>{t("dash.owner", { name: v.owner_name || "—", role: v.role })}</p>
                 </div>
@@ -346,7 +341,7 @@ export default function Dashboard() {
                     const M = VEHICLE_TYPE_META[form.vehicle_type] || VEHICLE_TYPE_META.car;
                     const I = M.icon;
                     return (<>
-                      <I size={18} style={{ color: "#ff5a74", flexShrink: 0 }} />
+                      {M.art ? <ItemArt name={M.art} size={30} /> : <I size={18} style={{ color: "#ff5a74", flexShrink: 0 }} />}
                       <span style={{ flex: 1 }}>{t(M.labelKey)}</span>
                       <ChevronDown size={16} className="muted" style={{ flexShrink: 0 }} />
                     </>);
@@ -384,12 +379,12 @@ export default function Dashboard() {
                 onClick={() => { setForm((f) => ({ ...f, vehicle_type: vt, brand: "", model: "" })); setTypePicker(false); }}
                 style={{
                   display: "flex", alignItems: "center", gap: 14, padding: "13px 14px", borderRadius: 14, cursor: "pointer",
-                  background: active ? "rgba(233,37,70,.16)" : "rgba(255,255,255,.04)",
-                  border: active ? "1px solid rgba(233,37,70,.6)" : "1px solid rgba(255,255,255,.08)", color: "#fff",
+                  background: active ? "rgba(233,37,70,.12)" : "rgba(127,127,140,.08)",
+                  border: active ? "2px solid #d01c3f" : "1px solid var(--panel-brd)", color: "var(--text)", font: "inherit",
                 }}
               >
-                <span style={{ width: 40, height: 40, borderRadius: 11, display: "grid", placeItems: "center", background: "rgba(233,37,70,.14)", color: "#ff5a74", flexShrink: 0 }}><I size={20} /></span>
-                <span style={{ flex: 1, textAlign: "left", fontWeight: 600 }}>{t(M.labelKey)}</span>
+                {M.art ? <ItemArt name={M.art} size={44} /> : <span style={{ width: 44, height: 44, borderRadius: 12, display: "grid", placeItems: "center", background: "rgba(127,127,140,.14)", flexShrink: 0 }}><I size={20} /></span>}
+                <span style={{ flex: 1, textAlign: "left", fontWeight: 700 }}>{t(M.labelKey)}</span>
                 {active && <Check size={18} style={{ color: "#ff5a74", flexShrink: 0 }} />}
               </button>
             );

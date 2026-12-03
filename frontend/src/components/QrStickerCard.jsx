@@ -54,7 +54,7 @@ export default function QrStickerCard({ kind, id }) {
 
   return (
     <div className="glass card-pad" style={{ padding: 20, marginTop: 16 }} data-testid="qr-sticker-card">
-      <h3 style={{ fontSize: 17, marginBottom: 4, display: "flex", alignItems: "center", gap: 8 }}>
+      <h3 className="fold-head" style={{ fontSize: 17, marginBottom: 4, display: "flex", alignItems: "center", gap: 8 }}>
         <QrCode size={18} /> Your QR code
       </h3>
       <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>

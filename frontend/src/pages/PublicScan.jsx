@@ -134,7 +134,7 @@ export default function PublicScan() {
       const pick = (langRe) => voices.find((x) => langRe.test(x.lang));
       const n = etaRef.current;
       // Hindi first, then English — queued so both play in order.
-      const hi = new SpeechSynthesisUtterance(`मालिक ${n} मिनट में आ रहे हैं। कृपया प्रतीक्षा करें।`);
+      const hi = new SpeechSynthesisUtterance(`सर ${n} मिनट में आ रहे हैं। कृपया प्रतीक्षा करें।`);
       hi.lang = "hi-IN"; hi.rate = 0.96; hi.volume = 1;
       const hiVoice = pick(/hi[-_]IN/i) || pick(/^hi/i);
       if (hiVoice) hi.voice = hiVoice;

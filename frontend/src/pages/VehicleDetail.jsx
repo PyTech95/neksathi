@@ -5,11 +5,14 @@ import LostHelp from "@/components/LostHelp";
 import VehicleExtras from "@/components/VehicleExtras";
 import { formatPlate } from "@/lib/vehicleData";
 import QrStickerCard from "@/components/QrStickerCard";
-import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Car, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, Check, Copy, ShieldAlert, Navigation, Users, Truck, QrCode, PauseCircle, PlayCircle, MessageCircle, MessageSquare } from "lucide-react";
 
 import PayButton from "@/components/PayButton";
 import AlertSoundPicker from "@/components/AlertSoundPicker";
 import { useT } from "@/lib/i18n";
+import { OwnedArt } from "@/components/ItemArt";
+import Fold, { FoldLink } from "@/components/Fold";
+import { paintOf } from "@/lib/vehicleLook";
 
 const PLAN_PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 
@@ -50,81 +53,94 @@ export default function VehicleDetail() {
     <div className="page" data-testid="vehicle-detail-page">
       <div className="container-nk">
         <Link to="/my-plans" className="nav-link" style={{ display: "inline-flex", marginBottom: 18 }}><ArrowLeft size={16} /> My plans</Link>
-        <div className="grid grid-2" style={{ alignItems: "start" }}>
-          {/* Details panel */}
-          <div className="glass card-pad" style={{ padding: 28 }}>
-            <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 18 }}>
-              <div className="brand-badge" style={{ width: 54, height: 54, borderRadius: 14, overflow: "hidden" }}>
-                {v.photo_base64 ? <img src={v.photo_base64} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={24} />}
+        <div className="vh-wrap">
+          {/* the vehicle: its picture, number plate and what it is */}
+          <header className="vh-hero" data-testid="vehicle-hero">
+            <h1 className="vh-plate" data-testid="vehicle-plate"><span className="vh-ind" aria-hidden="true">IND</span><b>{formatPlate(v.number_plate)}</b></h1>
+            <div className="vh-top">
+              <div className="vh-chips" data-testid="vehicle-chips">
+                <span style={{ textTransform: "capitalize" }}>{t(`vtype.${v.vehicle_type}`) === `vtype.${v.vehicle_type}` ? v.vehicle_type : t(`vtype.${v.vehicle_type}`)}</span>
+                {v.make_model && <span>{v.make_model}</span>}
+                {v.color && <span style={{ textTransform: "capitalize" }}>{paintOf(v.color) && <i style={{ background: paintOf(v.color) }} />}{v.color}</span>}
+                <span>{v.speed_limit_kmh} km/h</span>
               </div>
-              <div>
-                <h1 style={{ fontSize: 28 }}>{formatPlate(v.number_plate)}</h1>
-                <p className="muted" style={{ textTransform: "capitalize", fontSize: 14 }}>{v.vehicle_type}{v.make_model ? ` · ${v.make_model}` : ""}{v.color ? ` · ${v.color}` : ""}</p>
-              </div>
+              <span className="vh-art"><OwnedArt item={v} size={84} /></span>
             </div>
+          </header>
 
-            {/* details rows */}
-            <div className="glass" style={{ padding: 14, borderRadius: 14, marginBottom: 16, fontSize: 14 }} data-testid="vehicle-details">
+          {/* plan / order status */}
+          {v.qr_ordered ? (
+            <div className="glass" style={{ padding: 16, borderRadius: 18, marginTop: 14 }} data-testid="vehicle-plan">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <div>
+                  <div className="muted" style={{ fontSize: 12 }}>QR plan</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                    <span className={`pill ${PLAN_PILL[ps]}`}>
+                      {ps === "active" ? `Active · ${v.plan_days_left} days left` : ps === "grace" ? "Expired (grace period)" : ps === "expired" ? "Expired" : "Order placed"}
+                    </span>
+                    {(ps === "expired" || ps === "grace") && <PayButton productType="vehicle" vehicleId={id} onDone={load} />}
+                  </div>
+                </div>
+                {v.plan_expires_at && <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Valid till</div><b>{new Date(v.plan_expires_at).toLocaleDateString()}</b></div>}
+              </div>
+              {v.qr_order_id && (
+                <Link to={`/orders/${v.qr_order_id}`} className="btn btn-primary btn-sm btn-block" style={{ marginTop: 12 }} data-testid="track-order">
+                  <Truck size={15} /> Track order {(ps === "expired" || ps === "grace") ? "& recharge" : "& delivery"}
+                </Link>
+              )}
+            </div>
+          ) : (
+            <Link to={`/buy-qr/${v.id}`} className="btn btn-primary btn-block" style={{ marginTop: 14 }} data-testid="order-qr"><QrCode size={16} /> Order QR / Plan</Link>
+          )}
+
+          {/* the two switches, side by side */}
+          <div className="vh-two">
+            <button type="button" className={`vh-act${v.lost_mode ? " on" : ""}`} onClick={toggleLost} aria-pressed={!!v.lost_mode} data-testid="toggle-lost-mode">
+              <ShieldAlert size={24} />
+              <b>{v.lost_mode ? "Lost mode ON — turn off" : "Enable lost mode"}</b>
+              <small>{v.lost_mode ? "Scans show it as lost" : "If it is lost or stolen"}</small>
+            </button>
+            <button type="button" className={`vh-act${v.qr_paused ? " on" : ""}`} onClick={togglePause} aria-pressed={!!v.qr_paused} data-testid="toggle-qr-pause">
+              {v.qr_paused ? <PlayCircle size={24} /> : <PauseCircle size={24} />}
+              <b>{v.qr_paused ? "QR paused — resume scanning" : "Pause this QR"}</b>
+              <small>{v.qr_paused ? "Scans raise no alerts now" : "Stop scans for a while"}</small>
+            </button>
+          </div>
+          {v.qr_paused && (
+            <div className="glass" data-testid="qr-paused-note" style={{ padding: "10px 14px", borderRadius: 12, marginTop: 10, borderColor: "rgba(245,165,36,.5)", display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+              <PauseCircle size={16} style={{ color: "#f5a524", flexShrink: 0 }} />
+              <span className="muted">This QR is <b style={{ color: "var(--text)" }}>paused</b> — scans show "temporarily unavailable" and raise no alerts.</span>
+            </div>
+          )}
+          {v.lost_mode && <LostHelp kind="vehicle" item={v} />}
+
+          {/* everything else: one row each, opens on a tap */}
+          <Fold id="vh-qr" art="sticker" title="Your QR code" sub="Show, save or print it">
+            <QrStickerCard kind="vehicle" id={v.id} />
+          </Fold>
+          <Fold id="vh-details" art="docs" title="Vehicle details" sub={[v.make_model, v.color, `${v.speed_limit_kmh} km/h limit`].filter(Boolean).join(" · ")}>
+            <div className="glass" style={{ padding: 14, borderRadius: 14, fontSize: 14 }} data-testid="vehicle-details">
               <Row label="Vehicle number" value={formatPlate(v.number_plate)} />
               <Row label="Type" value={v.vehicle_type} cap />
               {v.make_model && <Row label="Make & model" value={v.make_model} />}
               {v.color && <Row label="Color" value={v.color} cap />}
               <Row label="Speed limit" value={`${v.speed_limit_kmh} km/h`} />
             </div>
-
-            <div className="glass" style={{ padding: 14, borderRadius: 14, marginBottom: 16 }} data-testid="vehicle-sound">
+          </Fold>
+          <Fold id="vh-sound" art="bell" title={t("snd.vehicleTitle")} sub="The sound you hear when someone scans it">
+            <div className="glass" style={{ padding: 14, borderRadius: 14 }} data-testid="vehicle-sound">
               <AlertSoundPicker value={v} onChange={saveSound} title={t("snd.vehicleTitle")} hint={t("snd.vehicleHint")} testid="vehicle-sound" />
             </div>
-
-            {/* plan / order status */}
-            {v.qr_ordered ? (
-              <div className="glass" style={{ padding: 16, borderRadius: 14, marginBottom: 14 }} data-testid="vehicle-plan">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                  <div>
-                    <div className="muted" style={{ fontSize: 12 }}>QR plan</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
-                      <span className={`pill ${PLAN_PILL[ps]}`}>
-                        {ps === "active" ? `Active · ${v.plan_days_left} days left` : ps === "grace" ? "Expired (grace period)" : ps === "expired" ? "Expired" : "Order placed"}
-                      </span>
-                      {(ps === "expired" || ps === "grace") && <PayButton productType="vehicle" vehicleId={id} onDone={load} />}
-                    </div>
-                  </div>
-                  {v.plan_expires_at && <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Valid till</div><b>{new Date(v.plan_expires_at).toLocaleDateString()}</b></div>}
-                </div>
-                {v.qr_order_id && (
-                  <Link to={`/orders/${v.qr_order_id}`} className="btn btn-primary btn-sm btn-block" style={{ marginTop: 12 }} data-testid="track-order">
-                    <Truck size={15} /> Track order {(ps === "expired" || ps === "grace") ? "& recharge" : "& delivery"}
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <Link to={`/buy-qr/${v.id}`} className="btn btn-primary btn-block" style={{ marginBottom: 14 }} data-testid="order-qr"><QrCode size={16} /> Order QR / Plan</Link>
-            )}
-            <QrStickerCard kind="vehicle" id={v.id} />
-
-            {v.qr_paused && (
-              <div className="glass" data-testid="qr-paused-note" style={{ padding: "10px 14px", borderRadius: 12, margin: "4px 0 10px", borderColor: "rgba(245,165,36,.5)", display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-                <PauseCircle size={16} style={{ color: "#f5a524", flexShrink: 0 }} />
-                <span className="muted">This QR is <b style={{ color: "var(--text)" }}>paused</b> — scans show "temporarily unavailable" and raise no alerts.</span>
-              </div>
-            )}
-
-            <button className={`btn btn-block ${v.lost_mode ? "btn-danger" : "btn-ghost"}`} onClick={toggleLost} data-testid="toggle-lost-mode">
-              <ShieldAlert size={16} /> {v.lost_mode ? "Lost mode ON — turn off" : "Enable lost mode"}
-            </button>
-            {v.lost_mode && <LostHelp kind="vehicle" item={v} />}
-
-            <button className={`btn btn-block ${v.qr_paused ? "btn-danger" : "btn-ghost"}`} onClick={togglePause} style={{ marginTop: 10 }} data-testid="toggle-qr-pause">
-              {v.qr_paused ? <><PlayCircle size={16} /> QR paused — resume scanning</> : <><PauseCircle size={16} /> Pause this QR</>}
-            </button>
-            <VehicleExtras vehicleId={id} />
-            <Link to={`/documents?vehicle=${id}`} className="btn btn-ghost btn-block" style={{ marginTop: 10 }} data-testid="vehicle-docs-link">Papers of this vehicle (insurance, PUC…)</Link>
-            <Link to={`/track/${id}`} className="btn btn-ghost btn-block" style={{ marginTop: 10 }} data-testid="live-tracking-link"><Navigation size={16} /> Live tracking & speed</Link>
-            <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={createInvite} disabled={inviteBusy} data-testid="invite-family-btn"><Users size={16} /> {inviteBusy ? "Generating…" : "Invite family"}</button>
+          </Fold>
+          <VehicleExtras vehicleId={id} />
+          <FoldLink to={`/documents?vehicle=${id}`} art="receipt" title="Papers of this vehicle" sub="Insurance, PUC, RC and reminders" testid="vehicle-docs-link" />
+          <FoldLink to={`/track/${id}`} art="svc_road" title="Live tracking & speed" sub="Start a drive and watch the speed" testid="live-tracking-link" />
+          <Fold id="vh-invite" art="svc_family" title="Invite family" sub="Relatives who accept see this vehicle's alerts">
+            <button className="btn btn-primary btn-block" onClick={createInvite} disabled={inviteBusy} data-testid="invite-family-btn"><Users size={16} /> {inviteBusy ? "Generating…" : "Make an invite link"}</button>
             {inviteUrl && (() => {
               const inviteMsg = `Join my family on Nek Sathi to get safety alerts for my vehicle ${v.number_plate}: ${inviteUrl}`;
               return (
-                <div className="glass" style={{ marginTop: 10, padding: 12 }} data-testid="invite-url-box">
+                <div className="glass" style={{ padding: 12 }} data-testid="invite-url-box">
                   <p className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Share this link — relatives who accept see this vehicle's alerts:</p>
                   <div style={{ display: "flex", gap: 8 }}>
                     <input className="input" readOnly value={inviteUrl} data-testid="invite-url" style={{ fontSize: 12 }} />
@@ -137,8 +153,7 @@ export default function VehicleDetail() {
                 </div>
               );
             })()}
-          </div>
-
+          </Fold>
         </div>
       </div>
     </div>

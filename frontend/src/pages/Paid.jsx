@@ -71,7 +71,7 @@ export default function Paid() {
         <h2 id="paid-items-h" className="ns-h3">{t("paid.services")}</h2>
         {items.map((o) => (
           <div key={o.id} className="ns-row" data-testid={`paid-item-${o.id}`}>
-            <ProductIcon product={o.product} size={20} />
+            <ProductIcon product={o.product} size={40} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800 }}>{o.number_plate || t(`shop.p.${o.product.key}`)}</div>
               <div className="ns-sub" style={{ fontSize: 12.5 }}>{o.plan_name}{o.plan?.days_left ? ` · ${t("plans.daysLeft", { n: o.plan.days_left })}` : ""}</div>
@@ -81,7 +81,7 @@ export default function Paid() {
         ))}
         {services.map((s) => (
           <div key={s.id} className="ns-row" data-testid={`paid-svc-${s.id}`}>
-            <ProductIcon product={s.product} size={20} />
+            <ProductIcon product={s.product} size={40} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800 }}>{s.plan_name}</div>
               <div className="ns-sub" style={{ fontSize: 12.5 }}>{(s.services || []).map((k) => t(`svcn.${k}`)).join(" · ")}{svcLeft(s) ? ` · ${t("plans.daysLeft", { n: svcLeft(s) })}` : ""}</div>

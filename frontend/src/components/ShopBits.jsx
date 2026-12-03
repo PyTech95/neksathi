@@ -1,29 +1,14 @@
 // Small pieces shared by the new "Get protected" pages (Buy a QR, Activate my
 // QR, Checkout, Paid, My plans).
 import { Link, useNavigate } from "react-router-dom";
-import {
-  Car, Bike, Truck, Tractor, Smartphone, Laptop, Baby, HeartPulse, UserRound, PawPrint,
-  Briefcase, Luggage, KeyRound, DoorOpen, IdCard, ChevronLeft, Check,
-  ShieldCheck, Lock, Users, Radar, Siren, Gauge,
-} from "lucide-react";
+import { ChevronLeft, Check } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { OwnedArt, ProductArt } from "@/components/ItemArt";
 
-const ICONS = {
-  car: Car, bike: Bike, commercial: Truck, tractor: Tractor, phone: Smartphone, laptop: Laptop,
-  kid: Baby, patient: HeartPulse, person: UserRound, pet: PawPrint, bag: Briefcase, luggage: Luggage,
-  keys: KeyRound, door: DoorOpen, staff: IdCard,
-};
-
-const SERVICE_ICONS = { theft: Lock, family: Users, zones: Radar, sos_plus: Siren, road: Gauge };
-
-export function ProductIcon({ product, size = 22 }) {
-  const svc = product?.kind === "service" ? (product.services || []) : null;
-  const Icon = svc ? (svc.length === 1 ? SERVICE_ICONS[svc[0]] || ShieldCheck : ShieldCheck) : ICONS[product?.key] || IdCard;
-  return (
-    <span className={`ns-tile tone-${product?.tone || "red"}`} aria-hidden="true">
-      <Icon size={size} strokeWidth={2.1} />
-    </span>
-  );
+// The picture of a product (a row of the shop) or, with `item`, of something
+// the customer owns: then a vehicle is drawn in its own shape and colour.
+export function ProductIcon({ product, item, size = 44 }) {
+  return item ? <OwnedArt item={item} size={size} /> : <ProductArt product={product} size={size} />;
 }
 
 // Back arrow + page title (+ an optional link on the right).

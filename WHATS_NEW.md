@@ -883,3 +883,30 @@ Models: Plan gained `validity_days`; Tag gained `qr_ordered` + plan fields; orde
 ### Admin: order stages named the same everywhere
 - The dashboard box "Orders waiting at each stage" and the orders list on a customer's page still said "QR generating" and "Printed". Nothing is printed for an online order any more (stock stickers are scanned for it), so both now say "New order" and "Stickers ready", the same words as the QR orders page.
 - Only the words changed. Checked in the browser on the dashboard and on a customer's page.
+
+### Design: every thing has its own picture (4 Dec)
+- New drawings made for the app (`components/ItemArt.jsx`, plain SVG, no image files): car shapes (hatchback, sedan, SUV, MUV, pickup), bike, scooter, truck, tractor, phone, laptop, child, elder, emergency ID, staff ID, pet, bag, luggage, keys, doorbell, tag, the five safety services, and the app's tools and sections (live location, scan, helpline, papers, card, alerts, community, orders, transactions, gift, support, settings, torch, timer, fake call, police, hospital, audio, history, note, blood group). They replace the thin pink line icons in boxes.
+- A customer's vehicle is drawn in its own shape and colour: the shape is worked out from the make & model (`lib/vehicleLook.js`: Safari = SUV, WagonR = hatchback, Dzire = sedan, Innova = MUV, Activa = scooter…) and the paint from the colour. Every car in the app's brand and model list has a shape (tested). These are our own drawings of a shape, not pictures of a maker's model. A tag with a photo shows the photo.
+- Used on: Home (list, "Protect more", safety tools, the two big tiles, the offer slides), Buy a QR, Checkout, Paid, My plans, Activate, the Vehicles page, the vehicle page, Tags, the tag page, the public tag page, More, the rows of Safety and Family, and the distributor's "Sell to a customer".
+- Choosing a kind is now done with picture tiles (`components/ArtPicker.jsx`) instead of a drop-down: tag type on the Tags form and the tag edit form; vehicle type and tag type on the distributor's sell screen. The vehicle type sheet on the Vehicles page had white text that could not be read in the light theme; fixed.
+- Home greeting: "Good Night, Name" with capitals, larger and bold, the name marked out.
+
+### Vehicle page rebuilt
+- Header in the app's red with the number shown as a number plate, chips for type, model, colour and speed limit, and the vehicle's picture.
+- "Enable lost mode" and "Pause this QR" are two equal tiles side by side; a tile turns red while it is on.
+- Your QR code, Vehicle details, Alert sound, Where I parked, Note on my sticker, Blood group and Invite family are each one row that opens on a tap; Papers and Live tracking are rows of the same look. Rows show "On" (or the blood group) when something is set.
+
+### Promo codes
+- Admin → System and tools → Promo codes (was "Coupons"): quick picks Free, 50%, 20%, 10%; "Make a code for me"; and "One customer can use it: once / any number of times".
+- A percent code can now be 100 (free). The purchase then asks for no payment at all: the button says "Get it free" and "Pay with" is hidden. Before, a code was limited to 90% and the customer always paid at least ₹1.
+- A percent code (with no upper limit) comes off every item in the cart; before it came off the most expensive item only. A cart counts as one use of the code. Flat and capped codes work as before.
+- The "Promo code" box is always shown on the checkout (before, only when a code existed), and is also in the renew sheet of My plans and in the pay step after activating a sticker.
+- A free code also works for a customer who has the referral discount (it covers what is left).
+- Not changed: the one-tap red "Pay" button on an expired vehicle or tag takes no code; renew from My plans to use one.
+
+### Native screens in the app's look (needs a new app build; not seen on a phone)
+- The full-screen SOS alert has the app logo and name, an "SOS ALERT" pill, the app's red fading to dark, a rounded frame for the photo and rounded buttons with an icon each: Call Police (blue), Call Ambulance (red), See location (green), Mute and Mark resolved.
+- The incoming call and the set-up screens use the same rounded buttons.
+
+### Hindi on the scan page
+- The lines a scanner sees when the owner answers now say "सर" instead of "मालिक" ("सर 5 मिनट में आ रहे हैं"). Other lines on the scan page still say "मालिक".

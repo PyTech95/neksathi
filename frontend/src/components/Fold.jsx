@@ -6,8 +6,10 @@
 // a recording goes on. A part that has something running says so with
 // useFoldActive(true): its row then shows "On" and opens by itself.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import ItemArt from "@/components/ItemArt";
 
 const Ctx = createContext(null);
 
@@ -30,7 +32,8 @@ const remember = (id, open) => { try { const all = remembered(); all[id] = open;
 
 // id: unique on the page. open: start open (and open again whenever it turns true:
 // for something the person must see, like an SOS that is still active).
-export default function Fold({ id, icon, title, sub, badge, open: wanted = false, children }) {
+// art: the name of a drawing (components/ItemArt.jsx) shown instead of `icon`.
+export default function Fold({ id, icon, art, title, sub, badge, open: wanted = false, children }) {
   const { t } = useT();
   const [open, setOpen] = useState(() => { const was = remembered()[id]; return typeof was === "boolean" ? was : !!wanted; });
   const [active, setActive] = useState(false);
@@ -49,7 +52,7 @@ export default function Fold({ id, icon, title, sub, badge, open: wanted = false
   return (
     <section className={`fold${open ? " fold-open" : ""}`} data-testid={`fold-${id}`}>
       <button type="button" className="glass fold-row" onClick={toggle} aria-expanded={open} aria-controls={`fold-body-${id}`} data-testid={`fold-btn-${id}`}>
-        {icon && <span className="fold-ico" aria-hidden="true">{icon}</span>}
+        {art ? <ItemArt name={art} size={44} /> : icon && <span className="fold-ico" aria-hidden="true">{icon}</span>}
         <span className="fold-txt"><b>{title}</b>{sub && <span className="muted">{sub}</span>}</span>
         {active && <span className="pill pill-ok fold-pill" data-testid={`fold-on-${id}`}>{t("fold.on")}</span>}
         {badge}
@@ -59,5 +62,16 @@ export default function Fold({ id, icon, title, sub, badge, open: wanted = false
         <Ctx.Provider value={tell}>{children}</Ctx.Provider>
       </div>
     </section>
+  );
+}
+
+// A row that looks like a Fold row but goes to another page.
+export function FoldLink({ to, art, title, sub, testid }) {
+  return (
+    <Link to={to} className="glass fold-row fold-link" data-testid={testid}>
+      {art && <ItemArt name={art} size={44} />}
+      <span className="fold-txt"><b>{title}</b>{sub && <span className="muted">{sub}</span>}</span>
+      <ChevronRight size={20} className="muted" aria-hidden="true" />
+    </Link>
   );
 }

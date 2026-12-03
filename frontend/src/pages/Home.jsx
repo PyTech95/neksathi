@@ -4,8 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ShoppingBag, ScanLine, ShieldAlert, ChevronRight, MapPin, Users, Siren, Lock, Radar, Phone, Car,
-  QrCode, BadgeCheck, EyeOff, CreditCard, MessageCircle, PenLine, Check, Gauge, Gift,
+  ShieldAlert, ChevronRight, Phone, Car,
+  QrCode, BadgeCheck, EyeOff, CreditCard, MessageCircle, PenLine, Check, Gift,
 } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -18,6 +18,7 @@ import { waNumber } from "@/lib/whatsapp";
 import { COMPANY } from "@/lib/company";
 import { PRODUCTS, plansOf, productOf, serviceProducts, productName, isService } from "@/lib/catalog";
 import { ProductIcon } from "@/components/ShopBits";
+import ItemArt from "@/components/ItemArt";
 import { planBadge } from "@/pages/MyPlans";
 import { useShopPlans } from "@/pages/Shop";
 import WaitingActivations from "@/components/WaitingActivations";
@@ -31,14 +32,14 @@ function greetingKey() {
 }
 
 const TOOLS = [
-  { to: "/family", icon: MapPin, k: "live", tone: "blue" },
-  { to: "/family", icon: Users, k: "family", tone: "green" },
-  { to: "/safety", icon: Siren, k: "crash", tone: "red" },
-  { to: "/theft-protection", icon: Lock, k: "theft", tone: "violet" },
-  { to: "/safe-zones", icon: Radar, k: "zones", tone: "amber" },
-  { to: "/vehicles", icon: Gauge, k: "speed", tone: "red" },
-  { to: "/scanner", icon: ScanLine, k: "scan", tone: "blue" },
-  { to: "/helplines", icon: Phone, k: "helplines", tone: "green" },
+  { to: "/family", art: "live", k: "live" },
+  { to: "/family", art: "svc_family", k: "family" },
+  { to: "/safety", art: "svc_sos", k: "crash" },
+  { to: "/theft-protection", art: "svc_theft", k: "theft" },
+  { to: "/safe-zones", art: "svc_zones", k: "zones" },
+  { to: "/vehicles", art: "svc_road", k: "speed" },
+  { to: "/scanner", art: "scan", k: "scan" },
+  { to: "/helplines", art: "call", k: "helplines" },
 ];
 
 // Offer slides, built from the plans that are really on sale.
@@ -46,10 +47,10 @@ function useSlides(t, products) {
   return useMemo(() => {
     const car = products.find((p) => p.key === "car");
     const s = [];
-    if (car) s.push({ k: "car", to: "/shop?add=car", tag: t("home2.s.newTag"), title: t("home2.s.carTitle", { price: rupee(car.plans[0].price_cents) }), text: t("home2.s.carText"), cta: t("home2.buyNow"), bg: "#b8163a" });
-    if (products.length > 1) s.push({ k: "pack", to: "/shop", tag: t("home2.s.packTag"), title: t("home2.s.packTitle"), text: t("home2.s.packText"), cta: t("home2.s.packCta"), bg: "#15151f" });
-    s.push({ k: "activate", to: "/activate", tag: t("home2.s.actTag"), title: t("home2.s.actTitle"), text: t("home2.s.actText"), cta: t("shop.activateQr"), bg: "#1d4ed8" });
-    s.push({ k: "refer", to: "/referral", tag: t("home2.s.referTag"), title: t("home2.s.referTitle"), text: t("home2.s.referText"), cta: t("home2.s.referCta"), bg: "#167a43" });
+    if (car) s.push({ art: "suv", paint: "#f2f3f6", k: "car", to: "/shop?add=car", tag: t("home2.s.newTag"), title: t("home2.s.carTitle", { price: rupee(car.plans[0].price_cents) }), text: t("home2.s.carText"), cta: t("home2.buyNow"), bg: "linear-gradient(135deg, #c81d43, #9c1233)" });
+    if (products.length > 1) s.push({ art: "svc_pack", k: "pack", to: "/shop", tag: t("home2.s.packTag"), title: t("home2.s.packTitle"), text: t("home2.s.packText"), cta: t("home2.s.packCta"), bg: "linear-gradient(135deg, #2b2c3d, #15151f)" });
+    s.push({ art: "sticker", k: "activate", to: "/activate", tag: t("home2.s.actTag"), title: t("home2.s.actTitle"), text: t("home2.s.actText"), cta: t("shop.activateQr"), bg: "linear-gradient(135deg, #2f63ea, #1a3fb4)" });
+    s.push({ art: "gift", k: "refer", to: "/referral", tag: t("home2.s.referTag"), title: t("home2.s.referTitle"), text: t("home2.s.referText"), cta: t("home2.s.referCta"), bg: "linear-gradient(135deg, #1e9152, #136638)" });
     return s;
   }, [t, products]);
 }
@@ -74,6 +75,7 @@ function Slider({ slides }) {
         onTouchStart={() => { hold.current = true; }} onTouchEnd={() => { setTimeout(() => { hold.current = false; }, 4000); }} data-testid="home-slider">
         {slides.map((s, i) => (
           <Link key={s.k} to={s.to} className="ns-slide" style={{ background: s.bg }} aria-label={`${i + 1} / ${slides.length}: ${s.title}`} data-testid={`home-slide-${s.k}`}>
+            {s.art && <span className="ns-slide-art"><ItemArt name={s.art} paint={s.paint} size={92} /></span>}
             <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", opacity: 0.85 }}>{s.tag}</span>
             <span className="ns-h2" style={{ fontSize: 21, lineHeight: 1.15 }}>{s.title}</span>
             <span style={{ fontSize: 13, opacity: 0.9, lineHeight: 1.4 }}>{s.text}</span>
@@ -135,7 +137,7 @@ export default function Home() {
       <AppTour />
       <WelcomeName />
       <header className="ns-hero">
-        <div style={{ fontSize: 13.5, opacity: 0.9 }}>{fullName ? `${t(greetingKey())}, ${fullName}` : t(greetingKey())}</div>
+        <div className="ns-greet" data-testid="home-greeting">{t(greetingKey())}{fullName ? <>, <b>{fullName}</b></> : null}</div>
         <h1 className="ns-h1" style={{ fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{isNew || items === null ? t("home2.newTitle") : t("home2.title")}</h1>
       </header>
 
@@ -155,7 +157,7 @@ export default function Home() {
                 const b = planBadge(t, it);
                 return (
                   <Link key={`${it.kind}-${it.id}`} to={it.link} className="ns-row ns-wrap-xs" style={{ padding: "8px 0", color: "var(--text)", textDecoration: "none", borderTop: "1px solid var(--panel-brd)" }} data-testid={`home-item-${it.id}`}>
-                    <ProductIcon product={it.product} size={18} />
+                    <ProductIcon product={it.product} item={it} size={40} />
                     <span className="ns-title" style={{ flex: 1, minWidth: 0, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.title}</span>
                     <span className={`ns-pill ${b.cls}`}>{b.text}</span>
                   </Link>
@@ -166,13 +168,13 @@ export default function Home() {
           </>
         )}
         <div className="ns-grid2">
-          <Link to="/shop" className="ns-bigtile" style={{ background: "#d01c3f" }} data-testid="home-buy">
-            <ShoppingBag size={24} />
+          <Link to="/shop" className="ns-bigtile ns-bigtile-red" data-testid="home-buy">
+            <ItemArt name="shopbag" size={42} />
             <b>{t("shop.buyQr")}</b>
             <span>{t("home2.buySub")}</span>
           </Link>
           <Link to="/activate" className="ns-bigtile ns-bigtile-dark" data-testid="home-activate">
-            <ScanLine size={24} />
+            <ItemArt name="sticker" size={42} />
             <b>{t("shop.activateQr")}</b>
             <span>{t("home2.activateSub")}</span>
           </Link>
@@ -232,7 +234,7 @@ export default function Home() {
           <div className="ns-grid3">
             {[...products.filter(isService).slice(0, 3), ...products.filter((x) => !isService(x)).slice(0, 6)].map((p) => (
               <Link key={p.key} to={`/shop?add=${p.key}`} className="ns-prod" data-testid={`home-product-${p.key}`}>
-                <ProductIcon product={p} size={20} />
+                <ProductIcon product={p} size={44} />
                 <b>{isService(p) ? productName(t, p) : t(`act.t.${p.key}`)}</b>
                 <span>{t("home2.from", { price: rupee(p.plans[0].price_cents) })}</span>
               </Link>
@@ -244,9 +246,9 @@ export default function Home() {
       <section className="ns-card" style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="home-tools-h">
         <h2 id="home-tools-h" className="ns-h3">{t("home2.tools")}</h2>
         <div className="ns-grid4">
-          {TOOLS.map(({ to, icon: Icon, k, tone }) => (
+          {TOOLS.map(({ to, art, k }) => (
             <Link key={k} to={to} className="ns-tool" data-testid={`home-tool-${k}`}>
-              <span className={`ns-tile tone-${tone}`}><Icon size={20} /></span>
+              <ItemArt name={art} size={42} />
               <span>{t(`home2.tool.${k}`)}</span>
             </Link>
           ))}

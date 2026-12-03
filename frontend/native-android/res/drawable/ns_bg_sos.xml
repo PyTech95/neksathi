@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-screen SOS alert: the app's red at the top fading into the app's dark ink. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="#B8163A" android:centerColor="#3A0D18" android:endColor="#15151F" android:type="linear" />
+</shape>

@@ -3,7 +3,8 @@
 // Plans, prices and features all come from admin → Plans / Tag plans.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, ArrowRight, Loader2, Gift, Check } from "lucide-react";
+import { ChevronDown, ArrowRight, Loader2, Check } from "lucide-react";
+import ItemArt from "@/components/ItemArt";
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { rupee } from "@/lib/pay";
@@ -148,7 +149,7 @@ export default function Shop() {
             return (
               <article key={pack.id} className={`ns-item${on ? " on" : ""}`} data-testid={`shop-pack-${pack.id}`}>
                 <div className="ns-item-row" style={{ cursor: "default" }}>
-                  <span className="ns-tile tone-amber" aria-hidden="true"><Gift size={22} strokeWidth={2.1} /></span>
+                  <ItemArt name="gift" size={46} />
                   <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
                     <span style={{ fontWeight: 800, fontSize: 15.5 }}>{pack.name}{pack.popular ? <span className="ns-pill ns-info" style={{ marginLeft: 6 }}>{t("shop.popular")}</span> : null}</span>
                     {pack.description && <span className="ns-sub" style={{ fontSize: 12.5 }}>{pack.description}</span>}
@@ -191,7 +192,7 @@ export default function Shop() {
           <article className={`ns-item${on ? " on" : ""}`} data-testid={`shop-item-${p.key}`}>
             <button type="button" className="ns-item-row" role="checkbox" aria-checked={on} onClick={() => toggle(p)} data-testid={`shop-tick-${p.key}`}>
               <Tick on={on} />
-              <ProductIcon product={p} />
+              <ProductIcon product={p} size={46} />
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                 <span style={{ fontWeight: 800, fontSize: 15.5 }}>{productName(t, p)}{svc && p.plan?.popular ? <span className="ns-pill ns-info" style={{ marginLeft: 6 }}>{t("shop.popular")}</span> : null}</span>
                 <span className="ns-sub" style={{ fontSize: 12.5 }}>{productLine(t, p)}</span>

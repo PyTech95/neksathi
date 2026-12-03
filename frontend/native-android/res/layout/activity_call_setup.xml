@@ -50,7 +50,7 @@
             android:textAllCaps="false"
             android:textSize="17sp"
             android:textStyle="bold"
-            android:backgroundTint="#E92546"
+            android:background="@drawable/ns_btn_red"
             android:layout_marginTop="10dp"
             android:layout_marginBottom="14dp" />
 
@@ -68,7 +68,7 @@
             android:textColor="#FFFFFF"
             android:textAllCaps="false"
             android:textSize="16sp"
-            android:backgroundTint="#2A2A38"
+            android:background="@drawable/ns_btn_dark"
             android:layout_marginTop="6dp" />
     </LinearLayout>
 </ScrollView>

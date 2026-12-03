@@ -1126,23 +1126,26 @@ async def checkout_quote(product_type: str = "vehicle", plan_id: Optional[str] =
     if price_paise is not None:          # the item is part of a pack: quote on what is left after the pack saving
         price = max(0, min(price, int(price_paise)))
     disc = await _referral_discount(user, price, doc)
-    c_disc, c_code, c_err = 0, None, None
+    c_disc, c_code, c_err, c_pct = 0, None, None, None
     if (coupon or "").strip():
         try:
+            from app.routers.admin.system import cart_wide_percent
             c_disc, c = await _coupon(user, coupon, price, doc, "renewal" if kind == "renewal" else "new")
             c_code = c["code"] if c else None
+            c_pct = cart_wide_percent(c)
         except HTTPException as e:
             c_err = str(e.detail)
     bal = await W.balance("customer", user["id"])
     usable = min(bal, price - disc - c_disc)
     s = await W.money_settings()
     now = now_utc()
-    has_coupons = (await db.coupons.count_documents({"active": True, "$or": [{"ends_at": None}, {"ends_at": {"$gt": now}}]}) > 0) and not disc
+    has_coupons = await db.coupons.count_documents({"active": True, "$or": [{"ends_at": None}, {"ends_at": {"$gt": now}}]}) > 0
     return {"plan_price_paise": price, "referral_discount_paise": disc,
             "friend_discount_pct": float(s["friend_discount_pct"]) if disc else 0,
             "wallet_balance_paise": bal, "wallet_usable_paise": usable,
-            # coupon: shown only when a coupon exists and no referral discount applies
+            # coupon_percent: this percent also comes off every other item of a cart (a percent coupon with no upper limit)
             "has_coupons": has_coupons, "coupon_code": c_code, "coupon_discount_paise": c_disc, "coupon_error": c_err,
+            "coupon_percent": c_pct,
             "pay_paise": price - disc - c_disc, "pay_with_wallet_paise": price - disc - c_disc - usable}
 
 

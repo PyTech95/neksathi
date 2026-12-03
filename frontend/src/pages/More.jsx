@@ -2,24 +2,25 @@ import { Link } from "react-router-dom";
 import { COMPANY } from "@/lib/company";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
-import { QrCode, CreditCard, Lock, MapPin, Bell, Users, LifeBuoy, Settings as SettingsIcon, ShieldAlert, Car, Package, Receipt, Gift, ShoppingBag, ScanLine, FileText } from "lucide-react";
+import { ShieldAlert, ShoppingBag, ScanLine, QrCode } from "lucide-react";
+import ItemArt from "@/components/ItemArt";
 
 // `title` stays English (used for the data-testid); tkey/dkey drive the display.
 const LINKS = [
-  { to: "/vehicles", icon: Car, title: "Vehicles", tkey: "more.vehicles", dkey: "more.vehicles.sub" },
-  { to: "/tags", icon: QrCode, title: "Tags", tkey: "more.tags", dkey: "more.tags.sub" },
-  { to: "/documents", icon: FileText, title: "Papers", tkey: "more.docs", dkey: "more.docs.sub" },
-  { to: "/cards", icon: CreditCard, title: "Cards", tkey: "more.cards", dkey: "more.cards.sub" },
-  { to: "/theft-protection", icon: Lock, title: "Anti-Theft", tkey: "more.antitheft", dkey: "more.antitheft.sub" },
-  { to: "/safe-zones", icon: MapPin, title: "Safe Zones", tkey: "more.zones", dkey: "more.zones.sub" },
-  { to: "/alerts", icon: Bell, title: "Alerts", tkey: "more.alerts", dkey: "more.alerts.sub" },
-  { to: "/community", icon: Users, title: "Community", tkey: "more.community", dkey: "more.community.sub" },
-  { to: "/my-plans", icon: QrCode, title: "Plans", tkey: "more.plans", dkey: "more.plans.sub" },
-  { to: "/orders", icon: Package, title: "My orders", tkey: "more.orders", dkey: "more.orders.sub" },
-  { to: "/transactions", icon: Receipt, title: "Transactions", tkey: "more.transactions", dkey: "more.transactions.sub" },
-  { to: "/referral", icon: Gift, title: "Refer & earn", tkey: "more.referral", dkey: "more.referral.sub" },
-  { to: "/get-help", icon: LifeBuoy, title: "Support", tkey: "more.support", dkey: "more.support.sub" },
-  { to: "/settings", icon: SettingsIcon, title: "Settings", tkey: "more.settings", dkey: "more.settings.sub" },
+  { to: "/vehicles", art: "car", title: "Vehicles", tkey: "more.vehicles", dkey: "more.vehicles.sub" },
+  { to: "/tags", art: "tag", title: "Tags", tkey: "more.tags", dkey: "more.tags.sub" },
+  { to: "/documents", art: "docs", title: "Papers", tkey: "more.docs", dkey: "more.docs.sub" },
+  { to: "/cards", art: "card", title: "Cards", tkey: "more.cards", dkey: "more.cards.sub" },
+  { to: "/theft-protection", art: "svc_theft", title: "Anti-Theft", tkey: "more.antitheft", dkey: "more.antitheft.sub" },
+  { to: "/safe-zones", art: "svc_zones", title: "Safe Zones", tkey: "more.zones", dkey: "more.zones.sub" },
+  { to: "/alerts", art: "bell", title: "Alerts", tkey: "more.alerts", dkey: "more.alerts.sub" },
+  { to: "/community", art: "community", title: "Community", tkey: "more.community", dkey: "more.community.sub" },
+  { to: "/my-plans", art: "svc_pack", title: "Plans", tkey: "more.plans", dkey: "more.plans.sub" },
+  { to: "/orders", art: "box", title: "My orders", tkey: "more.orders", dkey: "more.orders.sub" },
+  { to: "/transactions", art: "receipt", title: "Transactions", tkey: "more.transactions", dkey: "more.transactions.sub" },
+  { to: "/referral", art: "gift", title: "Refer & earn", tkey: "more.referral", dkey: "more.referral.sub" },
+  { to: "/get-help", art: "support", title: "Support", tkey: "more.support", dkey: "more.support.sub" },
+  { to: "/settings", art: "gear", title: "Settings", tkey: "more.settings", dkey: "more.settings.sub" },
 ];
 
 export default function More() {
@@ -38,12 +39,10 @@ export default function More() {
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12, marginTop: 18 }}>
-        {LINKS.map(({ to, icon: Icon, title, tkey, dkey }) => (
+        {LINKS.map(({ to, art, title, tkey, dkey }) => (
           <Link key={to} to={to} className="glass glass-hover" data-testid={`more-${title.toLowerCase().replace(/\s/g, "-")}`}
             style={{ padding: 16, borderRadius: 16, textDecoration: "none", color: "var(--text)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <span style={{ width: 40, height: 40, borderRadius: 11, display: "grid", placeItems: "center", background: "rgba(233,37,70,.14)", border: "1px solid rgba(233,37,70,.4)", color: "#ff5a74" }}>
-              <Icon size={20} />
-            </span>
+            <ItemArt name={art} size={46} />
             <b style={{ fontSize: 14.5 }}>{t(tkey)}</b>
             <small className="muted" style={{ fontSize: 12 }}>{t(dkey)}</small>
           </Link>
