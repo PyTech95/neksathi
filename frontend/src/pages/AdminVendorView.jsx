@@ -2,7 +2,9 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import Pager from "@/components/Pager";
-import { ArrowLeft, Store, QrCode, PackageOpen, PackageCheck, Ban, Users, Clock, CheckCircle2, Wallet } from "lucide-react";
+import LedgerTable from "@/components/LedgerTable";
+import { inr } from "@/lib/money";
+import { ArrowLeft, Store, QrCode, PackageOpen, PackageCheck, Ban, Users, Clock, CheckCircle2, Wallet, IndianRupee } from "lucide-react";
 
 const PILL = { active: "pill-ok", grace: "pill-warn", expired: "pill-danger", none: "pill-muted" };
 const PLAN_WORD = { grace: "Expired (grace period)", expired: "Expired", none: "Not started" };
@@ -14,7 +16,18 @@ function Stat({ icon, label, value, color }) {
 export default function AdminVendorView() {
   const { id } = useParams();
   const [walletBal, setWalletBal] = useState(null);
-  useEffect(() => { api.get(`/admin/wallets/dealer/${id}?limit=1`).then((r) => setWalletBal(r.data.wallet.balance_paise)).catch(() => {}); }, [id]);
+  // Payment history: money this distributor has paid in (added by an admin, online
+  // recharge, or received from their distributor) and anything an admin took back.
+  // The newest five first; "Show all" loads the rest. Hidden if this admin may not see wallets.
+  const [pay, setPay] = useState(null);
+  const loadPay = useCallback(async (all = false) => {
+    try {
+      const r = (await api.get(`/admin/wallets/dealer/${id}?type=payments&limit=${all ? 500 : 5}`)).data;
+      setWalletBal(r.wallet.balance_paise);
+      setPay({ items: r.items, total: r.total, wallet: r.wallet });
+    } catch (_) { setPay(null); }
+  }, [id]);
+  useEffect(() => { loadPay(); }, [loadPay]);
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [skip, setSkip] = useState(0);
@@ -91,6 +104,24 @@ export default function AdminVendorView() {
           <Stat icon={<Clock size={20} />} label="Expired" value={c.expired} color="#f5a524" />
           <Stat icon={<Clock size={20} />} label="Pending OTP" value={c.pending} color="#ff8fa3" />
         </div>
+
+        {pay && (
+          <div className="glass card-pad" style={{ padding: 20, marginBottom: 18 }} data-testid="vendor-payments">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
+              <h2 style={{ fontSize: 18 }}><IndianRupee size={18} style={{ verticalAlign: "-3px" }} /> Payment history <span className="muted" style={{ fontSize: 13, fontWeight: 500 }}>({pay.total})</span></h2>
+              <Link to={`/admin/wallets/${id}`} className="btn btn-ghost btn-sm" data-testid="vendor-payments-wallet"><Wallet size={14} /> Add money / full wallet</Link>
+            </div>
+            <p className="muted" style={{ fontSize: 13, marginBottom: 8 }} data-testid="vendor-payments-total">
+              Received so far: <b style={{ color: "var(--text)" }}>{inr(pay.wallet.recharged_paise)}</b>
+              {pay.wallet.removed_paise > 0 && <> · Taken back by admin: <b style={{ color: "var(--text)" }}>{inr(pay.wallet.removed_paise)}</b></>}
+              {" "}· Wallet balance now: <b style={{ color: "var(--text)" }}>{inr(pay.wallet.balance_paise)}</b>
+            </p>
+            <LedgerTable items={pay.items} empty="No payment received from this distributor yet." />
+            {pay.total > pay.items.length && (
+              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => loadPay(true)} data-testid="vendor-payments-all">Show all {pay.total} payments</button>
+            )}
+          </div>
+        )}
 
         {/* Assign QR to this dealer */}
         <div className="glass card-pad" style={{ padding: 20, marginBottom: 18 }}>

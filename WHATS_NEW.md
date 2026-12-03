@@ -1,3 +1,17 @@
+# December 2026: payment history on the distributor page
+
+**Where:** Admin → Distributors → open a distributor. A new **Payment history** box sits under the counters.
+
+- It lists the money that distributor has paid in, newest first: **Added by admin** (cash, bank, UPI, with the note and reference number), **Online recharge**, **Received from distributor** (for a sub-distributor), and **Removed by admin** (a correction). Each line shows the date and time, who entered it, the amount and the wallet balance after it.
+- The line on top shows **Received so far**, **Taken back by admin** (only when there is any) and **Wallet balance now**.
+- The newest five payments show first; **Show all N payments** opens the rest. **Add money / full wallet** opens the distributor's wallet page (sales, commission, withdrawals and CSV are there, as before).
+- Sales and commission are not in this list on purpose: it answers "what has this distributor paid us".
+- An admin who cannot open wallets (no Distributors or Finance right) does not see the box.
+
+API: `GET /admin/wallets/dealer/{id}?type=payments` (also accepts several entry types joined by commas); the wallet summary has a new `removed_paise`. No database change.
+
+Tests: 1 new backend test (`test_payment_history_lists_only_money_paid_in`), and the page checked in a browser at 1440 px and 360 px.
+
 # December 2026: every sticker has its own QR; two scans for a car; distributor approval
 
 Changed after the team's discussion: the "packet" idea (one QR on 2 or 3 stickers) is gone.

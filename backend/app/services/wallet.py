@@ -49,6 +49,11 @@ ENTRY_TYPES = [
 ]
 
 
+# What a distributor's "payment history" lists: money paid in to the wallet, and
+# an admin taking some of it back out (a correction).
+PAYMENT_TYPES = ["admin_credit", "online_recharge", "transfer_in", "admin_debit"]
+
+
 class InsufficientBalance(Exception):
     """The wallet does not hold enough money for this debit."""
 
@@ -187,10 +192,15 @@ async def transfer(from_type, from_id, to_type, to_id, amount_paise: int, *, not
     return out
 
 
-async def ledger(owner_type: str, owner_id: str, *, kind: Optional[str] = None, since=None, until=None,
+async def ledger(owner_type: str, owner_id: str, *, kind=None, since=None, until=None,
                  skip: int = 0, limit: int = 50) -> dict:
+    """One wallet's entries, newest first. `kind` is one entry type or a list of them."""
     q: dict = {"wallet_id": wallet_id(owner_type, owner_id)}
-    if kind:
+    if isinstance(kind, (list, tuple, set)):
+        kinds = [k for k in kind if k]
+        if kinds:
+            q["type"] = kinds[0] if len(kinds) == 1 else {"$in": kinds}
+    elif kind:
         q["type"] = kind
     if since or until:
         q["created_at"] = {}

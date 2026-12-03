@@ -425,3 +425,31 @@ def test_rename_keeps_stock_and_delete_is_blocked_when_money_or_people_exist(mon
     assert out == [400, None]                 # has sub-distributors -> blocked; an empty new sub can be deleted
     sub = next(v for v in listed["items"] if v["id"] == "V2")
     assert sub["parent_name"] == "City Motors Gurugram"
+
+
+def test_payment_history_lists_only_money_paid_in(monkeypatch):
+    """The distributor page's payment history: advances, recharges and what an
+    admin took back, never sales or commission."""
+    _db(monkeypatch)
+
+    async def go():
+        await wr.admin_wallet_credit("V1", wr.AdminWalletIn(amount_rupees=10000, note="Advance by UPI", reference_no="UTR1"), admin=SUPER)
+        await wr.admin_wallet_credit("V1", wr.AdminWalletIn(amount_rupees=5000, note="Cash at office"), admin=SUPER)
+        await wr.admin_wallet_debit("V1", wr.AdminWalletIn(amount_rupees=500, note="Entered twice by mistake"), admin=SUPER)
+        await _assign(DEALER, "NS-0001-000001")            # a sale: plan_activation + commission entries
+        everything = await wr.admin_wallet_dealer("V1", _=SUPER)
+        pay = await wr.admin_wallet_dealer("V1", type="payments", _=SUPER)
+        newest = await wr.admin_wallet_dealer("V1", type="payments", limit=1, _=SUPER)
+        two = await wr.admin_wallet_dealer("V1", type="admin_credit, admin_debit", _=SUPER)
+        one = await wr.admin_wallet_dealer("V1", type="commission", _=SUPER)
+        return everything, pay, newest, two, one
+
+    everything, pay, newest, two, one = asyncio.run(go())
+    assert {e["type"] for e in everything["items"]} >= {"admin_credit", "admin_debit", "plan_activation", "commission"}
+    assert [e["type"] for e in pay["items"]] == ["admin_debit", "admin_credit", "admin_credit"]      # newest first
+    assert [e["amount_paise"] for e in pay["items"]] == [-50000, 500000, 1000000]
+    assert pay["items"][2]["reference_no"] == "UTR1" and pay["items"][2]["actor_name"] == "Owner"
+    assert pay["total"] == 3 and newest["total"] == 3 and len(newest["items"]) == 1
+    assert pay["wallet"]["recharged_paise"] == 1500000 and pay["wallet"]["removed_paise"] == 50000
+    assert two["total"] == 3
+    assert [e["type"] for e in one["items"]] == ["commission"]

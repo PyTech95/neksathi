@@ -102,6 +102,7 @@ async def _wallet_view(vendor: dict, s: Optional[dict] = None) -> dict:
         "first_recharge_done": first_done,
         "min_recharge_paise": 0 if (first_done or parent) else int(s["min_first_recharge_paise"] if min_first is None else min_first),
         "recharged_paise": g("online_recharge") + g("admin_credit") + g("transfer_in"),
+        "removed_paise": -g("admin_debit"),
         "commission_paise": g("commission"),
         "spent_paise": -g("plan_activation"),
         "sales_paise": (await W.sales_total(vid))["paise"],
@@ -614,7 +615,10 @@ async def admin_wallets_dealers(_: dict = Depends(require_admin)):
 async def admin_wallet_dealer(vendor_id: str, type: Optional[str] = None, skip: int = 0, limit: int = 50,
                               _: dict = Depends(require_admin)):
     v = await _admin_vendor(vendor_id)
-    res = await W.ledger("dealer", vendor_id, kind=type, skip=skip, limit=limit)
+    # `type` = one entry type, several joined by commas, or "payments" (money paid
+    # in by the distributor, used by the payment history on the distributor page).
+    kinds = W.PAYMENT_TYPES if type == "payments" else [t.strip() for t in (type or "").split(",") if t.strip()]
+    res = await W.ledger("dealer", vendor_id, kind=kinds, skip=skip, limit=limit)
     return {"vendor": {"id": v["id"], "name": v.get("name"), "city": v.get("city"), "phone": v.get("phone"),
                        "is_sub": bool(v.get("parent_vendor_id")),
                        "commission_custom": v.get("commission_pct") is not None,
