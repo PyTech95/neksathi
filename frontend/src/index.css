@@ -1007,3 +1007,8 @@ html[data-theme="light"] svg.neon { color: #e92546; background: none; -webkit-ba
 .ps-send.big-action { padding: 10px 14px; font-size: 19px; border-radius: 16px; min-height: 52px; gap: 12px; }
 .ps-half.big-action { padding: 6px 8px; font-size: 15px; border-radius: 14px; min-height: 46px; gap: 8px; line-height: 1.15; }
 .ps-half.big-action svg { width: 20px; height: 20px; flex: 0 0 auto; }
+
+/* Public tag page: warning words (lost chip, ICE heading). Pale pink reads on
+   the dark theme only, so the light theme gets a dark red. */
+.pt-warn { color: #ffb3c0; }
+html[data-theme="light"] .pt-warn { color: #a80f2c; }

@@ -99,17 +99,17 @@ export default function PublicTag() {
             <div className="brand-badge" style={{ width: 52, height: 52, borderRadius: 14 }}>{m.icon}</div>
             <div><div className="chip" data-testid="tag-scan-name">{tag.name}</div><p className="muted" style={{ marginTop: 6, fontSize: 14 }}>{m.label}{tag.description ? ` · ${tag.description}` : ""}</p></div>
           </div>
-          {tag.lost_mode && <div className="chip" style={{ marginTop: 14, background: "rgba(255,59,92,.16)", borderColor: "rgba(255,59,92,.4)", color: "#ffb3c0" }}>⚠️ Marked as LOST{tag.reward_text ? ` · ${tag.reward_text}` : ""}</div>}
+          {tag.lost_mode && <div className="chip pt-warn" style={{ marginTop: 14, background: "rgba(255,59,92,.16)", borderColor: "rgba(255,59,92,.4)" }} data-testid="tag-lost-chip">⚠️ Marked as LOST{tag.reward_text ? ` · ${tag.reward_text}` : ""}</div>}
 
           {isPerson && (tag.blood_group || tag.medical_notes || tag.has_guardian) && (
             <div className="glass" style={{ marginTop: 14, padding: 16, borderColor: "rgba(255,59,92,.45)", background: "rgba(255,59,92,.06)" }} data-testid="ice-card">
               <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
                 <ShieldPlus size={18} color="#ff3b5c" />
-                <b style={{ fontSize: 15, color: "#ffb3c0" }}>In case of emergency (ICE)</b>
+                <b className="pt-warn" style={{ fontSize: 15 }}>In case of emergency (ICE)</b>
               </div>
               {tag.blood_group && <div style={{ fontSize: 14, marginBottom: 4 }}><HeartPulse size={14} style={{ verticalAlign: "-2px", color: "#ff3b5c" }} /> Blood group: <b>{tag.blood_group}</b></div>}
               {tag.medical_notes && <div className="muted" style={{ fontSize: 14, marginBottom: 4 }}>Medical: {tag.medical_notes}</div>}
-              {tag.guardian_name && <div className="muted" style={{ fontSize: 14, marginBottom: 10 }}>Guardian: <b style={{ color: "#fff" }}>{tag.guardian_name}</b></div>}
+              {tag.guardian_name && <div className="muted" style={{ fontSize: 14, marginBottom: 10 }}>Guardian: <b style={{ color: "var(--text)" }}>{tag.guardian_name}</b></div>}
               {tag.has_guardian && (
                 call ? (
                   <div data-testid="tag-call-connecting" style={{ marginTop: 4 }}>
@@ -137,7 +137,7 @@ export default function PublicTag() {
             </div>
           )}
 
-          <p className="muted" style={{ marginTop: 16, fontSize: 15 }}>You're helping <b style={{ color: "#fff" }}>{tag.owner_first_name}</b>. Owner's number stays private.</p>
+          <p className="muted" style={{ marginTop: 16, fontSize: 15 }}>You're helping <b style={{ color: "var(--text)" }} data-testid="tag-owner-name">{tag.owner_first_name}</b>. Owner's number stays private.</p>
           <div style={{ marginTop: 10, fontSize: 13 }} className="muted"><MapPin size={13} style={{ verticalAlign: "-2px" }} /> {coords ? "Location ready" : "Location unavailable (optional)"}</div>
         </div>
 
