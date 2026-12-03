@@ -130,6 +130,12 @@ async def admin_search(q: str = "", admin: dict = Depends(require_admin)):
                           "to": f"/admin/qr?q={i.get('serial_no') or ''}"})
         if items:
             groups.append({"name": "QR codes", "items": items})
+        boxes = []
+        async for b in db.qr_boxes.find({"box_no": rx}).limit(5):
+            boxes.append({"title": b["box_no"], "sub": f"Box · {b.get('count') or 0} packets · {str(b.get('status') or '').replace('_', ' ')}"
+                          + (f" · {b.get('vendor_name')}" if b.get("vendor_name") else ""), "to": f"/admin/qr?box={b['box_no']}"})
+        if boxes:
+            groups.append({"name": "Boxes", "items": boxes})
 
     if have & {"dealers", "finance"}:
         ors = [{"name": rx}, {"city": rx}, {"contact_name": rx}]

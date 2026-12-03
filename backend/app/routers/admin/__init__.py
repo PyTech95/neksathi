@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center, customers, partners, tools, system
+from app.routers.admin import users, qr, telco, content, dashboard, team, referrals, intruder_share, security_center, customers, partners, tools, system, packets
 
 router = APIRouter()
 router.include_router(users.router)
+router.include_router(packets.router)     # print jobs, boxes, packets (before qr: more specific paths)
 router.include_router(qr.router)
 router.include_router(telco.router)
 router.include_router(content.router)

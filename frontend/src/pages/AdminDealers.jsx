@@ -77,7 +77,7 @@ export default function AdminDealers() {
                 {ordered.map((v) => (
                   <tr key={v.id} style={{ borderTop: "1px solid rgba(179,18,47,.12)" }} data-testid={`dealer-${v.name}`}>
                     <td style={v._sub ? { ...td, paddingLeft: 30 } : td}>{v._sub && <span className="muted" aria-hidden="true" style={{ marginRight: 6 }}>↳</span>}<Link to={`/admin/dealers/${v.id}`} style={{ color: "#ff5a74", fontWeight: 700, textDecoration: "none" }} data-testid={`open-dealer-${v.name}`}>{v.name}</Link>{v._subs > 0 && <span className="pill pill-info" style={{ marginLeft: 8, padding: "1px 8px", fontSize: 11 }} data-testid={`subs-count-${v.name}`}>{v._subs} sub-distributor{v._subs === 1 ? "" : "s"}</span>}{v.parent_name && <div className="muted" style={{ fontSize: 11.5 }} data-testid={`sub-of-${v.name}`}>Sub-distributor of {v.parent_name}</div>}</td><td style={td} className="muted">{v.contact_name || v.phone || "—"}</td>
-                    <td style={td} className="muted">{v.city || "—"}</td><td style={td}>{v.qr_assigned ?? v.total_qty ?? 0}</td>
+                    <td style={td} className="muted">{v.city || "—"}</td><td style={td}><Link to={`/admin/qr?vendor=${v.id}`} title="See the boxes this distributor has" style={{ color: "var(--text)", fontWeight: 700, textDecoration: "underline", textDecorationColor: "rgba(233,37,70,.45)", textUnderlineOffset: 3 }} data-testid={`dealer-boxes-${v.name}`}>{v.qr_assigned ?? v.total_qty ?? 0}</Link></td>
                     <td style={td}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         {v.active === false

@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Capacitor } from "@capacitor/core";
-import { QrCode, CheckCircle2, LogIn, Car, Ban, Tag as TagIcon, Smartphone } from "lucide-react";
+import { QrCode, CheckCircle2, LogIn, Car, Ban, Clock, Tag as TagIcon, Smartphone } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { isAndroid, isWebView, openAppUrl } from "@/lib/appLink";
 import VehicleFields, { tidyVehicle } from "@/components/VehicleFields";
@@ -38,7 +38,7 @@ export default function Claim() {
       .then((r) => {
         const d = r.data;
         if (d.status === "assigned" && d.qr_id) { nav(`/scan/${d.qr_id}`, { replace: true }); return; }
-        if (d.status === "blocked") { setState("blocked"); return; }
+        if (d.status === "blocked") { setState(d.not_ready ? "notready" : "blocked"); return; }
         // In the app a new sticker opens "Activate my QR" with it already found.
         if (isNative() && d.intended_type !== "card") { nav(`/activate?serial=${encodeURIComponent(serial)}`, { replace: true }); return; }
         setPreview(d); setState("activate");
@@ -85,6 +85,10 @@ export default function Claim() {
           {state === "loading" && <div className="spinner" />}
 
           {state === "error" && <div className="center" data-testid="claim-error"><h1 style={{ fontSize: 26 }}>QR not found</h1><p className="muted">{err}</p></div>}
+
+          {state === "notready" && (
+            <div className="center" data-testid="claim-not-ready"><Clock size={48} color="#f59e0b" style={{ margin: "0 auto" }} /><h1 style={{ fontSize: 24, marginTop: 12 }}>{t("clm.notReadyT")}</h1><p className="muted">{t("clm.notReady")}</p></div>
+          )}
 
           {state === "blocked" && (
             <div className="center" data-testid="claim-blocked"><Ban size={48} color="#ff3b5c" /><h1 style={{ fontSize: 24, marginTop: 12 }}>QR blocked</h1><p className="muted">This QR sticker has been blocked. Contact Nek Sathi support.</p></div>

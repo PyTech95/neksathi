@@ -18,6 +18,12 @@ from app.services import shipping as S
 from app.services import wallet as W
 from app.utils import now_utc
 
+# The courier scans in the webhook test happen after the booking (which is stamped "now"),
+# so their days are tomorrow and the day after, never fixed dates that one day become the past.
+from datetime import datetime as _dt, timedelta as _td
+_D1 = (_dt.utcnow() + _td(days=1)).strftime("%Y-%m-%d")
+_D2 = (_dt.utcnow() + _td(days=2)).strftime("%Y-%m-%d")
+
 SUPER = {"id": "S1", "name": "Owner", "is_admin": True}
 DESK = {"id": "A1", "name": "Print desk", "is_admin": True, "admin_role": "staff", "admin_perms": ["orders"]}
 OTHER = {"id": "A2", "name": "Content", "is_admin": True, "admin_role": "staff", "admin_perms": ["content"]}
@@ -193,17 +199,17 @@ def test_webhook_moves_the_order_messages_each_stage_once_and_starts_the_plan(db
         await _seed(db)
         await sh.order_shipment_book("O1", sh.BookIn(), DESK)
         db.sent.clear()
-        s1 = [{"date": "2026-12-02 10:20:00", "activity": "Shipment picked up", "location": "Delhi Hub", "sr-status": "42", "sr-status-label": "PICKED UP"}]
+        s1 = [{"date": f"{_D1} 10:20:00", "activity": "Shipment picked up", "location": "Delhi Hub", "sr-status": "42", "sr-status-label": "PICKED UP"}]
         await sh.courier_updates(Hook({"awb": "AWB123", "current_status": "DELIVERED", "current_status_id": 7}, "wrong-token"))   # ignored
         a = (await db.qr_orders.find_one({"id": "O1"}))["status"]
         await sh.courier_updates(hook("PICKED UP", 42, s1))
         await sh.courier_updates(hook("PICKED UP", 42, s1))                           # the same update again
         b = await db.qr_orders.find_one({"id": "O1"})
-        s2 = s1 + [{"date": "2026-12-03 09:00:00", "activity": "Out for delivery", "location": "Pune", "sr-status": "17", "sr-status-label": "OUT FOR DELIVERY"}]
+        s2 = s1 + [{"date": f"{_D2} 09:00:00", "activity": "Out for delivery", "location": "Pune", "sr-status": "17", "sr-status-label": "OUT FOR DELIVERY"}]
         await sh.courier_updates(hook("OUT FOR DELIVERY", 17, s2))
         await sh.courier_updates(hook("IN TRANSIT", 18, s1))                          # an older update arriving late
         c = await db.qr_orders.find_one({"id": "O1"})
-        await sh.courier_updates(hook("DELIVERED", 7, s2 + [{"date": "2026-12-03 13:00:00", "activity": "Delivered to consignee", "location": "Pune", "sr-status": "7", "sr-status-label": "DELIVERED"}]))
+        await sh.courier_updates(hook("DELIVERED", 7, s2 + [{"date": f"{_D2} 13:00:00", "activity": "Delivered to consignee", "location": "Pune", "sr-status": "7", "sr-status-label": "DELIVERED"}]))
         d = await db.qr_orders.find_one({"id": "O1"})
         return a, b, c, d, await db.vehicles.find_one({"id": "VH1"}), cm._order_out(d)
     a, b, c, d, veh, mine = asyncio.run(go())

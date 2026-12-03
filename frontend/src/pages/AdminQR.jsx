@@ -5,9 +5,10 @@ import { saveFile } from "@/lib/files";
 import { openStickerSheet } from "@/lib/printSheet";
 import { QrCode, Plus, Download, Printer, Ban, CheckCircle2, Store, Loader2 } from "lucide-react";
 import Pager from "@/components/Pager";
+import PacketDesk from "@/components/PacketDesk";
 
-const STATUS_LABEL = { unclaimed: "Available", sold: "With a distributor", assigned: "Activated", blocked: "Blocked" };
-const STATUS_COLOR = { unclaimed: "#e92546", sold: "#f5a524", assigned: "#10b981", blocked: "#ff3b5c" };
+const STATUS_LABEL = { printing: "At the press", unclaimed: "Available", sold: "With a distributor", assigned: "Activated", blocked: "Blocked" };
+const STATUS_COLOR = { printing: "#a855f7", unclaimed: "#e92546", sold: "#f5a524", assigned: "#10b981", blocked: "#ff3b5c" };
 
 // Sub-categories shown once a product type is chosen while generating.
 const SUBTYPES = {
@@ -120,10 +121,13 @@ export default function AdminQR() {
         <h1 style={{ fontSize: 32, marginBottom: 4 }}><QrCode size={26} style={{ verticalAlign: "-4px" }} /> QR <span className="neon">stickers</span></h1>
         <p className="muted" style={{ marginBottom: 22 }}>Make QR stickers, give them to distributors, print them and see where each one is.</p>
 
+        <PacketDesk vendors={vendors} onChange={() => { loadBatches(); loadInv(statusF, q, skip, limit); }} />
+
         <div className="grid grid-2" style={{ alignItems: "start", marginBottom: 18 }}>
           {/* Generate */}
           <div className="glass card-pad" style={{ padding: 22 }}>
-            <h2 style={{ fontSize: 20, marginBottom: 12 }}>Make new QR stickers</h2>
+            <h2 style={{ fontSize: 20, marginBottom: 4 }}>Quick batch (no packets or boxes)</h2>
+            <p className="muted" style={{ fontSize: 12.5, marginBottom: 12 }}>One sticker for one QR, ready to use at once. For an organisation's tags or a small test. For shop stock use <b>New print job</b> above.</p>
             <form onSubmit={generate}>
               <div className="field"><label>How many (max 10,000)</label><input className="input" type="number" min={1} max={10000} value={gen.count} onChange={(e) => setGen({ ...gen, count: e.target.value })} data-testid="gen-count" /></div>
               <div className="field"><label>Batch label (optional)</label><input className="input" value={gen.batch_label} onChange={(e) => setGen({ ...gen, batch_label: e.target.value })} data-testid="gen-label" placeholder="Diwali-2026" /></div>
@@ -228,22 +232,23 @@ export default function AdminQR() {
         {/* Inventory */}
         <div className="glass card-pad" style={{ padding: 22 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: 20 }}>Inventory</h2>
+            <h2 style={{ fontSize: 20 }}>Every sticker</h2>
             <div style={{ display: "flex", gap: 8 }}>
               <select className="input" style={{ maxWidth: 160 }} value={statusF} onChange={(e) => { setStatusF(e.target.value); setSkip(0); loadInv(e.target.value, q, 0, limit); }} data-testid="inv-status-filter">
-                <option value="">All statuses</option><option value="unclaimed">Available</option><option value="sold">Sold</option><option value="assigned">Activated</option><option value="blocked">Blocked</option>
+                <option value="">All statuses</option><option value="printing">At the press</option><option value="unclaimed">Available</option><option value="sold">With a distributor</option><option value="assigned">Activated</option><option value="blocked">Blocked</option>
               </select>
               <input className="input" style={{ maxWidth: 200 }} placeholder="Search serial" value={q} onChange={(e) => { setQ(e.target.value); setSkip(0); loadInv(statusF, e.target.value, 0, limit); }} data-testid="inv-search" />
             </div>
           </div>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Serial</th><th style={th}>Status</th><th style={th}>Product</th><th style={th}>Distributor</th><th style={th}>Action</th></tr></thead>
+              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Serial</th><th style={th}>Box</th><th style={th}>Status</th><th style={th}>Product</th><th style={th}>Distributor</th><th style={th}>Action</th></tr></thead>
               <tbody>
-                {inv.length === 0 && <tr><td style={td} colSpan={5} className="muted">No QR codes for this filter.</td></tr>}
+                {inv.length === 0 && <tr><td style={td} colSpan={6} className="muted">No QR codes for this filter.</td></tr>}
                 {inv.map((d) => (
                   <tr key={d.id} style={{ borderTop: "1px solid rgba(179,18,47,.12)" }} data-testid={`inv-${d.serial_no}`}>
                     <td style={td}><b>{d.serial_no}</b></td>
+                    <td style={td} className="muted">{d.box_no || "—"}</td>
                     <td style={td}><span style={{ color: STATUS_COLOR[d.status], fontWeight: 700 }}>{STATUS_LABEL[d.status] || d.status}</span></td>
                     <td style={td} className="muted">{d.product_type || "—"}</td>
                     <td style={td} className="muted">{d.sold_to_vendor || "—"}</td>

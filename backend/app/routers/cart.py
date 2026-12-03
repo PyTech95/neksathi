@@ -223,6 +223,7 @@ FIND_MSG = {
     "assigned": "This sticker is already activated.",
     "blocked": "This sticker is blocked. Please contact the shop or Nek Sathi support.",
     "many": "More than one sticker has this code. Please scan the QR instead.",
+    "printing": "This sticker is not ready to use yet. Please contact the shop or Nek Sathi support.",
 }
 
 
@@ -237,14 +238,14 @@ async def qr_find(value: str = "", user: dict = Depends(current_user)):
     if kind == "serial":
         inv = await db.qr_inventory.find_one({"serial_no": val}) or await db.qr_inventory.find_one({"serial_no": val.upper()})
     else:
-        free = [d async for d in db.qr_inventory.find({"code": val, "status": {"$nin": ["assigned", "blocked"]}}).limit(2)]
+        free = [d async for d in db.qr_inventory.find({"code": val, "status": {"$nin": ["assigned", "blocked", "printing"]}}).limit(2)]
         if len(free) > 1:
             return {"ok": False, "reason": "many", "message": FIND_MSG["many"]}
         inv = free[0] if free else await db.qr_inventory.find_one({"code": val})
     if not inv:
         return {"ok": False, "reason": "none", "message": FIND_MSG["none"]}
     status = inv.get("status") or ""
-    if status in ("assigned", "blocked"):
+    if status in ("assigned", "blocked", "printing"):
         return {"ok": False, "reason": status, "message": FIND_MSG[status], "serial_no": inv.get("serial_no")}
     vendor = await db.vendors.find_one({"id": inv.get("sold_vendor_id")}, {"name": 1}) if inv.get("sold_vendor_id") else None
     return {"ok": True, "serial_no": inv.get("serial_no"), "status": status,

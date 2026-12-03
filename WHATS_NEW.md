@@ -1,3 +1,31 @@
+# December 2026: packets, boxes and print jobs (sticker stock run like SIM cards)
+
+The problem: 5,000 stickers go to distributors in bundles, a vehicle needs 2 stickers (a bike 3 with the helmet), nothing readable was printed on a sticker, so nobody could say which sticker was with whom, and a distributor who sold past his bundle could not be counted.
+
+The fix, in three words: **packet, box, print job.**
+
+- **Packet** = one QR (one number, `NS-2612-000123`) printed on 2 or 3 identical stickers for one vehicle or item. Any one sticker is scanned once and the whole packet is active; the other stickers open the same vehicle. The packet number is printed small under the QR.
+- **Box** = a set of packets (100 by default) with its own label (`BX-2612-0001`) and a QR on the label.
+- **Print job** = what the press gets (`PJ-0001`).
+
+**Admin → QR stickers → Packets and boxes**
+1. **New print job**: what it is for (Car 2 stickers, Bike 3, Tag 2: can be changed), how many packets, packets in one box. Numbers are made by the server and never repeat.
+2. **Files for the press**: job slip (packing rules in English and Hindi, a table to count the boxes), box labels, and the sticker sheet one box at a time. On the sheet one strip is one packet: its label and its stickers, so stickers of two packets cannot be mixed. A CSV is there for a press that prints from data. Every download of the sticker file is recorded, and a second download asks first.
+3. **Receive**: until a box is received back, its packets are "At the press" and cannot be activated, sold or given by anyone (a sticker that leaves the press on its own is useless). Scan the box label, then one or more packets from inside; a packet of another box is refused ("The packing is mixed up").
+4. **Give a box to a distributor**: scan the label, choose the distributor. The box is not opened. Take back, Block (lost or stolen) and Unblock are on the same screen. A spoiled packet is marked Void.
+5. **Find a packet**: scan any sticker or type the number or 6-digit code: where it is now and everything that happened to it (made, sent to press, received, given, sold, activated, to whom, for which vehicle).
+6. **Sold outside the boxes given** (overflow): when a distributor sells a packet from company stock that was never given to him, the sale goes through, is counted as his, and shows in this list.
+
+**Everywhere else**
+- **Distributor → Home → My boxes**: each box with packets left and sold. Selling is the same as before: scan any sticker of the packet.
+- **Admin → QR orders → Send a stock packet**: an online order can be sent a ready packet from company stock (scan it on the order). Nothing is printed for that order; the packet's QR becomes the customer's QR and the order moves to Printed. "Take off" undoes a wrong packet before the parcel is sent.
+- **Admin → Distributors**: the QR count opens that distributor's boxes. **Dashboard**: "At the press" is in the stock chart. **Search**: a box number opens the box.
+- **Customer**: scanning a sticker whose box is not received yet shows "Not ready yet" (English and Hindi).
+- The old "Generate" form stays as "Quick batch (no packets or boxes)" and old stickers work as before.
+- Fixed on the way: the "Print N copies" chip on QR orders never showed (the list did not send the number).
+
+New API (all admin unless said): `POST/GET /admin/qr/print-jobs`, `GET /admin/qr/print-jobs/{id}`, `POST …/sent`, `GET …/export.csv`, `POST …/print-ticket`, `GET …/print.html`, `POST …/receive-all`, `GET /admin/qr/boxes`, `GET /admin/qr/boxes/{box}`, `POST /admin/qr/boxes/receive`, `POST /admin/qr/boxes/{box}/give | take-back | block`, `POST /admin/qr/packets/void`, `GET /admin/qr/packet`, `GET /admin/qr/overflow`, `POST/DELETE /admin/orders/{id}/packet`, `GET /dealer/boxes` (distributor). 14 new backend tests.
+
 # December 2026: new scan page layout
 
 What a stranger sees after scanning a sticker (`/scan/…`) is laid out again, from the design Rajeev sent.

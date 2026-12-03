@@ -23,6 +23,8 @@ NOT_FOUND_MSG = "QR serial not found"
 ACTIVE_MSG = "This QR is already activated"
 BLOCKED_MSG = "This QR is blocked"
 NOT_YOURS_MSG = "This QR is not in your stock"
+NOT_READY_MSG = ("This sticker is not ready to use yet. Its box has not been received from the press. "
+                 "Please contact Nek Sathi support.")
 SAME_CODE_MSG = ("More than one sticker in your stock has this 6-digit code. "
                  "Type the serial number (NS-...) or scan the QR instead.")
 
@@ -78,6 +80,8 @@ async def find_stock_qr(db, raw: Optional[str], vendor_id: Optional[str]) -> tup
         return inv, (409, ACTIVE_MSG)
     if inv.get("status") == "blocked":
         return inv, (409, BLOCKED_MSG)
+    if inv.get("status") == "printing":
+        return inv, (409, NOT_READY_MSG)
     if inv.get("sold_vendor_id") and inv.get("sold_vendor_id") != vendor_id:
         return inv, (403, NOT_YOURS_MSG)
     return inv, None

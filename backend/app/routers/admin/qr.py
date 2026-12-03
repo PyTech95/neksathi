@@ -89,6 +89,7 @@ async def admin_qr_inventory(
             "status": d["status"], "batch_label": d.get("batch_label"),
             "batch_id": d.get("batch_id"), "product_type": d.get("product_type"),
             "sold_to_vendor": d.get("sold_to_vendor"),
+            "box_no": d.get("box_no"), "code": d.get("code"), "overflow": bool(d.get("overflow")),
             "assigned_to_user_id": d.get("assigned_to_user_id"),
             "created_at": d["created_at"], "assigned_at": d.get("assigned_at"),
         })
@@ -102,6 +103,7 @@ async def admin_qr_batches(_: dict = Depends(require_admin)):
             "_id": {"batch_id": "$batch_id", "batch_label": "$batch_label"},
             "total": {"$sum": 1},
             "unclaimed": {"$sum": {"$cond": [{"$eq": ["$status", "unclaimed"]}, 1, 0]}},
+            "printing": {"$sum": {"$cond": [{"$eq": ["$status", "printing"]}, 1, 0]}},
             "sold": {"$sum": {"$cond": [{"$eq": ["$status", "sold"]}, 1, 0]}},
             "assigned": {"$sum": {"$cond": [{"$eq": ["$status", "assigned"]}, 1, 0]}},
             "first_created": {"$min": "$created_at"},
@@ -113,7 +115,7 @@ async def admin_qr_batches(_: dict = Depends(require_admin)):
         out.append({
             "batch_id": g["_id"]["batch_id"], "batch_label": g["_id"]["batch_label"],
             "total": g["total"], "unclaimed": g["unclaimed"],
-            "sold": g["sold"], "assigned": g["assigned"],
+            "sold": g["sold"], "assigned": g["assigned"], "printing": g.get("printing", 0),
             "created_at": g["first_created"],
         })
     # Which dealer(s) each batch's handed-out QRs belong to, so the table can
@@ -239,6 +241,13 @@ async def admin_qr_assign_dealer(body: AssignDealerIn, _: dict = Depends(require
         "status": "sold", "sold_to_vendor": vendor["name"],
         "sold_vendor_id": vendor["id"], "sold_at": now,
     }})
+    if r.modified_count:
+        # Packets of a box moved: the box record follows (unless it is blocked or still at the press).
+        box_nos = [b for b in await db.qr_inventory.distinct("box_no", {**scope, "sold_vendor_id": vendor["id"], "status": "sold"}) if b]
+        if box_nos:
+            await db.qr_boxes.update_many({"box_no": {"$in": box_nos}, "status": "in_stock"}, {
+                "$set": {"status": "with_distributor", "vendor_id": vendor["id"], "vendor_name": vendor["name"], "given_at": now},
+                "$push": {"events": {"at": now, "kind": "given", "by_name": "admin (batch or range)", "vendor_name": vendor["name"]}}})
     return {"assigned": r.modified_count, "vendor_name": vendor["name"],
             "vendor_id": vendor["id"], "already": already}
 

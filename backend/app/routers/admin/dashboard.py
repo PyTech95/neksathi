@@ -257,6 +257,7 @@ async def admin_dashboard(_: dict = Depends(require_admin)):
             "with_dealers": await _count(db.qr_inventory, {"status": "sold"}),
             "activated": await _count(db.qr_inventory, {"status": "assigned"}),
             "blocked": await _count(db.qr_inventory, {"status": "blocked"}),
+            "at_press": await _count(db.qr_inventory, {"status": "printing"}),
         },
         "active_dealers": await _count(db.users, {"is_dealer": True, "suspended": {"$ne": True}}),
     }

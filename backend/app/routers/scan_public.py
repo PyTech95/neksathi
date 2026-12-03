@@ -240,6 +240,9 @@ async def public_claim_preview(serial_no: str):
         raise HTTPException(status_code=404, detail="Serial not found")
     if d["status"] == "assigned":
         return {"status": "assigned", "product_type": d.get("product_type"), "qr_id": d["qr_id"]}
+    if d["status"] == "printing":
+        # Not received from the press yet: to the person scanning it is a sticker that cannot be used.
+        return {"status": "blocked", "serial_no": d["serial_no"], "not_ready": True}
     return {
         "status": d["status"], "serial_no": d["serial_no"],
         "batch_label": d.get("batch_label"),
@@ -257,6 +260,8 @@ async def qr_claim(body: ClaimIn, user: dict = Depends(current_user)):
         raise HTTPException(status_code=409, detail="This QR is already claimed")
     if d["status"] == "blocked":
         raise HTTPException(status_code=409, detail="This sticker is blocked. Please contact the shop or Nek Sathi support.")
+    if d["status"] == "printing":
+        raise HTTPException(status_code=409, detail="This sticker is not ready to use yet. Please contact the shop or Nek Sathi support.")
     if d.get("org_id"):
         org = await db.organizations.find_one({"id": d["org_id"]})
         if org is not None and org.get("active") is False:

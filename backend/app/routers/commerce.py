@@ -1361,6 +1361,8 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None,
             "wallet_used_paise": int(o.get("wallet_used_paise") or 0),
             "sticker_ready": o.get("status") in STICKER_READY,
             "sticker_code": o.get("sticker_code"),
+            "packet_serial": o.get("packet_serial"), "packet_box_no": o.get("packet_box_no"),
+            "sticker_count": o.get("sticker_count"),
             "courier": o.get("courier"), "tracking_no": o.get("tracking_no"), "tracking_url": o.get("tracking_url"),
             "shipment": _ship_public(o, admin=True), "user_id": o.get("user_id"),
             "user": u or {"name": "?", "phone": "?"},
@@ -1820,6 +1822,7 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
     ref = {"assign_id": ar["id"], "kind": kind, "serial_no": ar.get("serial_no"), "number_plate": ar.get("number_plate"),
            "plan_name": plan.get("name"), "payment_mode": mode}
     hold, prev_status, vid, tid, svc_before, svc_done = None, None, None, None, None, False
+    overflowed = False       # a company-stock packet was counted as this distributor's
     try:
         if s["wallet_enforced"] and mode == "cash":
             try:
@@ -1830,7 +1833,7 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
                 raise HTTPException(402, LOW_BALANCE_MSG)
         if kind != "service":
             inv = await db.qr_inventory.find_one_and_update(
-                {"id": ar["inv_id"], "status": {"$nin": ["assigned", "blocked"]}},
+                {"id": ar["inv_id"], "status": {"$nin": ["assigned", "blocked", "printing"]}},
                 {"$set": {"status": "assigned", "assigned_at": now_utc(), "product_type": kind}})
             if inv is None:
                 raise HTTPException(409, "This QR is already activated")
@@ -1876,7 +1879,15 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
             exp = await start_service(cust["id"], plan, vendor_id=vendor_id)
             svc_done = True
         if kind != "service":
-            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": {"assigned_to_user_id": cust["id"]}})
+            inv_set = {"assigned_to_user_id": cust["id"]}
+            if vendor_id and not inv.get("sold_vendor_id"):
+                # A packet from company stock that was never given to this distributor: the sale
+                # stands, the packet is counted as theirs, and the admin sees it in a separate list.
+                _v = await db.vendors.find_one({"id": vendor_id}, {"name": 1})
+                inv_set.update({"sold_vendor_id": vendor_id, "sold_to_vendor": (_v or {}).get("name"),
+                                "sold_at": now_utc(), "overflow": True})
+                overflowed = True
+            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": inv_set})
         await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {
             "vehicle_id": vid, "tag_id": tid, "customer_id": cust["id"], "payment_id": payment_id,
             "service_expires_at": exp if kind == "service" else None,
@@ -1897,6 +1908,9 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
         if prev_status:
             await db.qr_inventory.update_one({"id": ar["inv_id"]},
                                              {"$set": {"status": prev_status}, "$unset": {"assigned_at": ""}})
+        if overflowed:
+            await db.qr_inventory.update_one({"id": ar["inv_id"]}, {"$set": {"sold_vendor_id": None, "sold_to_vendor": None, "sold_at": None},
+                                                                    "$unset": {"overflow": ""}})
         await db.assign_requests.update_one({"id": ar["id"]}, {"$set": {"used": False}})
         raise
     await db.otp_codes.delete_many({"phone": ar["mobile"]})

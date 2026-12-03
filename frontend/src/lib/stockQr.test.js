@@ -17,3 +17,8 @@ test("other QR codes are explained, not filled in", () => {
   expect(readStockQr("upi://pay?pa=shop@upi&pn=Shop").error).toMatch(/not a Nek Sathi sticker/);
   expect(readStockQr("").error).toBeTruthy();
 });
+
+test("a box label gives the box number", () => {
+  expect(readStockQr("https://neksathi.in/admin/qr?box=BX-2612-0012")).toEqual({ serial: "BX-2612-0012", box: true });
+  expect(readStockQr("bx-2612-0012")).toEqual({ serial: "BX-2612-0012", box: true });
+});

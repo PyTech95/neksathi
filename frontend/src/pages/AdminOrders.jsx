@@ -10,7 +10,8 @@ import AdminModal from "@/components/AdminModal";
 import CourierPartnerSettings from "@/components/CourierPartnerSettings";
 import OrderCourier from "@/components/OrderCourier";
 import CsvButton from "@/components/CsvButton";
-import { Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock } from "lucide-react";
+import QrSerialScanner from "@/components/QrSerialScanner";
+import { Truck, RefreshCw, Download, Printer, QrCode, Car, Tag as TagIcon, MapPin, FileText, Copy, Clock, Package, ScanLine } from "lucide-react";
 
 // Couriers used most often in India (the admin can also type any other name).
 const COURIERS = ["India Post", "DTDC", "Delhivery", "Blue Dart", "Ekart", "Xpressbees", "Shiprocket", "Professional Couriers"];
@@ -73,6 +74,26 @@ export default function AdminOrders() {
     const r = await api.post(`/admin/orders/${o.id}/advance`, { status });
     if (status === "printed" && courier?.ready && courier?.auto_book && !r.data?.courier_booked) window.alert("Marked as printed, but the courier could not be booked by itself. Use “Book courier pickup” on this order.");
     load();
+  };
+  // A ready packet from company stock for this order: nothing is printed for it.
+  const [pkt, setPkt] = useState(null);           // {o, value, err, busy}
+  const [pktScan, setPktScan] = useState(false);
+  const sendPacket = async (value) => {
+    const v = String(value ?? pkt?.value ?? "").trim();
+    if (!v || !pkt) return;
+    setPkt((x) => ({ ...x, value: v, busy: true, err: "" }));
+    try {
+      const r = await api.post(`/admin/orders/${pkt.o.id}/packet`, { value: v });
+      setPkt(null); load();
+      const want = Number(pkt.o.sticker_count) || 1;
+      if (r.data?.sticker_count < want) window.alert(`Packet added. Note: this plan gives ${want} stickers and this packet has ${r.data.sticker_count}.`);
+      if (courier?.ready && courier?.auto_book && !r.data?.courier_booked) window.alert("Packet added, but the courier could not be booked by itself. Use “Book courier pickup” on this order.");
+    } catch (e) { setPkt((x) => (x ? { ...x, busy: false, err: e?.response?.data?.detail || "Could not use this packet" } : x)); }
+  };
+  const removePacket = async (o) => {
+    if (!window.confirm(`Take packet ${o.packet_serial} off this order? The packet goes back to company stock and the order goes back to “to print”.`)) return;
+    try { await api.delete(`/admin/orders/${o.id}/packet`); load(); }
+    catch (e) { window.alert(e?.response?.data?.detail || "Could not take the packet off"); }
   };
   const shipWithoutTracking = async () => {
     const o = track.o; setTrack(null);
@@ -199,7 +220,7 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                         <span style={{ fontSize: 12 }}>{o.user?.phone}</span>
                         {o.address && (
                           <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.45, background: "rgba(255,255,255,.04)", border: "1px solid var(--panel-brd)", borderRadius: 8, padding: "7px 9px", maxWidth: 230 }} data-testid={`order-address-${o.id}`}>
-                            <span style={{ color: "#ff8fa3", fontWeight: 700, fontSize: 10, letterSpacing: ".04em" }}><MapPin size={10} style={{ verticalAlign: "-1px" }} /> SHIP TO</span><br />
+                            <span style={{ color: "#ff8fa3", fontWeight: 700, fontSize: 10, letterSpacing: ".04em", display: "inline-flex", alignItems: "center", gap: 4 }}><MapPin size={10} /> SHIP TO</span><br />
                             <b style={{ color: "var(--text)" }}>{o.address.name}</b> · {o.address.phone}<br />
                             {o.address.line1}{o.address.line2 ? `, ${o.address.line2}` : ""}<br />
                             {o.address.city} - {o.address.pincode}{o.address.landmark ? ` (${o.address.landmark})` : ""}
@@ -210,12 +231,19 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                           </div>
                         )}
                       </td>
-                      <td style={td} className="muted">{o.plan_name}{o.sticker_count > 1 && <span className="chip" style={{ marginLeft: 6, color: "#e92546" }} data-testid={`order-copies-${o.id}`}>Print {o.sticker_count} copies</span>}</td>
+                      <td style={td} className="muted">{o.plan_name}{o.sticker_count > 1 && !o.packet_serial && <span className="chip" style={{ marginLeft: 6, color: "#e92546" }} data-testid={`order-copies-${o.id}`}>Print {o.sticker_count} copies</span>}</td>
                       <td style={td}>{rupee(o.amount_paise)}{o.paid && o.provider && !["dry", "free"].includes(o.provider) && <div className="muted" style={{ fontSize: 11.5, textTransform: "capitalize" }} data-testid={`gateway-${o.id}`}>{o.provider}</div>}</td>
                       <td style={td}><span className={`pill ${PILL[o.status] || "pill-info"}`}>{LABEL[o.status] || o.status}</span>
                         <OrderCourier order={o} courier={courier} onChange={load} onManual={() => openTrack(o)} />
                       </td>
                       <td style={td}>
+                        {o.packet_serial && (
+                          <div style={{ fontSize: 12.5, marginBottom: 6 }} data-testid={`order-packet-${o.id}`}>
+                            <span className="muted">Stock packet</span><br />
+                            <Link to={`/admin/qr?q=${encodeURIComponent(o.packet_serial)}`} style={{ color: "var(--text)", fontWeight: 700, textDecoration: "underline", textDecorationColor: "rgba(233,37,70,.45)", textUnderlineOffset: 3 }}>{o.packet_serial}</Link>
+                            {o.status === "printed" && <button type="button" className="btn btn-ghost btn-sm" style={{ padding: "3px 8px", fontSize: 11, marginLeft: 6 }} onClick={() => removePacket(o)} data-testid={`packet-remove-${o.id}`}>Take off</button>}
+                          </div>
+                        )}
                         {o.sticker_ready ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid={`sticker-${o.id}`}>
                             
@@ -224,6 +252,11 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
                               <button className="btn btn-ghost btn-sm" style={{ padding: "6px 10px" }} onClick={() => downloadStickerPdf(o)} data-testid={`pdf-sticker-${o.id}`}><FileText size={13} /> PDF</button>
                               <button className="btn btn-ghost btn-sm" style={{ padding: "6px 10px" }} onClick={() => printSticker(o)} data-testid={`print-sticker-${o.id}`}><Printer size={13} /> Print</button>
                             </div>
+                          </div>
+                        ) : o.paid && !o.refunded && ["paid", "generating"].includes(o.status) ? (
+                          <div>
+                            <button type="button" className="btn btn-ghost btn-sm" style={{ padding: "6px 10px" }} onClick={() => setPkt({ o, value: "", err: "", busy: false })} data-testid={`use-packet-${o.id}`}><Package size={13} /> Send a stock packet</button>
+                            <div className="muted" style={{ fontSize: 11.5, marginTop: 5 }}>or print it: the sticker is here once printed</div>
                           </div>
                         ) : (
                           <span className="muted" style={{ fontSize: 12 }}>available once printed</span>
@@ -253,6 +286,22 @@ body{margin:0;color:#111;padding:14px}.lbl{border:2px solid #111;border-radius:1
           </div>
         </div>
       </div>
+
+      {pkt && (
+        <AdminModal title="Send a stock packet" sub={`${pkt.o.number_plate || ""} · ${pkt.o.user?.name || ""}. Nothing is printed for this order.`} onClose={() => !pkt.busy && setPkt(null)} testid="packet-modal" width={440}>
+          <form onSubmit={(e) => { e.preventDefault(); sendPacket(); }}>
+            <p className="muted" style={{ fontSize: 13, marginBottom: 10 }}>Take one packet from company stock{pkt.o.sticker_count > 1 ? ` (this plan gives ${pkt.o.sticker_count} stickers)` : ""}. Scan any sticker in it, or type the packet number or the 6-digit code on its label.</p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input className="input" style={{ flex: 1, minWidth: 0 }} value={pkt.value} onChange={(e) => setPkt({ ...pkt, value: e.target.value, err: "" })} placeholder="NS-2612-000123" autoFocus maxLength={300} data-testid="packet-value" />
+              <button type="button" className="btn btn-ghost" onClick={() => setPktScan(true)} data-testid="packet-scan"><ScanLine size={15} /> Scan</button>
+            </div>
+            {pkt.err && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 10 }} data-testid="packet-error">{pkt.err}</p>}
+            <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} disabled={pkt.busy || !pkt.value.trim()} data-testid="packet-save">{pkt.busy ? "Saving…" : "Use this packet for the order"}</button>
+            <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>The QR of this packet becomes the QR of this customer's {pkt.o.product_type === "tag" ? "tag" : "vehicle"}, and the order moves to Printed. Put the packet in the parcel{pkt.o.address?.name ? ` for ${pkt.o.address.name}` : ""}.</p>
+          </form>
+        </AdminModal>
+      )}
+      {pktScan && <QrSerialScanner onDetected={(v) => { setPktScan(false); sendPacket(v); }} onCancel={() => setPktScan(false)} />}
 
       {track && (
         <AdminModal title={track.thenShip ? "Parcel sent — courier details" : "Courier details"} sub={`${track.o.number_plate || ""} · ${track.o.user?.name || ""}. The customer sees these on the order page.`} onClose={() => setTrack(null)} testid="track-modal" width={440}>

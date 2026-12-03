@@ -108,10 +108,12 @@ def _template() -> "Image.Image":
     return _TEMPLATE_CACHE.copy()
 
 
-def render_sticker(url: str, code: str = "", title: str | None = None) -> bytes:
+def render_sticker(url: str, code: str = "", title: str | None = None, serial: str | None = None) -> bytes:
     """Return PNG bytes of the finished sticker for ``url``.
-    No code or serial number is printed on a sticker (``code`` is kept only so
-    older callers still work). Deterministic: same url+title, same image.
+    No code is printed on a sticker (``code`` is kept only so older callers
+    still work). ``serial`` is the packet number of a stock sticker: when given
+    it is printed small under the QR, so a sticker can be traced even after its
+    packet is thrown away. Deterministic: same url+title+serial, same image.
     """
     img = _template()
     d = ImageDraw.Draw(img)
@@ -135,7 +137,11 @@ def render_sticker(url: str, code: str = "", title: str | None = None) -> bytes:
     side = q.width
     # centred in the white panel above the "SCAN TO CONNECT" line (no code strip under it)
     top = QR_TOP + max(0, (SCAN_TOP - 30 - QR_TOP - side) // 2)
+    if serial:
+        top = max(QR_TOP, top - 12)          # a little room for the number under the QR
     img.paste(q, (QR_CX - side // 2, top))
+    if serial:
+        d.text((QR_CX, min(SCAN_TOP - 22, top + side + 18)), str(serial)[:24], font=_font(25), fill=(70, 70, 78), anchor="mm")
 
 
     buf = io.BytesIO()

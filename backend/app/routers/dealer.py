@@ -86,3 +86,37 @@ async def dealer_inventory(user: dict = Depends(require_dealer), status: Optiona
     async for d in db.qr_inventory.find(filt).sort("serial_no", 1).limit(limit):
         items.append({"id": d["id"], "serial_no": d["serial_no"], "status": d["status"], "sold_at": d.get("sold_at")})
     return {"count": len(items), "items": items}
+
+
+@router.get("/dealer/boxes")
+async def dealer_boxes(user: dict = Depends(require_dealer)):
+    """The distributor's stock by box: how many packets came, how many are sold, how many are left."""
+    vid = user["vendor_id"]
+    by: dict = {}
+    async for g in db.qr_inventory.aggregate([
+        {"$match": {"sold_vendor_id": vid}},
+        {"$group": {"_id": {"box": "$box_no", "s": "$status"}, "n": {"$sum": 1}, "first": {"$min": "$serial_no"}, "last": {"$max": "$serial_no"},
+                    "at": {"$max": "$sold_at"}}},
+    ]):
+        b = by.setdefault(g["_id"].get("box") or "", {"box_no": g["_id"].get("box"), "total": 0, "left": 0, "sold": 0, "blocked": 0,
+                                                      "first_serial": g["first"], "last_serial": g["last"], "given_at": g.get("at")})
+        b["total"] += g["n"]
+        b["first_serial"] = min(b["first_serial"], g["first"])
+        b["last_serial"] = max(b["last_serial"], g["last"])
+        if g.get("at") and (not b.get("given_at") or g["at"] > b["given_at"]):
+            b["given_at"] = g["at"]
+        st = g["_id"].get("s")
+        b["left" if st == "sold" else "sold" if st == "assigned" else "blocked"] += g["n"]
+    info = {}
+    nos = [k for k in by if k]
+    if nos:
+        async for bx in db.qr_boxes.find({"box_no": {"$in": nos}}, {"box_no": 1, "product_type": 1, "product_subtype": 1, "sticker_count": 1, "status": 1}):
+            info[bx["box_no"]] = bx
+    out = []
+    for k, b in by.items():
+        bx = info.get(k) or {}
+        out.append({**b, "product_type": bx.get("product_type"), "product_subtype": bx.get("product_subtype"),
+                    "sticker_count": bx.get("sticker_count"), "box_blocked": bx.get("status") == "blocked"})
+    out.sort(key=lambda x: (x["box_no"] is None, -(x["left"]), x["box_no"] or ""))
+    return {"boxes": out, "left": sum(b["left"] for b in out), "sold": sum(b["sold"] for b in out)}
+
