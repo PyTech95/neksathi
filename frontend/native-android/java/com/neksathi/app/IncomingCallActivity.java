@@ -45,6 +45,7 @@ public class IncomingCallActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         setContentView(R.layout.activity_incoming_call);
+        SystemBars.keepClear(this);      // not under the status bar or the navigation bar
 
         // Safety net: if no answer/decline/cancel arrives within the ring window
         // (push lost, app killed), close this screen on our own so it never

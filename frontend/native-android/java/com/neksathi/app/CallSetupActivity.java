@@ -133,6 +133,7 @@ public class CallSetupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_call_setup);
+        SystemBars.keepClear(this);      // not under the status bar or the navigation bar
         LinearLayout list = (LinearLayout) findViewById(R.id.setup_rows);
         int n = 1;
         for (String[] s : STEPS) {

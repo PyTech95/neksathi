@@ -1,3 +1,13 @@
+# December 2026: permissions screen no longer cut by the phone's bars (Android app)
+
+**Where:** the "Allow Nek Sathi to protect you" screen of the Android app.
+
+- **The problem:** on newer phones (Android 15 and up) the screen was drawn under the phone's own bars: the first lines sat under the status bar while scrolling, and the last row and the **Later** button sat under the navigation bar and were cut.
+- **The fix:** the screen now keeps clear of both bars, so every row and the Later button can be read and pressed.
+- The same care was added to the two other full screens of the app that are drawn the same way: the **incoming call** screen (Accept / Decline) and the **SOS alert** screen, whose bottom buttons were close to the same bar.
+
+Needs a new APK/AAB. It could not be run on a phone here; the new code was only compile-checked.
+
 # December 2026: Nearby Hospitals, with a map
 
 **Where:** Safety → Nearby Hospitals → Find near me (under Nearby Police Stations).
@@ -8,7 +18,7 @@
 
 API: `GET /safety/nearby-hospitals?lat=&lng=&radius=` (same answer shape as `nearby-police`). New collection `hospital_cache`.
 
-Tests: 3 new backend tests; the browser journey now also presses the hospital card (21 checks).
+Tests: 2 new backend tests; the browser journey now also presses the hospital card (21 checks).
 
 # December 2026: Nearby Police Stations no longer fails with "Could not fetch"
 

@@ -68,6 +68,7 @@ public class SosAlertActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         setContentView(R.layout.activity_sos_alert);
+        SystemBars.keepClear(this);      // not under the status bar or the navigation bar
 
         Intent in = getIntent();
         sosId = in.getStringExtra(EXTRA_SOS_ID);
