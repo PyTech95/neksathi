@@ -9,7 +9,8 @@ import { SCAN_LANGS } from "@/lib/scanLangs";
 const KEY = "ns_scan_lang";
 const known = (id) => SCAN_LANGS.some((l) => l.id === id);
 
-export default function ScanLangPicker() {
+// `inHeader`: the small choice in the top bar (no icon, no space around it).
+export default function ScanLangPicker({ inHeader = false }) {
   const { lang, setLang, scanLang, setScanLang } = useT();
   useEffect(() => {
     let want = "";
@@ -26,15 +27,18 @@ export default function ScanLangPicker() {
     try { localStorage.removeItem(KEY); } catch { /* fine */ }
     setLang(id);          // English or Hindi: also ends the extra language
   };
+  const select = (
+    <select className="ps-lang-select" value={scanLang || lang} onChange={(e) => pick(e.target.value)} aria-label="Language / भाषा" data-testid="scan-lang">
+      <option value="en">English</option>
+      <option value="hi">हिंदी</option>
+      {SCAN_LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+    </select>
+  );
+  if (inHeader) return select;
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", margin: "0 0 10px", fontSize: 13, fontWeight: 700 }}>
       <Languages size={16} aria-hidden="true" />
-      <select value={scanLang || lang} onChange={(e) => pick(e.target.value)} aria-label="Language / भाषा" data-testid="scan-lang"
-        style={{ minHeight: 40, borderRadius: 10, padding: "6px 10px", background: "var(--bg-2)", color: "var(--text)", border: "1px solid var(--panel-brd)", fontWeight: 700, fontSize: 14 }}>
-        <option value="en">English</option>
-        <option value="hi">हिंदी</option>
-        {SCAN_LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-      </select>
+      {select}
     </label>
   );
 }

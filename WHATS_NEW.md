@@ -1,3 +1,13 @@
+# December 2026: new scan page layout
+
+What a stranger sees after scanning a sticker (`/scan/…`) is laid out again, from the design Rajeev sent.
+
+- **Top bar:** one language choice ("English ▾", eight languages) in place of the EN / हिं switch. Same on tag scan pages (`/t/…`).
+- **First screen:** vehicle card (plate, name, type, "Location ready | Owner's number stays private"), the owner's note, "How can we help? / Choose an option below", then the reasons as raised tiles, two in a row. All reasons are kept (8 for a car); Emergency is first. The tiles share the space left on the screen, so the whole screen fits one phone screen (checked at 360 × 680).
+- **Alert form:** fits one phone screen. Small vehicle card, one reason row with Change, the photo as a small whole picture with "Take again", message, mobile number, then Alert owner. Call owner and Video call sit side by side.
+- **Emergency:** Call 112 and "Send emergency alert" are both on the first screen; the PM RAHAT and Good Samaritan notes moved below the buttons.
+- **Problem solved:** when the person taps "Yes" (satisfied), a "Chat on WhatsApp" button shows at once and opens our WhatsApp directly. It needs the WhatsApp number in Admin → Enquiries → Set up.
+
 # December 2026: five admin panel changes
 
 - **Packs:** "Add items" now opens a list with checkboxes. Tick several items and add them in one tap (before, one item at a time).

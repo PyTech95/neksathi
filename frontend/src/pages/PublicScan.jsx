@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import api from "@/lib/api";
@@ -6,9 +6,9 @@ import CameraCapture from "@/components/CameraCapture";
 import InAppCall from "@/components/InAppCall";
 import { AlertStatus, PlateHeader, WINDOW_TYPES } from "@/components/ScanFlow";
 import FirstScanSheet from "@/components/FirstScanSheet";
-import ScanLangPicker from "@/components/ScanLangPicker";
 import EmergencyHelp from "@/components/EmergencyHelp";
-import { Car, ParkingCircle, Siren, ShieldAlert, Phone, BellRing, Loader2, Lock, ArrowLeft, Camera, ImagePlus, X, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package, Video } from "lucide-react";
+import PhotoView from "@/components/PhotoView";
+import { Car, ParkingCircle, Siren, ShieldAlert, Phone, BellRing, Loader2, Lock, Camera, CheckCircle2, X, Ban, Lightbulb, DoorOpen, AlertTriangle, MessageSquare, Key, Bike, Package, Video } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
 // Reliable scan location. In the native app the Capacitor Geolocation plugin
@@ -44,17 +44,17 @@ const geo = (setC) => {
 const CALL_ENABLED = false;
 
 const REASONS = [
-  { key: "wrong_parking", lkey: "ps.r.wrong_parking", dkey: "ps.r.wrong_parking.d", icon: <ParkingCircle size={26} />, grad: "linear-gradient(100deg,#f59e0b,#f5a524)" },
-  { key: "vehicle_blocking", lkey: "ps.r.vehicle_blocking", dkey: "ps.r.vehicle_blocking.d", icon: <Ban size={26} />, grad: "linear-gradient(100deg,#f97316,#fb923c)" },
-  { key: "headlight_on", lkey: "ps.r.headlight_on", dkey: "ps.r.headlight_on.d", icon: <Lightbulb size={26} />, grad: "linear-gradient(100deg,#ca8a04,#eab308)" },
-  { key: "door_open", lkey: "ps.r.door_open", dkey: "ps.r.door_open.d", icon: <DoorOpen size={26} />, grad: "linear-gradient(100deg,#b3122f,#e92546)" },
-  { key: "keys_left", lkey: "ps.r.keys_left", dkey: "ps.r.keys_left.d", icon: <Key size={26} />, grad: "linear-gradient(100deg,#ca8a04,#f59e0b)" },
-  { key: "bike_fallen", lkey: "ps.r.bike_fallen", dkey: "ps.r.bike_fallen.d", icon: <Bike size={26} />, grad: "linear-gradient(100deg,#d97706,#f97316)" },
-  { key: "load_problem", lkey: "ps.r.load_problem", dkey: "ps.r.load_problem.d", icon: <Package size={26} />, grad: "linear-gradient(100deg,#b45309,#f59e0b)" },
-  { key: "emergency", lkey: "ps.r.emergency", dkey: "ps.r.emergency.d", icon: <Siren size={26} />, grad: "linear-gradient(100deg,#e11d48,#ff3b5c)", urgent: true, photoOptional: true },
-  { key: "vehicle_damage", lkey: "ps.r.vehicle_damage", dkey: "ps.r.vehicle_damage.d", icon: <AlertTriangle size={26} />, grad: "linear-gradient(100deg,#dc2626,#f97316)" },
-  { key: "other", lkey: "ps.r.other", dkey: "ps.r.other.d", icon: <MessageSquare size={26} />, grad: "linear-gradient(100deg,#b3122f,#ff4d67)" },
-  { key: "theft", lkey: "ps.r.theft", dkey: "ps.r.theft.d", icon: <ShieldAlert size={26} />, grad: "linear-gradient(100deg,#6d28d9,#ff4d67)" },
+  { key: "wrong_parking", tone: "amber", lkey: "ps.r.wrong_parking", dkey: "ps.r.wrong_parking.d", icon: <ParkingCircle size={26} />, grad: "linear-gradient(100deg,#f59e0b,#f5a524)" },
+  { key: "vehicle_blocking", tone: "coral", lkey: "ps.r.vehicle_blocking", dkey: "ps.r.vehicle_blocking.d", icon: <Ban size={26} />, grad: "linear-gradient(100deg,#f97316,#fb923c)" },
+  { key: "headlight_on", tone: "yellow", lkey: "ps.r.headlight_on", dkey: "ps.r.headlight_on.d", icon: <Lightbulb size={26} />, grad: "linear-gradient(100deg,#ca8a04,#eab308)" },
+  { key: "door_open", tone: "blue", lkey: "ps.r.door_open", dkey: "ps.r.door_open.d", icon: <DoorOpen size={26} />, grad: "linear-gradient(100deg,#b3122f,#e92546)" },
+  { key: "keys_left", tone: "tan", lkey: "ps.r.keys_left", dkey: "ps.r.keys_left.d", icon: <Key size={26} />, grad: "linear-gradient(100deg,#ca8a04,#f59e0b)" },
+  { key: "bike_fallen", tone: "orange", lkey: "ps.r.bike_fallen", dkey: "ps.r.bike_fallen.d", icon: <Bike size={26} />, grad: "linear-gradient(100deg,#d97706,#f97316)" },
+  { key: "load_problem", tone: "tan", lkey: "ps.r.load_problem", dkey: "ps.r.load_problem.d", icon: <Package size={26} />, grad: "linear-gradient(100deg,#b45309,#f59e0b)" },
+  { key: "emergency", tone: "red", lkey: "ps.r.emergency", dkey: "ps.r.emergency.d", icon: <Siren size={26} />, grad: "linear-gradient(100deg,#e11d48,#ff3b5c)", urgent: true, photoOptional: true },
+  { key: "vehicle_damage", tone: "orange", lkey: "ps.r.vehicle_damage", dkey: "ps.r.vehicle_damage.d", icon: <AlertTriangle size={26} />, grad: "linear-gradient(100deg,#dc2626,#f97316)" },
+  { key: "other", tone: "grey", lkey: "ps.r.other", dkey: "ps.r.other.d", icon: <MessageSquare size={26} />, grad: "linear-gradient(100deg,#b3122f,#ff4d67)" },
+  { key: "theft", tone: "purple", lkey: "ps.r.theft", dkey: "ps.r.theft.d", icon: <ShieldAlert size={26} />, grad: "linear-gradient(100deg,#6d28d9,#ff4d67)" },
 ];
 
 // Which reasons show for which vehicle type. Universal reasons (parking,
@@ -96,6 +96,33 @@ export default function PublicScan() {
   const [ft, setFt] = useState(() => searchParams.get("ft") || "");
   const poll = useRef(null);
   const arrivalAnnounced = useRef(false);
+  // Where the reason tiles start on the page. They share the space that is left
+  // under the cards, so the whole first screen fits one phone screen.
+  const tilesRef = useRef(null);
+  const [tilesTop, setTilesTop] = useState(0);
+  const [fitTick, setFitTick] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = tilesRef.current;
+      if (el) setTilesTop(Math.round(el.getBoundingClientRect().top + window.scrollY) + 16);
+      setFitTick((n) => n + 1);
+    };
+    measure();
+    const again = setTimeout(measure, 400);       // fonts and the location line settle a moment later
+    window.addEventListener("resize", measure);
+    return () => { clearTimeout(again); window.removeEventListener("resize", measure); };
+  }, [screen, vehicle, coords, loading, t]);
+  // A long name (some languages need more room) gets smaller letters, never a cut word.
+  useLayoutEffect(() => {
+    const root = tilesRef.current;
+    if (!root) return;
+    root.querySelectorAll(".ps-tile-tx").forEach((el) => {
+      el.style.fontSize = "";
+      const room = el.parentElement.clientHeight - 8;
+      let size = parseFloat(window.getComputedStyle(el).fontSize) || 15;
+      while (el.scrollHeight > room && size > 11) { size -= 0.5; el.style.fontSize = `${size}px`; }
+    });
+  }, [tilesTop, fitTick, screen, vehicle, t]);
   const etaRef = useRef(10);
   etaRef.current = incident?.eta_minutes || 10;
 
@@ -292,31 +319,41 @@ export default function PublicScan() {
   const activeReason = REASONS.find((x) => x.key === (screen === "waiting" ? incident?.type : screen));
   const headerTag = activeReason ? t(activeReason.lkey) : t("ps.secureScan");
 
+  // The photo part of the alert form, kept small: a button before the photo is
+  // taken, and afterwards the whole photo in a small box (tap to see it large).
   const photoBlock = (required) => (
-    <div className="glass card-pad" style={{ padding: 18, marginTop: 14 }} data-testid="scan-photo-block">
-      <label style={{ display: "block", marginBottom: 10, fontSize: 14, fontWeight: 700 }}>{t("ps.addPhoto")} {required && <span style={{ color: "#ff3b5c" }}>*</span>}</label>
+    <div className="glass ps-card" style={{ marginTop: 7 }} data-testid="scan-photo-block">
       {carPhoto ? (
-        <div className="photo-thumb" data-testid="scan-photo-preview">
-          <img src={carPhoto} alt="Vehicle evidence" />
-          <button className="cam-x" style={{ position: "absolute", top: 8, right: 8 }} onClick={() => { setCarPhoto(null); setSelfiePhoto(null); }} data-testid="scan-photo-remove"><X size={18} /></button>
+        <div className="ps-photo-row" data-testid="scan-photo-preview">
+          <div className="ps-photo-box"><PhotoView src={carPhoto} alt={t("ps.addPhoto")} testid="scan-photo-view" height={72} /></div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14, color: "var(--ok)" }}><CheckCircle2 size={16} /> {t("ps.photoAdded")}</div>
+            <button className="btn btn-ghost btn-sm" style={{ marginTop: 6, whiteSpace: "nowrap" }} onClick={() => { setCarPhoto(null); setSelfiePhoto(null); setShowCam(true); }} data-testid="scan-photo-retake"><Camera size={14} /> {t("ps.retake")}</button>
+          </div>
+          <button className="btn btn-ghost btn-sm" style={{ padding: 8, flex: "0 0 auto" }} onClick={() => { setCarPhoto(null); setSelfiePhoto(null); }} aria-label={t("common.remove")} data-testid="scan-photo-remove"><X size={16} /></button>
         </div>
       ) : (
-        <button className="btn btn-ghost btn-block" onClick={() => setShowCam(true)} data-testid="scan-photo-add" style={{ padding: 16, borderColor: required ? "rgba(255,59,92,.5)" : undefined }}>
-          <Camera size={18} /> {required ? t("ps.takeRequired") : t("ps.takeOptional")}
-        </button>
+        <>
+          <button className="btn btn-ghost btn-block" onClick={() => setShowCam(true)} data-testid="scan-photo-add" style={{ minHeight: 44, borderColor: required ? "rgba(255,59,92,.5)" : undefined }}>
+            <Camera size={18} /> {required ? t("ps.takeRequired") : t("ps.takeOptional")}{required && <span style={{ color: "#ff3b5c" }}> *</span>}
+          </button>
+          {required && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0", lineHeight: 1.4 }}>{t("ps.photoReqNote")}</p>}
+        </>
       )}
-      <p className="muted" style={{ fontSize: 12, marginTop: 8 }}><ImagePlus size={12} style={{ verticalAlign: "-2px" }} /> {required ? t("ps.photoReqNote") : t("ps.photoOptNote")}</p>
     </div>
   );
 
+  const onForm = !!REASON_MAP[screen];      // the alert form of one reason
+  const reasons = reasonsFor(vehicle?.vehicle_type);
+  const hasNote = !!vehicle?.owner_note;
+
   return (
-    <div className="page" data-testid="public-scan-page">
+    <div className="page ps-page" data-testid="public-scan-page">
       <FirstScanSheet kind="qr" qrId={qrId} show={!!vehicle?.first_scan && screen === "choose" && !incident} />
       <div className="container-nk" style={{ maxWidth: 540 }}>
-        <ScanLangPicker />
-        <PlateHeader vehicle={vehicle} tag={headerTag} coords={coords} showLocation={screen !== "waiting"} />
-        {vehicle?.owner_note && screen === "choose" && (
-          <div className="glass" style={{ padding: "12px 14px", borderRadius: 14, margin: "0 0 16px", border: "1px solid rgba(245,165,36,.6)", display: "flex", gap: 10, alignItems: "flex-start" }} data-testid="scan-owner-note">
+        <PlateHeader vehicle={vehicle} tag={headerTag} coords={coords} showLocation={screen !== "waiting"} compact={screen !== "choose"} />
+        {hasNote && screen === "choose" && (
+          <div className="glass" style={{ padding: "10px 14px", borderRadius: 14, margin: "0 0 12px", border: "1px solid rgba(245,165,36,.6)", display: "flex", gap: 10, alignItems: "flex-start" }} data-testid="scan-owner-note">
             <MessageSquare size={18} style={{ color: "#b7791f", flex: "0 0 auto", marginTop: 3 }} />
             <div style={{ minWidth: 0 }}>
               <div className="muted" style={{ fontSize: 12, fontWeight: 700 }}>{t("ps.ownerNote")}</div>
@@ -327,11 +364,13 @@ export default function PublicScan() {
 
         {screen === "choose" && (
           <div data-testid="scan-choose">
-            <h2 className="center" style={{ fontSize: 24, marginBottom: 16 }}>{t("ps.howHelp")}</h2>
-            <div className="grid" style={{ gap: 12 }}>
-              {reasonsFor(vehicle?.vehicle_type).map((r) => (
-                <button key={r.key} className="big-action" style={{ background: r.grad }} onClick={() => { setScreen(r.key); setShowCam(true); }} data-testid={`choose-${r.key}`}>
-                  {r.icon} {t(r.lkey)}
+            <h2 className="ps-help-h">{t("ps.howHelp")}</h2>
+            <p className="muted ps-help-sub">{t("ps.chooseBelow")}</p>
+            <div className="ps-tiles" ref={tilesRef} style={{ "--ps-rows": Math.ceil(reasons.length / 2), "--ps-used": tilesTop ? `${tilesTop}px` : undefined }}>
+              {reasons.map((r) => (
+                <button key={r.key} type="button" className={`ps-tile ps-t-${r.tone}`} onClick={() => { setScreen(r.key); setShowCam(true); }} data-testid={`choose-${r.key}`}>
+                  <span className="ps-tile-ic" aria-hidden="true">{r.icon}</span>
+                  <span className="ps-tile-tx">{t(r.lkey)}</span>
                 </button>
               ))}
             </div>
@@ -347,38 +386,28 @@ export default function PublicScan() {
           const needPhoto = !r.photoOptional;
           return (
             <div data-testid={`scan-${r.key}`}>
-              {!r.urgent && (
-                <div className="glass card-pad" style={{ padding: 14, display: "flex", alignItems: "center", gap: 12 }} data-testid="scan-reason-card">
-                  <span className="ps-reason-icon" style={{ background: r.grad }}>{r.icon}</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: 16 }}>{t(r.lkey)}</div>
-                    <div className="muted" style={{ fontSize: 13, lineHeight: 1.45 }}>{t(r.dkey)}</div>
-                  </div>
-                  <button className="btn btn-ghost btn-sm" onClick={goChoose} data-testid="scan-reason-change">{t("ps.change")}</button>
+              <div className="glass" style={{ padding: "8px 12px", borderRadius: 16, display: "flex", alignItems: "center", gap: 10, borderColor: r.urgent ? "rgba(255,59,92,.55)" : undefined }} data-testid="scan-reason-card">
+                <span className="ps-reason-icon" style={{ background: r.grad, width: 38, height: 38 }}>{r.icon}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 15.5, lineHeight: 1.2, color: r.urgent ? "#ff3b5c" : undefined }}>{t(r.lkey)}</div>
+                  <div className="muted" style={{ fontSize: 12, lineHeight: 1.3 }}>{t(r.dkey)}</div>
                 </div>
-              )}
-              {r.urgent && <button className="nav-link" style={{ display: "inline-flex", marginBottom: 8 }} onClick={goChoose}><ArrowLeft size={15} /> {t("common.back")}</button>}
-              {r.urgent ? (
-                <div className="glass card-pad center" style={{ padding: 26, borderColor: "rgba(255,59,92,.5)" }}>
-                  <Siren size={48} color="#ff3b5c" />
-                  <h2 style={{ fontSize: 26, margin: "12px 0 6px", color: "#ff3b5c" }}>{t(r.lkey)}</h2>
-                  <p className="muted">{t(r.dkey)}</p>
-                </div>
-              ) : null}
-              {r.urgent && <EmergencyHelp bloodGroup={vehicle?.blood_group} />}
+                <button className="btn btn-ghost btn-sm" onClick={goChoose} data-testid="scan-reason-change">{t("ps.change")}</button>
+              </div>
+              {r.urgent && <EmergencyHelp bloodGroup={vehicle?.blood_group} part="top" />}
               {photoBlock(needPhoto)}
-              <div className="glass card-pad" style={{ padding: 18, marginTop: 14 }} data-testid="scan-note-block">
-                <label htmlFor="scan-note" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 700 }}>{t("ps.msgOwner")}</label>
+              <div className="glass ps-card" style={{ marginTop: 7 }} data-testid="scan-note-block">
+                <label htmlFor="scan-note" className="ps-lbl">{t("ps.msgOwner")}</label>
                 <textarea
                   id="scan-note"
                   className="input"
                   data-testid="scan-note-input"
                   value={note}
                   onChange={(e) => setNote(e.target.value.slice(0, 300))}
-                  rows={3}
-                  style={{ resize: "vertical", width: "100%" }}
+                  rows={r.urgent ? 1 : 2}
+                  style={{ resize: "vertical", width: "100%", padding: "6px 12px", minHeight: 0, lineHeight: 1.35 }}
                 />
-                <label htmlFor="scan-phone" style={{ display: "block", margin: "12px 0 8px", fontSize: 14, fontWeight: 700 }}>{t("ps.yourMobile")}</label>
+                <label htmlFor="scan-phone" className="ps-lbl" style={{ marginTop: 6 }}>{t("ps.yourMobile")}</label>
                 <input
                   id="scan-phone"
                   className="input"
@@ -388,28 +417,27 @@ export default function PublicScan() {
                   inputMode="tel"
                   type="tel"
                   autoComplete="tel"
-                  style={{ width: "100%" }}
+                  style={{ width: "100%", padding: "8px 12px" }}
                 />
               </div>
-              <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-                <button className="big-action" style={{ background: r.grad, opacity: needPhoto && !carPhoto ? 0.55 : 1 }} disabled={busy || (needPhoto && !carPhoto)} onClick={() => createIncident(r.key)} data-testid={`alert-${r.key}-btn`}>
-                  {busy ? <Loader2 size={24} className="spin" /> : (r.urgent ? <Siren size={26} /> : <BellRing size={26} />)}
+              <div style={{ display: "grid", gap: 7, marginTop: 8 }}>
+                <button className="big-action ps-send" style={{ background: r.grad, opacity: needPhoto && !carPhoto ? 0.55 : 1 }} disabled={busy || (needPhoto && !carPhoto)} onClick={() => createIncident(r.key)} data-testid={`alert-${r.key}-btn`}>
+                  {busy ? <Loader2 size={22} className="spin" /> : (r.urgent ? <Siren size={24} /> : <BellRing size={24} />)}
                   {r.urgent ? ` ${t("ps.sendEmergency")}` : ` ${t("ps.alertOwner")}`}
                 </button>
                 {/* Wrong parking / blocking: the call comes after the owner's time is over (mobile number needed then). */}
                 {!windowed && (
-                  <>
-                    <button className="big-action" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)" }} onClick={() => { setCallVideo(false); setShowCall(true); }} data-testid={`call-${r.key}-btn`}>
-                      <Phone size={24} /> {t("ps.callOwner")}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <button className="big-action ps-half" style={{ background: "linear-gradient(100deg,#b3122f,#e92546)" }} onClick={() => { setCallVideo(false); setShowCall(true); }} data-testid={`call-${r.key}-btn`}>
+                      <Phone size={20} /> {t("ps.callOwner")}
                     </button>
-                    <button className="big-action" style={{ background: "linear-gradient(100deg,#1d4ed8,#2563eb)" }} onClick={() => { setCallVideo(true); setShowCall(true); }} data-testid={`videocall-${r.key}-btn`}>
-                      <Video size={24} /> {t("ps.videoCall")}
+                    <button className="big-action ps-half" style={{ background: "linear-gradient(100deg,#1d4ed8,#2563eb)" }} onClick={() => { setCallVideo(true); setShowCall(true); }} data-testid={`videocall-${r.key}-btn`}>
+                      <Video size={20} /> {t("ps.videoCall")}
                     </button>
-                  </>
+                  </div>
                 )}
               </div>
-              {needPhoto && !carPhoto && <p className="center muted" style={{ fontSize: 12, marginTop: 8 }}>{windowed ? t("ps.takePhotoFirstShort") : t("ps.takePhotoFirst")}</p>}
-              {windowed && <p className="muted ps-iconline" style={{ fontSize: 12, marginTop: 8 }}><Lock size={12} /> <span>{t("ps.ownerPrivate")}</span></p>}
+              {r.urgent && <EmergencyHelp part="notes" />}
             </div>
           );
         })()}
@@ -467,7 +495,7 @@ export default function PublicScan() {
           </>
         )}
 
-        <p className="center muted" style={{ marginTop: 26, fontSize: 12 }}>{t("ps.poweredBy")}</p>
+        {!onForm && <p className="center muted ps-foot" style={{ marginTop: 12, fontSize: 12 }}>{t("ps.poweredBy")}</p>}
       </div>
       {showCam && (
         <CameraCapture

@@ -912,3 +912,81 @@ html[data-theme="light"] svg.neon { color: #e92546; background: none; -webkit-ba
   .nk-stick-end-2 { right: 138px; }
   thead .nk-stick-end, thead .nk-stick-end-2 { background: linear-gradient(rgba(233, 37, 70, .04), rgba(233, 37, 70, .04)), var(--bg-2); }
 }
+
+/* ------------------------------------------------- scan page (Dec 2026 layout)
+   What a stranger sees after scanning a sticker. Everything is sized so the
+   first screen and the alert form each fit in one phone screen. */
+.page.ps-page { padding: 12px 0 12px; min-height: 0; }
+.ps-page .container-nk { padding-left: 14px; padding-right: 14px; }
+@media (max-height: 760px) { .ps-foot { display: none; } }      /* a short screen: the tiles need the room */
+.ps-card { padding: 10px 12px; border-radius: 16px; }
+.ps-lbl { display: block; font-size: 13px; font-weight: 700; margin: 0 0 4px; line-height: 1.2; }
+
+/* language choice in the top bar (scan pages only) */
+.ps-lang-select { min-height: 36px; max-width: 132px; border-radius: 12px; padding: 6px 10px; background: var(--bg-2); color: var(--text);
+  border: 1px solid var(--panel-brd); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+@media (max-width: 330px) { .ps-lang-select { max-width: 96px; font-size: 13px; padding: 6px 6px; } }
+@media (max-width: 300px) { .ps-lang-select { max-width: 74px; font-size: 12.5px; padding: 6px 2px; } }
+
+/* vehicle card */
+.ps-veh { padding: 12px; border-radius: 18px; }
+.ps-veh-main { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ps-veh .np-plate .np-num { font-size: 26px; }
+.ps-veh-name { font-weight: 800; font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; }
+.ps-veh-sub { font-size: 14px; }
+.ps-veh-status { margin: 8px 0 0; font-size: 12px; display: flex; gap: 3px 15px; flex-wrap: wrap; align-items: center; overflow: hidden; }
+.ps-veh-status > span { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+/* the thin line between the two parts; it is cut away when the second part wraps to its own line */
+.ps-veh-status > span + span::before { content: ""; position: absolute; left: -8px; top: 2px; bottom: 2px; width: 1px; background: var(--muted); opacity: .5; }
+.ps-veh-compact { padding: 9px 12px; border-radius: 16px; }
+.ps-veh-compact .ps-veh-main { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ps-veh-compact .np-plate .np-num { font-size: 19px; }
+.ps-veh-compact .ps-veh-name { font-size: 15px; }
+.ps-veh-compact .ps-veh-sub { font-size: 12.5px; }
+.ps-veh-compact .ps-veh-status { margin-top: 5px; }
+
+/* "How can we help?" tiles: two in a row, raised like a real button */
+.ps-help-h { font-size: 22px; font-weight: 800; margin: 0; text-align: left; }
+.ps-help-sub { font-size: 14px; margin: 2px 0 8px; }
+.ps-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding-bottom: 6px;
+  /* tile height follows the screen: all rows fit in the space left under the cards */
+  --ps-h: calc((100dvh - var(--ps-used, 380px) - (var(--ps-rows, 4) * 12px)) / var(--ps-rows, 4)); }
+.ps-tile { --c1: #ffd27a; --c2: #f5a524; --edge: #b46a06; --ink: #5a2b00;
+  display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 52px; height: clamp(52px, var(--ps-h), 78px);
+  padding: 6px 8px; border: 0; border-radius: 18px; cursor: pointer; text-align: left;
+  font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 15.5px; line-height: 1.12; color: var(--ink);
+  background: linear-gradient(180deg, var(--c1), var(--c2));
+  box-shadow: 0 5px 0 var(--edge), 0 12px 14px -8px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .55);
+  transition: transform .08s ease, box-shadow .08s ease; -webkit-tap-highlight-color: transparent; }
+.ps-tile:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge), 0 4px 8px -6px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .45); }
+.ps-tile:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.ps-tile-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: 0 0 auto;
+  background: rgba(255, 255, 255, .36); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65); }
+.ps-tile-ic svg { width: 20px; height: 20px; }
+.ps-tile-tx { min-width: 0; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ps-t-amber  { --c1: #ffd27a; --c2: #f5a524; --edge: #b46a06; --ink: #5a2b00; }
+.ps-t-yellow { --c1: #ffec99; --c2: #f4c41f; --edge: #b08a00; --ink: #553a00; }
+.ps-t-coral  { --c1: #ffc4ab; --c2: #f58a64; --edge: #b0482a; --ink: #5a1a08; }
+.ps-t-blue   { --c1: #b7dcff; --c2: #57a8f0; --edge: #1f6cb5; --ink: #0c2950; }
+.ps-t-orange { --c1: #ffc78f; --c2: #f58a2a; --edge: #ad5206; --ink: #552200; }
+.ps-t-tan    { --c1: #f3d6a6; --c2: #d99c4e; --edge: #8a5a1c; --ink: #46290a; }
+.ps-t-purple { --c1: #dcc8ff; --c2: #a37bf2; --edge: #5b32b0; --ink: #2a1160; }
+.ps-t-grey   { --c1: #e6ebf3; --c2: #b3bfd1; --edge: #6d7a90; --ink: #1d2838; }
+.ps-t-red    { --c1: #f8506e; --c2: #dc143c; --edge: #8c0a26; --ink: #ffffff; }
+.ps-t-red .ps-tile-ic { background: rgba(255, 255, 255, .22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
+@media (max-width: 330px) { .ps-tile { font-size: 14px; gap: 6px; padding: 6px 6px; } .ps-tile-ic { width: 30px; height: 30px; border-radius: 9px; } .ps-tile-ic svg { width: 18px; height: 18px; } }
+
+/* a short phone screen: drop the helper line and let the tiles be a little lower */
+@media (max-height: 660px) {
+  .ps-help-sub { display: none; }
+  .ps-help-h { font-size: 19px; margin-bottom: 8px; }
+  .ps-tiles { gap: 10px 8px; }
+  .ps-tile { min-height: 46px; height: clamp(46px, var(--ps-h), 78px); }
+}
+
+/* alert form: compact, so photo, message and the send button are on one screen */
+.ps-photo-row { display: flex; align-items: center; gap: 12px; }
+.ps-photo-box { width: 100px; flex: 0 0 auto; }
+.ps-send.big-action { padding: 10px 14px; font-size: 19px; border-radius: 16px; min-height: 52px; gap: 12px; }
+.ps-half.big-action { padding: 6px 8px; font-size: 15px; border-radius: 14px; min-height: 46px; gap: 8px; line-height: 1.15; }
+.ps-half.big-action svg { width: 20px; height: 20px; flex: 0 0 auto; }

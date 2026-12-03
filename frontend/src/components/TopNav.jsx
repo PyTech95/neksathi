@@ -6,6 +6,7 @@ import { Capacitor } from "@capacitor/core";
 import { useAuth } from "@/context/AuthContext";
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import ScanLangPicker from "@/components/ScanLangPicker";
 import LiveAlarm from "@/components/LiveAlarm";
 import FamilyAlarm from "@/components/FamilyAlarm";
 import IncomingCall from "@/components/IncomingCall";
@@ -46,6 +47,7 @@ export default function TopNav() {  const { user, logout } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
   const isActive = (p) => loc.pathname === p;
+  const scanPage = /^\/(scan|t)\/[^/]+/.test(loc.pathname);     // what a stranger sees after scanning a sticker
   // Inside the admin console the customer menu is hidden (the console has its own menu on the left).
   const adminArea = !!user?.is_admin && (loc.pathname === "/admin" || loc.pathname.startsWith("/admin/"));
   const [inboxTotal, setInboxTotal] = useState(0);
@@ -214,7 +216,9 @@ export default function TopNav() {  const { user, logout } = useAuth();
       {user && <LiveAlarm />}
       {/* Guest language toggle — in the always-visible row so it shows on the
           native app and narrow screens too (the desktop nav is hidden there). */}
-      {!user && (
+      {/* A scan page has its own choice of eight languages, for everyone. */}
+      {scanPage && <ScanLangPicker inHeader />}
+      {!user && !scanPage && (
         <button type="button" className="nk-lang-toggle" onClick={() => setLang(lang === "hi" ? "en" : "hi")} data-testid="nav-lang-toggle" title="Language / भाषा">
           <span className={lang === "en" ? "on" : ""}>EN</span>
           <span className={lang === "hi" ? "on" : ""}>हिं</span>

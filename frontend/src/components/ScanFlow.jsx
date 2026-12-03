@@ -94,32 +94,41 @@ export function CountdownRing({ expiresAt, minutesLeft, total, tone = "red", lab
 }
 
 // Top of the scan page: brand, the vehicle's number plate, make and colour.
-export function PlateHeader({ vehicle, tag, coords, showLocation }) {
+// The vehicle card on top of every scan screen. `compact` is the small form
+// used on the alert form, so the photo, message and send button fit one screen.
+export function PlateHeader({ vehicle, tag, coords, showLocation, compact = false }) {
   const { t } = useT();
   const vt = vehicle.vehicle_type ? t(`vtype.${vehicle.vehicle_type}`) : "";
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const sub = [vt.startsWith("vtype.") ? cap(vehicle.vehicle_type) : vt, cap(vehicle.color || "")].filter(Boolean).join(" · ");
   return (
-    <div style={{ marginBottom: 16 }} data-testid="scan-header">
-      <div className="glass card-pad" style={{ padding: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
-          <span className="pill pill-info" data-testid="scan-header-tag"><ShieldCheck size={12} /> {tag}</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+    <div style={{ marginBottom: compact ? 8 : 12 }} data-testid="scan-header">
+      <div className={`glass ps-veh ${compact ? "ps-veh-compact" : ""}`}>
+        {!compact && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
+            <span className="pill pill-info" data-testid="scan-header-tag"><ShieldCheck size={12} /> {tag}</span>
+          </div>
+        )}
+        <div className="ps-veh-main">
           <div className="np-plate" data-testid="scan-plate" aria-label={`Number plate ${vehicle.number_plate}`}>
             <span className="np-ind">IND</span>
             <span className="np-num">{fmtPlate(vehicle.number_plate)}</span>
           </div>
           <div style={{ minWidth: 0 }}>
-            {vehicle.make_model && <div style={{ fontWeight: 700, fontSize: 15 }}>{vehicle.make_model}</div>}
-            {sub && <div className="muted" style={{ fontSize: 13 }}>{sub}</div>}
+            {vehicle.make_model && <div className="ps-veh-name">{vehicle.make_model}</div>}
+            {sub && <div className="muted ps-veh-sub">{sub}</div>}
           </div>
         </div>
+        {compact && !showLocation && tag && (
+          <div style={{ marginTop: 6 }}><span className="pill pill-info" data-testid="scan-header-tag"><ShieldCheck size={12} /> {tag}</span></div>
+        )}
         {showLocation && (
-          <p className="muted" style={{ marginTop: 10, fontSize: 12.5, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <MapPin size={13} />
-            {coords ? <span style={{ color: "var(--ok)", fontWeight: 700 }}>{t("ps.locReady")}</span> : <span style={{ color: "var(--warn)" }}>{t("ps.locGetting")}</span>}
-            <span>·</span><Lock size={12} /> {t("ps.ownerPrivate")}
+          <p className="muted ps-veh-status">
+            <span>
+              <MapPin size={12} style={{ color: coords ? "var(--ok)" : undefined }} />
+              {coords ? <b style={{ color: "var(--ok)" }}>{t("ps.locReady")}</b> : <b style={{ color: "var(--warn)", fontWeight: 400 }}>{t("ps.locGetting")}</b>}
+            </span>
+            <span><Lock size={12} /> {t("ps.ownerPrivate")}</span>
           </p>
         )}
       </div>
@@ -222,13 +231,15 @@ function Solved({ incident, ft, onClose }) {
   }
   return (
     <div data-testid="incident-resolved">
-      <div className="glass card-pad center" style={{ padding: 22 }}>
-        <span className="ps-ok-dot"><CheckCircle2 size={30} color="#fff" /></span>
-        <h2 style={{ fontSize: 23, margin: "10px 0 4px" }}>{t("ps.f.solvedTitle")}</h2>
-        <p className="muted" style={{ fontSize: 13.5, lineHeight: 1.5 }}>{who}</p>
+      <div className="glass" style={{ padding: "12px 14px", borderRadius: 16, display: "flex", alignItems: "center", gap: 12 }}>
+        <span className="ps-ok-dot" style={{ width: 44, height: 44 }}><CheckCircle2 size={26} color="#fff" /></span>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ fontSize: 20, margin: 0 }}>{t("ps.f.solvedTitle")}</h2>
+          <p className="muted" style={{ fontSize: 13, lineHeight: 1.4, margin: "2px 0 0" }}>{who}</p>
+        </div>
       </div>
       {ft ? (
-        <div className="glass card-pad" style={{ padding: 16, marginTop: 14 }} data-testid="scan-feedback">
+        <div className="glass card-pad" style={{ padding: 14, marginTop: 10 }} data-testid="scan-feedback">
           <div style={{ fontSize: 16, fontWeight: 800, textAlign: "center", marginBottom: 12 }}>{t("ps.f.satisfied")}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <button type="button" className={`ps-choice ${satisfied === true ? "ps-choice-yes" : ""}`} aria-pressed={satisfied === true}
@@ -238,6 +249,13 @@ function Solved({ incident, ft, onClose }) {
           </div>
           {satisfied === true && (
             <div style={{ borderTop: "1px solid var(--panel-brd)", marginTop: 14, paddingTop: 12, textAlign: "center" }}>
+              {/* Happy with us: one tap takes the person straight to our WhatsApp. */}
+              {chat && (
+                <a className="btn btn-block ps-wa-btn" style={{ marginBottom: 12 }} href={`https://wa.me/${chat}?text=${encodeURIComponent(t("ps.f.waText"))}`}
+                  target="_blank" rel="noopener noreferrer" onClick={() => { if (stars && !busy) send(); }} data-testid="feedback-yes-whatsapp">
+                  <MessageCircle size={18} /> {t("ps.f.chatWa")}
+                </a>
+              )}
               <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>{t("ps.f.rateUs")}</div>
               <Stars value={stars} onPick={setStars} />
               <div className="muted" style={{ fontSize: 13, marginTop: 6, minHeight: 18 }} data-testid="feedback-star-label">
