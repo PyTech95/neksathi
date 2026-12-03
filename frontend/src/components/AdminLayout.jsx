@@ -9,7 +9,7 @@ import AdminSearch from "@/components/AdminSearch";
 import PanelShell from "@/components/PanelShell";
 import SetOwnPassword from "@/components/SetOwnPassword";
 import {
-  LayoutDashboard, Users, QrCode, Truck, Store, CreditCard, Tags as TagsIcon, Building2, BellRing,
+  LayoutDashboard, Users, QrCode, Truck, Store, CreditCard, Tags as TagsIcon, Building2, BellRing, Bell,
   ShieldAlert, Phone, MessageSquare, Inbox, Mail, HardDrive, Smartphone, UserCog, Lock, Wallet, Banknote,
   SlidersHorizontal, Gift, Newspaper, ShieldCheck, Handshake, Siren, Activity, Star,
 } from "lucide-react";
@@ -37,6 +37,7 @@ const GROUPS = [
     { to: "/admin/settings", label: "Commission and referral", icon: SlidersHorizontal, perm: "super" },
   ] },
   { title: "Safety", items: [
+    { to: "/admin/alerts", label: "Alerts", icon: Bell, perm: ["dashboard", "safety"] },
     { to: "/admin/incidents", label: "Incidents", icon: BellRing, perm: "safety" },
     { to: "/admin/intruder", label: "Intruder captures", icon: ShieldAlert, perm: "safety" },
     { to: "/admin/calls", label: "Call logs", icon: Phone, perm: "safety" },

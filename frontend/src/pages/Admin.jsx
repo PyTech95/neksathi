@@ -4,7 +4,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
-import { saveFile } from "@/lib/files";
+import { ALERT_KEYS } from "@/lib/alertTypes";
 import QuickTiles from "@/components/QuickTiles";
 import AdminSetup from "@/components/AdminSetup";
 import { QrCode as QrCodeIcon, Truck as TruckIcon, Store as StoreIcon, Tag as TagIcon, Gift as GiftIcon, Users as UsersIcon } from "lucide-react";
@@ -14,7 +14,7 @@ import {
   Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip,
 } from "recharts";
 import {
-  Users, Car, Bell, ShieldAlert, Siren, Video, Download, Filter, QrCode, Store, CreditCard,
+  Users, Car, Bell, ShieldAlert, Siren, Video, QrCode, Store, CreditCard,
   Phone, MessageSquare, Truck, Tags as TagsIcon, RefreshCw, Radio, UserPlus, Wallet, Clock,
   MapPin, X, TriangleAlert, PackageCheck, FileWarning, LifeBuoy, ChevronRight, CalendarDays,
 } from "lucide-react";
@@ -32,12 +32,6 @@ function dayKeys(n) {
 }
 const short = (day) => day.slice(8) + "/" + day.slice(5, 7);  // DD/MM
 
-const ALERT_KEYS = [
-  ["emergency", "#ff3b5c", "Emergency"], ["wrong_parking", "#f5a524", "Wrong parking"], ["theft", "#e92546", "Theft"],
-  ["fire", "#f97316", "Fire"], ["towing", "#a855f7", "Towing"], ["speed_alert", "#38bdf8", "Overspeed"],
-  ["accident", "#fb7185", "Accident"], ["sos_video", "#34d399", "SOS video"], ["found", "#22c55e", "Tag found"],
-  ["card_message", "#c084fc", "Card message"],
-];
 const PIPELINE = [["paid", "Paid"], ["generating", "QR generating"], ["printed", "Printed"], ["shipped", "Shipped"], ["out_for_delivery", "Out for delivery"]];
 const STOCK = [["available", "Available", "#38bdf8"], ["with_dealers", "With dealers", "#f5a524"], ["activated", "Activated", "#22c55e"], ["blocked", "Blocked", "#a1a1aa"]];
 
@@ -78,8 +72,6 @@ const SectionTitle = ({ children }) => (
   <h2 style={{ fontSize: 12, margin: "4px 0 10px", color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", fontWeight: 800 }}>{children}</h2>
 );
 
-const th = { padding: "8px 10px", fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: ".04em" };
-const td = { padding: "12px 10px" };
 
 export default function Admin() {
   const nav = useNavigate();
@@ -88,12 +80,6 @@ export default function Admin() {
   const [updated, setUpdated] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [sosList, setSosList] = useState(null);     // null = closed
-  // alerts table
-  const [alerts, setAlerts] = useState([]);
-  const [aType, setAType] = useState("");
-  const [aDays, setADays] = useState(30);
-  const [aq, setAq] = useState("");
-  const [exporting, setExporting] = useState(false);
   const timer = useRef(null);
 
   const loadDashboard = useCallback(async () => {
@@ -105,18 +91,8 @@ export default function Admin() {
     finally { setRefreshing(false); }
   }, []);
 
-  const loadAlerts = async (type = aType, days = aDays, query = aq) => {
-    const p = new URLSearchParams();
-    if (type) p.set("type", type);
-    p.set("days", days);
-    if (query) p.set("q", query);
-    try { setAlerts((await api.get(`/admin/alerts?${p.toString()}`)).data.results || []); }
-    catch { setAlerts([]); }
-  };
-
   useEffect(() => {
     loadDashboard();
-    loadAlerts();
     timer.current = setInterval(loadDashboard, 60000);   // auto-refresh every 60s
     return () => { if (timer.current) clearInterval(timer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,17 +102,6 @@ export default function Admin() {
     setSosList([]);
     try { setSosList((await api.get("/admin/sos-events?days=30&limit=100")).data.results || []); }
     catch { setSosList([]); }
-  };
-
-  const exportCSV = async () => {
-    setExporting(true);
-    try {
-      const p = new URLSearchParams();
-      if (aType) p.set("type", aType);
-      p.set("days", aDays);
-      const res = await api.get(`/admin/alerts/export?${p.toString()}`, { responseType: "blob" });
-      await saveFile(new Blob([res.data], { type: "text/csv" }), `neksathi-alerts-${aDays}d.csv`, { mime: "text/csv" });
-    } finally { setExporting(false); }
   };
 
   const u = data?.user_numbers, b = data?.business, s = data?.safety;
@@ -195,17 +160,6 @@ export default function Admin() {
           </div>
         </div>
 
-        <QuickTiles title="What do you want to do?" testid="admin-quick" tiles={[
-          { to: "/admin/qr", Icon: QrCodeIcon, title: "Make QR stickers", sub: "For company stock or a distributor", primary: true, tid: "quick-qr" },
-          { to: "/admin/orders", Icon: TruckIcon, title: "QR orders", sub: "Print, dispatch and track", tid: "quick-orders" },
-          { to: "/admin/dealers", Icon: StoreIcon, title: "Distributors", sub: "Add one, see stock and sales", tid: "quick-dealers" },
-          { to: "/admin/plans", Icon: TagIcon, title: "Plans and prices", sub: "Vehicle, tag and safety plans", tid: "quick-plans" },
-          { to: "/admin/packs", Icon: GiftIcon, title: "Create a pack", sub: "Several plans at one price", tid: "quick-packs" },
-          { to: "/admin/users", Icon: UsersIcon, title: "Customers", sub: "Find a user, see what they have", tid: "quick-users" },
-        ]} />
-
-        <AdminSetup />
-
         {/* active SOS — stays in red at the top until acknowledged */}
         {activeSos.length > 0 && (
           <div className="glass card-pad" data-testid="active-sos-banner" onClick={openSos} role="button"
@@ -218,6 +172,66 @@ export default function Admin() {
             <ChevronRight size={18} color="#ff3b5c" />
           </div>
         )}
+
+        {/* ---- trends: first thing on the dashboard ---- */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+          <SectionTitle>Trends</SectionTitle>
+          <div className="admin-seg" data-testid="range-switch">
+            {[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([v, l]) => (
+              <button key={v} type="button" className={range === v ? "on" : ""} onClick={() => setRange(v)} data-testid={`range-${v}`}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-2" style={{ marginBottom: 24, gap: 16 }}>
+          <Panel title="New users per day" testid="chart-new-users">
+            <ResponsiveContainer width="100%" height={210}>
+              <AreaChart data={newUsers} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} /><YAxis allowDecimals={false} tick={TICK} width={32} />
+                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} />
+                <Area type="monotone" dataKey="v" name="New users" stroke={RED} strokeWidth={2} fill="rgba(233,37,70,.22)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </Panel>
+          <Panel title="Active users per day" testid="chart-active-users">
+            <ResponsiveContainer width="100%" height={210}>
+              <LineChart data={activeUsers} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} /><YAxis allowDecimals={false} tick={TICK} width={32} />
+                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} />
+                <Line type="monotone" dataKey="v" name="Active users" stroke="#38bdf8" strokeWidth={2} dot={range <= 7} />
+              </LineChart>
+            </ResponsiveContainer>
+          </Panel>
+          <Panel title="Alerts per day, by type" testid="chart-alerts">
+            <ResponsiveContainer width="100%" height={210}>
+              <BarChart data={alertsByDay} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} /><YAxis allowDecimals={false} tick={TICK} width={32} />
+                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} cursor={{ fill: "rgba(127,127,127,.12)" }} />
+                {ALERT_KEYS.map(([k, c, label]) => <Bar key={k} dataKey={k} name={label} stackId="a" fill={c} />)}
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+          <Panel title="Orders and revenue per day" note="bars: orders · line: ₹" testid="chart-orders">
+            <ResponsiveContainer width="100%" height={210}>
+              <ComposedChart data={ordersRevenue} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} />
+                <YAxis yAxisId="l" allowDecimals={false} tick={TICK} width={32} /><YAxis yAxisId="r" orientation="right" tick={TICK} width={46} />
+                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} cursor={{ fill: "rgba(127,127,127,.12)" }} />
+                <Bar yAxisId="l" dataKey="orders" name="Orders" fill="#f5a524" radius={[4, 4, 0, 0]} />
+                <Line yAxisId="r" type="monotone" dataKey="revenue" name="Revenue ₹" stroke="#16a34a" strokeWidth={2} dot={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </Panel>
+        </div>
+        <QuickTiles title="What do you want to do?" testid="admin-quick" tiles={[
+          { to: "/admin/qr", Icon: QrCodeIcon, title: "Make QR stickers", sub: "For company stock or a distributor", primary: true, tid: "quick-qr" },
+          { to: "/admin/orders", Icon: TruckIcon, title: "QR orders", sub: "Print, dispatch and track", tid: "quick-orders" },
+          { to: "/admin/dealers", Icon: StoreIcon, title: "Distributors", sub: "Add one, see stock and sales", tid: "quick-dealers" },
+          { to: "/admin/plans", Icon: TagIcon, title: "Plans and prices", sub: "Vehicle, tag and safety plans", tid: "quick-plans" },
+          { to: "/admin/packs", Icon: GiftIcon, title: "Create a pack", sub: "Several plans at one price", tid: "quick-packs" },
+          { to: "/admin/users", Icon: UsersIcon, title: "Customers", sub: "Find a user, see what they have", tid: "quick-users" },
+        ]} />
+
+        <AdminSetup />
 
         {/* ---- users ---- */}
         <SectionTitle>Users</SectionTitle>
@@ -291,7 +305,7 @@ export default function Admin() {
         {/* ---- safety & system ---- */}
         <SectionTitle>Safety &amp; system</SectionTitle>
         <div className="grid grid-4 admin-cards" style={{ marginBottom: 26, gap: 14 }}>
-          <Stat icon={<Bell size={18} />} label="Alerts (24 hours)" value={num(s?.alerts_24h_total)} color="#f5a524" testid="card-alerts" />
+          <Stat icon={<Bell size={18} />} label="Alerts (24 hours)" value={num(s?.alerts_24h_total)} color="#f5a524" testid="card-alerts" onClick={() => nav("/admin/alerts")} />
           <Stat icon={<FileWarning size={18} />} label="Open incidents" value={num(s?.open_incidents)} color="#fb7185" testid="card-incidents" onClick={() => nav("/admin/incidents")} />
           <Stat icon={<ShieldAlert size={18} />} label="Intruder captures today" value={num(s?.intruder_today)} color="#ff3b5c" testid="card-intruder" onClick={() => nav("/admin/intruder")} />
           <Stat icon={<LifeBuoy size={18} />} label="Open support tickets" value={num(s?.open_tickets)} color="#38bdf8" testid="card-tickets" onClick={() => nav("/admin/support")} />
@@ -301,55 +315,7 @@ export default function Admin() {
           <Stat icon={<MapPin size={18} />} label="Tag found scans (24 hours)" value={num(s?.alerts_24h_by_type?.found)} color="#16a34a" testid="card-found" />
         </div>
 
-        {/* ---- trends ---- */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-          <SectionTitle>Trends</SectionTitle>
-          <div className="admin-seg" data-testid="range-switch">
-            {[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([v, l]) => (
-              <button key={v} type="button" className={range === v ? "on" : ""} onClick={() => setRange(v)} data-testid={`range-${v}`}>{l}</button>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-2" style={{ marginBottom: 16, gap: 16 }}>
-          <Panel title="New users per day" testid="chart-new-users">
-            <ResponsiveContainer width="100%" height={210}>
-              <AreaChart data={newUsers} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} /><YAxis allowDecimals={false} tick={TICK} width={32} />
-                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} />
-                <Area type="monotone" dataKey="v" name="New users" stroke={RED} strokeWidth={2} fill="rgba(233,37,70,.22)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel title="Active users per day" testid="chart-active-users">
-            <ResponsiveContainer width="100%" height={210}>
-              <LineChart data={activeUsers} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} /><YAxis allowDecimals={false} tick={TICK} width={32} />
-                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} />
-                <Line type="monotone" dataKey="v" name="Active users" stroke="#38bdf8" strokeWidth={2} dot={range <= 7} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel title="Alerts per day, by type" testid="chart-alerts">
-            <ResponsiveContainer width="100%" height={210}>
-              <BarChart data={alertsByDay} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} /><YAxis allowDecimals={false} tick={TICK} width={32} />
-                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} cursor={{ fill: "rgba(127,127,127,.12)" }} />
-                {ALERT_KEYS.map(([k, c, label]) => <Bar key={k} dataKey={k} name={label} stackId="a" fill={c} />)}
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel title="Orders and revenue per day" note="bars: orders · line: ₹" testid="chart-orders">
-            <ResponsiveContainer width="100%" height={210}>
-              <ComposedChart data={ordersRevenue} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={GRID} /><XAxis dataKey="day" tick={TICK} minTickGap={14} />
-                <YAxis yAxisId="l" allowDecimals={false} tick={TICK} width={32} /><YAxis yAxisId="r" orientation="right" tick={TICK} width={46} />
-                <Tooltip contentStyle={TIP} labelStyle={TIP_LABEL} cursor={{ fill: "rgba(127,127,127,.12)" }} />
-                <Bar yAxisId="l" dataKey="orders" name="Orders" fill="#f5a524" radius={[4, 4, 0, 0]} />
-                <Line yAxisId="r" type="monotone" dataKey="revenue" name="Revenue ₹" stroke="#16a34a" strokeWidth={2} dot={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </Panel>
-        </div>
+        {/* ---- right now: QR stock and alerts by type ---- */}
         <div className="grid grid-2" style={{ marginBottom: 26, gap: 16 }}>
           <Panel title="QR stock" note="right now" testid="chart-qr-stock">
             <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
@@ -387,44 +353,6 @@ export default function Admin() {
               ))}
             </div>
           </Panel>
-        </div>
-
-        {/* ---- alerts table ---- */}
-        <div className="glass card-pad" style={{ padding: 20 }} data-testid="admin-alerts-section">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: 20 }}><Bell size={17} style={{ verticalAlign: "-3px" }} /> Alerts</h2>
-            <button className="btn btn-primary btn-sm" onClick={exportCSV} disabled={exporting} data-testid="export-csv-btn"><Download size={15} /> {exporting ? "Exporting…" : "Export CSV"}</button>
-          </div>
-          <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
-            <Filter size={16} className="muted" />
-            <select className="input" style={{ maxWidth: 180 }} value={aType} onChange={(e) => { setAType(e.target.value); loadAlerts(e.target.value, aDays, aq); }} data-testid="alert-type-filter">
-              <option value="">All types</option>
-              {ALERT_KEYS.map(([k, , label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-            <select className="input" style={{ maxWidth: 150 }} value={aDays} onChange={(e) => { setADays(Number(e.target.value)); loadAlerts(aType, Number(e.target.value), aq); }} data-testid="alert-days-filter">
-              <option value={1}>Last 24 hours</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={0}>All time</option>
-            </select>
-            <input className="input" style={{ maxWidth: 200 }} placeholder="Search vehicle number" value={aq} onChange={(e) => { setAq(e.target.value); loadAlerts(aType, aDays, e.target.value); }} data-testid="alert-plate-filter" />
-          </div>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}>
-                <th style={th}>Vehicle / item</th><th style={th}>Type</th><th style={th}>Note</th><th style={th}>When</th><th style={th}>Notified</th>
-              </tr></thead>
-              <tbody>
-                {alerts.length === 0 && <tr><td style={td} colSpan={5}><span className="muted">No alerts for this filter.</span></td></tr>}
-                {alerts.map((a) => (
-                  <tr key={a.id} data-testid={`admin-alert-${a.id}`} style={{ borderTop: "1px solid var(--panel-brd)" }}>
-                    <td style={td}>{a.number_plate}</td>
-                    <td style={td}><span className="chip" style={{ padding: "2px 8px", fontSize: 11 }}>{String(a.type || "").replace(/_/g, " ")}</span></td>
-                    <td style={td} className="muted">{a.scanner_note || "—"}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap" }} className="muted">{a.created_at ? new Date(a.created_at).toLocaleString() : "—"}</td>
-                    <td style={td}>{a.contact_channels_count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
       </div>
 

@@ -23,8 +23,8 @@ const FILTERS = [
 ];
 const SOURCE = { direct: "Direct online", referral: "Referral", dealer: "Distributor" };
 
-const th = { padding: "10px 12px", fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: ".05em", color: "var(--muted)", whiteSpace: "nowrap" };
-const td = { padding: "12px", whiteSpace: "nowrap" };
+const th = { padding: "10px 10px", fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: ".05em", color: "var(--muted)", whiteSpace: "nowrap" };
+const td = { padding: "12px 10px", whiteSpace: "nowrap" };
 
 export default function AdminUsers() {
   const [params] = useSearchParams();
@@ -106,7 +106,7 @@ export default function AdminUsers() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
               <thead>
                 <tr style={{ background: "rgba(233,37,70,.04)" }}>
-                  <th style={th}>Name</th><th style={th}>Email</th><th style={th}>Phone</th><th style={th}>Came from</th><th style={th}>Plan</th><th style={th}>Valid till</th><th style={th}>Created</th><th style={th}>Vehicles</th><th style={th}>Status</th><th style={th}></th>
+                  <th style={th}>Name</th><th style={th}>Email</th><th style={th}>Phone</th><th style={th}>Came from</th><th style={th}>Plan</th><th style={th}>Valid till</th><th style={th}>Created</th><th style={th}>Vehicles</th><th style={th} className="nk-stick-end-2">Status</th><th style={th} className="nk-stick-end"></th>
                 </tr>
               </thead>
               <tbody>
@@ -117,7 +117,7 @@ export default function AdminUsers() {
                 ) : users.map((u) => (
                   <tr key={u.id} data-testid={`user-row-${u.email || u.id}`} style={{ borderTop: "1px solid var(--panel-brd)" }}>
                     <td style={{ ...td, fontWeight: 700 }}><Link to={`/admin/users/${u.id}`} style={{ color: "inherit", textDecoration: "underline", textDecorationColor: "rgba(233,37,70,.45)", textUnderlineOffset: 3 }} data-testid={`admin-user-open-${u.id}`}>{u.name}</Link>{u.is_admin && <span className="pill pill-danger" style={{ marginLeft: 8, padding: "1px 7px", fontSize: 10 }}>admin</span>}</td>
-                    <td style={td} className="muted">{u.email || "—"}</td>
+                    <td style={{ ...td, maxWidth: 210, overflow: "hidden", textOverflow: "ellipsis" }} className="muted" title={u.email || undefined}>{u.email || "—"}</td>
                     <td style={td} className="muted">{u.phone || "—"}</td>
                     <td style={td}>{u.source ? (
                       <button type="button" className="tap-area" onClick={() => openChain(u)} data-testid={`admin-user-source-${u.id}`} title="See who referred this customer and whom they referred"
@@ -129,10 +129,10 @@ export default function AdminUsers() {
                     <td style={td} className="muted">{u.plan_expires_at ? new Date(u.plan_expires_at).toLocaleDateString() : "—"}</td>
                     <td style={td} className="muted">{u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}</td>
                     <td style={td}>{u.vehicles}</td>
-                    <td style={td}>{u.suspended ? <span style={{ color: "var(--danger)", fontWeight: 700 }}>Suspended</span> : <span style={{ color: "var(--ok)", fontWeight: 700 }}>Active</span>}</td>
-                    <td style={td}>
+                    <td style={td} className="nk-stick-end-2">{u.suspended ? <span style={{ color: "var(--danger)", fontWeight: 700 }}>Suspended</span> : <span style={{ color: "var(--ok)", fontWeight: 700 }}>Active</span>}</td>
+                    <td style={td} className="nk-stick-end">
                       {!u.is_admin && (
-                        <button className="btn btn-ghost btn-sm" onClick={() => toggleSuspend(u)} data-testid={`suspend-${u.email || u.id}`}>
+                        <button className="btn btn-ghost btn-sm" style={{ width: "100%", justifyContent: "center", paddingLeft: 8, paddingRight: 8 }} onClick={() => toggleSuspend(u)} data-testid={`suspend-${u.email || u.id}`}>
                           {u.suspended ? <><CheckCircle2 size={14} /> Reactivate</> : <><Ban size={14} color="#ff3b5c" /> Suspend</>}
                         </button>
                       )}

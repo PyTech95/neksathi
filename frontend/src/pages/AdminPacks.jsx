@@ -3,7 +3,7 @@
 // the website and on "Buy a QR" in the app; the customer adds it in one tap and
 // pays the pack price. Only plans that are on sale can go in a pack.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Gift, Plus, Pencil, Trash2, Star, Loader2, X, Minus } from "lucide-react";
+import { Gift, Plus, Pencil, Trash2, Star, Loader2, X, Minus, ChevronDown } from "lucide-react";
 import api from "@/lib/api";
 import AdminModal from "@/components/AdminModal";
 import PlanTabs from "@/components/PlanTabs";
@@ -24,6 +24,8 @@ export default function AdminPacks() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [pickOpen, setPickOpen] = useState(false);   // the "Add items" list is open
+  const [picked, setPicked] = useState([]);          // items ticked in that list
 
   const load = useCallback(async () => {
     const r = await api.get("/admin/packs").then((x) => x.data?.items || []).catch(() => []);
@@ -47,21 +49,26 @@ export default function AdminPacks() {
   const productOf = (it) => products.find((p) => p.value === (it.kind === "service" ? `service:${it.plan_id}` : `${it.kind}:${it.type}`));
   const planOf = (it) => productOf(it)?.plans.find((p) => p.id === it.plan_id);
 
-  const openCreate = () => { setEditing(null); setErr(""); setForm({ ...empty, items: [] }); };
+  const closePick = () => { setPickOpen(false); setPicked([]); };
+  const openCreate = () => { setEditing(null); setErr(""); closePick(); setForm({ ...empty, items: [] }); };
   const openEdit = (p) => {
-    setEditing(p); setErr("");
+    setEditing(p); setErr(""); closePick();
     setForm({ name: p.name || "", description: p.description || "", price_rupees: String((p.price_cents || 0) / 100),
       items: p.items.map((it) => ({ kind: it.kind, type: it.type, plan_id: it.plan_id, qty: it.qty })),
       active: p.active !== false, popular: !!p.popular, sort: p.sort || 0 });
   };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const setItem = (i, patch) => setForm((f) => ({ ...f, items: f.items.map((it, n) => (n === i ? { ...it, ...patch } : it)) }));
-  const addItem = (value) => {
-    const p = products.find((x) => x.value === value);
-    if (!p) return;
-    const plan = p.plans.find((x) => x.popular) || p.plans[0];
-    setForm((f) => ({ ...f, items: [...f.items, { kind: p.kind, type: p.type, plan_id: plan.id, qty: 1 }] }));
+  // Add every ticked item in one go, each with its most popular (or first) plan.
+  const addPicked = () => {
+    const rows = products.filter((p) => picked.includes(p.value)).map((p) => {      // in the order of the list
+      const plan = p.plans.find((x) => x.popular) || p.plans[0];
+      return { kind: p.kind, type: p.type, plan_id: plan.id, qty: 1 };
+    });
+    if (rows.length) setForm((f) => ({ ...f, items: [...f.items, ...rows] }));
+    closePick();
   };
+  const togglePick = (value) => setPicked((l) => (l.includes(value) ? l.filter((v) => v !== value) : [...l, value]));
   const itemsTotal = form ? form.items.reduce((s, it) => s + (planOf(it)?.price_cents || 0) * it.qty, 0) : 0;
   const packPrice = form ? Math.round(Number(form.price_rupees || 0) * 100) : 0;
   const saving = Math.max(0, itemsTotal - packPrice);
@@ -155,7 +162,7 @@ export default function AdminPacks() {
             <div className="field"><label>Short line (optional)</label><input className="input" value={form.description} onChange={set("description")} maxLength={280} placeholder="e.g. Car, keys and family safety together" data-testid="pack-description" /></div>
 
             <div className="field" data-testid="pack-items"><label>What is in the pack</label>
-              {form.items.length === 0 && <p className="muted" style={{ fontSize: 12.5, margin: "0 0 8px" }}>Nothing yet. Choose the first item below.</p>}
+              {form.items.length === 0 && <p className="muted" style={{ fontSize: 12.5, margin: "0 0 8px" }}>Nothing yet. Tap "Add items" below and tick what goes in this pack.</p>}
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {form.items.map((it, i) => {
                   const prod = productOf(it); const plan = planOf(it);
@@ -181,15 +188,41 @@ export default function AdminPacks() {
                   );
                 })}
               </div>
-              <select className="input" style={{ marginTop: 8 }} value="" onChange={(e) => addItem(e.target.value)} aria-label="Add an item" data-testid="pack-add-item">
-                <option value="">+ Add an item…</option>
-                {groups.map((g) => (
-                  <optgroup key={g} label={g}>
-                    {products.filter((p) => p.group === g && !(p.kind === "service" && form.items.some((it) => it.kind === "service" && it.plan_id === p.plans[0].id)))
-                      .map((p) => <option key={p.value} value={p.value}>{p.label} · {p.plans.length > 1 ? `from ${rupee(Math.min(...p.plans.map((x) => x.price_cents)))}` : rupee(p.plans[0].price_cents)}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              {products.length > 0 && (
+                <button type="button" className="btn btn-ghost" style={{ marginTop: 8, width: "100%", justifyContent: "space-between" }} onClick={() => (pickOpen ? closePick() : setPickOpen(true))} aria-expanded={pickOpen} data-testid="pack-add-item">
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Plus size={16} /> Add items</span>
+                  <ChevronDown size={16} style={{ transform: pickOpen ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
+                </button>
+              )}
+              {pickOpen && (
+                <div className="glass" style={{ marginTop: 8, padding: 10, borderRadius: 12 }} data-testid="pack-pick-list">
+                  <p className="muted" style={{ fontSize: 12.5, margin: "0 0 6px" }}>Tick everything you want in this pack, then tap Add.</p>
+                  <div style={{ maxHeight: 280, overflowY: "auto" }}>
+                    {groups.map((g) => {
+                      const list = products.filter((p) => p.group === g && !(p.kind === "service" && form.items.some((it) => it.kind === "service" && it.plan_id === p.plans[0].id)));
+                      if (!list.length) return null;
+                      return (
+                        <div key={g} role="group" aria-label={g}>
+                          <div style={{ fontWeight: 700, fontSize: 13, margin: "8px 0 2px" }}>{g}</div>
+                          {list.map((p) => (
+                            <label key={p.value} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 6px", minHeight: 38, cursor: "pointer", borderRadius: 8, background: picked.includes(p.value) ? "rgba(233,37,70,.10)" : undefined }}>
+                              <input type="checkbox" style={{ width: 18, height: 18, flex: "0 0 auto", accentColor: "#e92546" }} checked={picked.includes(p.value)} onChange={() => togglePick(p.value)} data-testid={`pack-pick-${p.value}`} />
+                              <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflowWrap: "anywhere" }}>{p.label}</span>
+                              <span className="muted" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{p.plans.length > 1 ? `from ${rupee(Math.min(...p.plans.map((x) => x.price_cents)))}` : rupee(p.plans[0].price_cents)}</span>
+                            </label>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    <button type="button" className="btn btn-primary btn-sm" style={{ flex: "1 1 140px" }} disabled={!picked.length} onClick={addPicked} data-testid="pack-pick-add">
+                      <Plus size={14} /> {picked.length ? `Add ${picked.length} ${picked.length === 1 ? "item" : "items"}` : "Add"}
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={closePick} data-testid="pack-pick-cancel">Cancel</button>
+                  </div>
+                </div>
+              )}
               {!products.length && <small className="muted" style={{ fontSize: 12 }}>No plan is on sale yet. Make plans first (Vehicle QR plans, Tag QR plans or Safety services).</small>}
             </div>
 

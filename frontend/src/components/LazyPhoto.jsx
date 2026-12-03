@@ -2,8 +2,11 @@
 // opens quickly even when every row has a picture.
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
+import PhotoView from "@/components/PhotoView";
 
-export default function LazyPhoto({ url, field = "photo_base64", alt = "", style, empty = "No photo" }) {
+// `whole`: show the full picture (never cropped) in a box of `style.height`,
+// and open it full screen on a tap.
+export default function LazyPhoto({ url, field = "photo_base64", alt = "", style, empty = "No photo", whole = false, testid = "photo" }) {
   const ref = useRef(null);
   const [src, setSrc] = useState(null);
   const [state, setState] = useState("wait");      // wait | loading | done | none
@@ -19,6 +22,7 @@ export default function LazyPhoto({ url, field = "photo_base64", alt = "", style
     io.observe(el);
     return () => io.disconnect();
   }, [url, field, state]);
+  if (state === "done" && whole) return <PhotoView src={src} alt={alt || "Photo"} testid={testid} height={style?.height} />;
   if (state === "done") return <img src={src} alt={alt} style={style} />;
   return <div ref={ref} className="muted" style={{ ...style, background: "rgba(127,127,127,.12)", display: "grid", placeItems: "center", fontSize: 13 }}>{state === "none" ? empty : "Loading photo…"}</div>;
 }

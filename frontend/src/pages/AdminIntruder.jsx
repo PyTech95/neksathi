@@ -74,8 +74,8 @@ export default function AdminIntruder() {
             {data.items.map((ev) => (
               <div key={ev.id} data-testid={`admin-intruder-${ev.id}`} className="glass" style={{ padding: 14, borderRadius: 14 }}>
                 {ev.has_photo ? (
-                  <LazyPhoto url={`/admin/intruder-events/${ev.id}/photo`} alt="intruder" style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10 }} />
-                ) : <div style={{ height: 180, borderRadius: 10, background: "rgba(127,127,127,.12)", display: "grid", placeItems: "center" }} className="muted">No photo</div>}
+                  <LazyPhoto url={`/admin/intruder-events/${ev.id}/photo`} alt="Intruder photo" whole testid={`admin-intruder-photo-${ev.id}`} style={{ width: "100%", height: 300, borderRadius: 12 }} />
+                ) : <div style={{ height: 300, borderRadius: 12, background: "rgba(127,127,127,.12)", display: "grid", placeItems: "center" }} className="muted">No photo</div>}
                 <div style={{ fontWeight: 700, marginTop: 10, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}><ShieldAlert size={15} color="#e92546" /> {ev.attempt_count} attempts · {ev.device_name}{ev.triggered_lock && <span className="pill pill-danger" style={{ padding: "1px 7px" }}><Lock size={11} /> locked</span>}</div>
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Owner: {ev.owner_name || "—"} {ev.owner_phone ? `· ${ev.owner_phone}` : ""}</div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{dt(ev.created_at)}</div>

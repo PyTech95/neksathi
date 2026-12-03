@@ -903,3 +903,12 @@ html[data-theme="light"] svg.neon { color: #e92546; background: none; -webkit-ba
   .ns-wrap-xs .ns-title { min-width: calc(100% - 66px) !important; }   /* the row sets min-width in its own style */
   .ns-wrap-xs .ns-pill { margin-left: 58px; }
 }
+
+/* Wide admin tables: the last two columns (status and the action button) stay
+   in view while the other columns scroll sideways, so the button is never cut off. */
+@media (min-width: 900px) {
+  .nk-stick-end, .nk-stick-end-2 { position: sticky; z-index: 1; background: var(--bg-2); }
+  .nk-stick-end { right: 0; width: 138px; min-width: 138px; max-width: 138px; box-sizing: border-box; }
+  .nk-stick-end-2 { right: 138px; }
+  thead .nk-stick-end, thead .nk-stick-end-2 { background: linear-gradient(rgba(233, 37, 70, .04), rgba(233, 37, 70, .04)), var(--bg-2); }
+}

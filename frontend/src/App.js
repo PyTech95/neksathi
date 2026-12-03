@@ -54,6 +54,7 @@ import Incidents from "@/pages/Incidents";
 import AdminQR from "@/pages/AdminQR";
 import AdminDealers from "@/pages/AdminDealers";
 import AdminIncidents from "@/pages/AdminIncidents";
+import AdminAlerts from "@/pages/AdminAlerts";
 import OtpLogin from "@/pages/OtpLogin";
 import ForgotPassword from "@/pages/ForgotPassword";
 import AdminOtpSettings from "@/pages/AdminOtpSettings";
@@ -347,6 +348,7 @@ function Shell() {
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />
             <Route path="/admin/orders" element={<AdminOrders />} />
             <Route path="/admin/incidents" element={<AdminIncidents />} />
+            <Route path="/admin/alerts" element={<AdminAlerts />} />
             <Route path="/admin/plans" element={<AdminPlans />} />
             <Route path="/admin/tag-plans" element={<AdminTagPlans />} />
             <Route path="/admin/service-plans" element={<AdminServicePlans />} />

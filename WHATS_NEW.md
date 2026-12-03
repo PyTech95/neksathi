@@ -1,3 +1,11 @@
+# December 2026: five admin panel changes
+
+- **Packs:** "Add items" now opens a list with checkboxes. Tick several items and add them in one tap (before, one item at a time).
+- **Alerts:** the alerts table has its own page (Safety → Alerts, `/admin/alerts`) and is no longer at the bottom of the Dashboard. The "Alerts (24 hours)" card on the Dashboard opens it.
+- **Dashboard:** Trends (the four charts with Today / 7 days / 30 days) is the first thing on the page. An active SOS still shows in red above it.
+- **Users:** the Status column and the Suspend button stay in view on a wide table, so the button is never cut off. A long email is shortened with "…" (the full email shows on hover).
+- **Intruder captures:** every photo shows whole (never cropped) in a taller box, and a tap opens it full screen.
+
 # December 2026: third full check before the report
 
 All pages and flows were run again on the real server with a test database: API journeys (0 failures), 153 read endpoints, 341 access checks, 21 hand-driven steps, all 99 app screens in English and in Hindi + dark on the smallest phone, and 104 screens on 22 device sizes. One thing was found and fixed: on a 280 px folded phone the Alerts page scrolled 2 px sideways when an alert title had a long vehicle number (the title wraps now).
