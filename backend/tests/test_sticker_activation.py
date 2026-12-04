@@ -2,9 +2,11 @@
 
 Every sticker has its own QR. A car takes two (front, back), a bike two and, if
 wanted, the helmet, a tag one or two. A distributor sells from the boxes given
-to them. A customer who scans the stickers themselves sends a request: the
-distributor whose box they came in accepts it (the plan price leaves their
-wallet) or rejects it; the admin sees every request and can do the same.
+to them. A customer who scans the stickers themselves sends a request. Stickers
+from a distributor's box: that distributor accepts it (the plan price leaves
+their wallet) or rejects it; the admin sees these and can do the same. Stickers
+straight from Nek Sathi's stock: the admin accepts or rejects, and says whether
+the plan is already paid or the customer pays in the app.
 """
 import asyncio
 
@@ -238,9 +240,9 @@ def test_what_a_customer_may_not_ask_for(db):
     s = _stock(db, n=12, give=("V1", "V9"), box_size=4)                 # 0-3 Ajit, 4-7 Far Away, 8-11 company stock
     assert _err(lambda: _ask(CUST, [s[0]]))[0] == 422                   # a car needs two
     code, msg = _err(lambda: _ask(CUST, [s[0], s[4]]))
-    assert code == 409 and "same shop" in msg                           # two shops' stickers on one car
+    assert code == 409 and "same place" in msg                          # two shops' stickers on one car
     code, msg = _err(lambda: _ask(CUST, [s[0], s[8]]))
-    assert code == 409 and "Activate my QR" in msg                      # company stock is not approved by a distributor
+    assert code == 409 and "same place" in msg                          # one from a shop, one from Nek Sathi's stock
     assert _err(lambda: _ask(CUST, [s[0], s[0]]))[0] == 409
     assert _err(lambda: _ask(CUST, [s[0], "NS-0000-999999"]))[0] == 404
     assert _err(lambda: _ask(CUST, [s[0], s[1]], number_plate=""))[0] == 422
@@ -281,16 +283,177 @@ def test_with_the_wallet_rule_off_accepting_charges_nothing(db):
     assert done["request"]["status"] == "approved" and done["wallet_balance_paise"] is None
 
 
-def test_company_stock_stickers_are_claimed_directly_and_can_be_two(db):
-    s = _stock(db, n=6, give=(), box_size=6)                            # all in company stock
-    f = run(ct.qr_find(value=s[0], user=CUST))
-    assert f["ok"] and f["needs_approval"] is False
-    out = run(sp.qr_claim(ClaimIn(serial_no=s[0], product_type="vehicle", payload={"number_plate": "dl1cab1234"},
-                                  extra_serials=[f"https://neksathi.in/claim/{s[1]}"]), user=CUST))
-    assert out["ok"] and out["stickers"] == 2
-    a, b = _inv(db, s[0]), _inv(db, s[1])
-    assert a["status"] == b["status"] == "assigned" and b["linked_qr_id"] == a["qr_id"] == out["qr_id"]
-    assert run(sp.public_claim_preview(s[1]))["qr_id"] == out["qr_id"]
-    # a second sticker that is not free is refused and nothing is taken
-    code, _ = _err(lambda: run(sp.qr_claim(ClaimIn(serial_no=s[2], product_type="vehicle", payload={"number_plate": "DL2"}, extra_serials=[s[1]]), user=CUST2)))
-    assert code == 409 and _inv(db, s[2])["status"] == "unclaimed" and run(db.vehicles.count_documents({})) == 1
+# --------------------------------------------------------------------------- stickers straight from Nek Sathi: the admin answers
+ADMINS = [{"id": "A1", "name": "Asha Admin", "is_admin": True},
+          {"id": "A2", "name": "Stock Desk", "is_admin": True, "admin_role": "staff", "admin_perms": ["qr"]},
+          {"id": "A3", "name": "Support Desk", "is_admin": True, "admin_role": "staff", "admin_perms": ["support"]},
+          {"id": "A4", "name": "Gone", "is_admin": True, "suspended": True}]
+
+
+def _direct_stock(db):
+    """Stickers 0-3 are in Ajit's box, 4-7 and 8-11 are Nek Sathi's own stock (two boxes)."""
+    run(db.users.insert_many([dict(a) for a in ADMINS]))
+    return _stock(db, n=12, give=("V1",), box_size=4)
+
+
+def test_stickers_straight_from_nek_sathi_wait_for_the_admin(db):
+    s = _direct_stock(db)
+    run(W.credit("dealer", "V1", 100000, "admin_credit"))
+    f = run(ct.qr_find(value=s[4], user=CUST))
+    assert f["ok"] and f["needs_approval"] is True and f["source"] == "direct" and f["shop"] is None
+    assert run(ct.qr_find(value=s[0], user=CUST))["source"] == "distributor"
+    assert run(sp.public_claim_preview(s[4]))["needs_approval"] is True
+    code, msg = _err(lambda: run(sp.qr_claim(ClaimIn(serial_no=s[4], product_type="vehicle", payload={"number_plate": "DL1"},
+                                                     extra_serials=[s[5]]), user=CUST)))
+    assert code == 409 and "after approval" in msg and _inv(db, s[4])["status"] == "unclaimed"      # no way around the approval
+    r = _ask(CUST, [f"https://neksathi.in/claim/{s[4]}", s[5]])
+    assert r["status"] == "pending" and r["source"] == "direct" and r["stickers"] == 2 and r["plan_price_paise"] == 59900
+    saved = run(db.activation_requests.find_one({"id": r["id"]}))
+    assert saved["vendor_id"] is None and saved["source"] == "direct"
+    # the admins who look after the stickers are told; no distributor is
+    assert sorted(db.pushed[-1][0]) == ["A1", "A2"] and "Rakesh wants to activate DL01AB1234" in db.pushed[-1][1]["message"]
+    assert db.pushed[-1][1]["action_url"] == "/admin/qr?tab=asks"
+    # nothing is active and the stickers are kept for this request
+    assert run(db.vehicles.count_documents({})) == 0 and _inv(db, s[4])["status"] == "unclaimed" and _inv(db, s[4])["hold_request_id"] == r["id"]
+    assert run(ct.qr_find(value=s[5], user=CUST2))["reason"] == "waiting"
+    assert _err(lambda: _ask(CUST2, [s[4], s[6]]))[0] == 409
+    assert any("waiting for Nek Sathi (the admin) to accept" in t["text"] for t in run(pk.packet_history(value=s[5], _=ADMIN))["timeline"])
+    # a distributor neither sees it nor can answer it
+    assert run(act.dealer_activations(user=DEALER)) == {"items": [], "pending": 0}
+    assert _err(lambda: run(act.dealer_activation_accept(r["id"], act.AcceptIn(), user=DEALER)))[0] == 404
+    assert _err(lambda: run(act.dealer_activation_reject(r["id"], act.RejectIn(), user=DEALER)))[0] == 404
+    # the admin sees the two sides apart
+    r2 = _ask(CUST2, [s[0], s[1]], number_plate="UP16BT4410")          # this one is from Ajit's box
+    lst = run(act.admin_activations(_=ADMIN))
+    assert (lst["pending"], lst["pending_direct"], lst["pending_distributor"]) == (2, 1, 1)
+    assert [x["vendor_name"] for x in lst["by_distributor"]] == ["Ajit Auto"]
+    direct = run(act.admin_activations(_=ADMIN, source="direct"))["items"]
+    assert [x["id"] for x in direct] == [r["id"]] and direct[0]["source"] == "direct" and direct[0]["vendor_name"] is None
+    assert direct[0]["customer_phone"] == "+919811100001" and direct[0]["serials"] == [s[4], s[5]]
+    assert [x["id"] for x in run(act.admin_activations(_=ADMIN, source="distributor"))["items"]] == [r2["id"]]
+    # the admin must say how the plan is paid
+    code, msg = _err(lambda: run(act.admin_activation_accept(r["id"], act.AcceptIn(), admin=ADMIN)))
+    assert code == 422 and "how the plan is paid" in msg
+    assert run(db.activation_requests.find_one({"id": r["id"]}))["status"] == "pending" and run(db.vehicles.count_documents({})) == 0
+    done = run(act.admin_activation_accept(r["id"], act.AcceptIn(paid=True), admin=ADMIN))
+    assert done["ok"] and done["request"]["status"] == "approved" and done["request"]["plan_paid"] is True
+    assert done["request"]["answered_by"] == "Asha Admin" and done["wallet_balance_paise"] is None
+    v = run(db.vehicles.find_one({"id": done["request"]["vehicle_id"]}))
+    assert v["owner_id"] == "C1" and v["number_plate"] == "DL01AB1234" and v["plan_status"] == "active" and v["plan_name"] == "Car 1 year"
+    assert v["assigned_by"] == "admin" and "vendor_id" not in v and v["qr_ordered"] is True
+    a, b = _inv(db, s[4]), _inv(db, s[5])
+    assert a["status"] == b["status"] == "assigned" and "hold_request_id" not in a and "hold_request_id" not in b
+    assert b["linked_qr_id"] == a["qr_id"] == v["qr_id"] and "linked_qr_id" not in a and (a["slot"], b["slot"]) == ("front", "back")
+    assert a["assigned_to_user_id"] == b["assigned_to_user_id"] == "C1" and a["item_id"] == v["id"]
+    assert run(sp.public_claim_preview(s[5])) == {"status": "assigned", "product_type": "vehicle", "qr_id": v["qr_id"]}
+    assert run(W.balance("dealer", "V1")) == 100000                     # no distributor's wallet is touched
+    assert db.pushed[-1][0] == ["C1"] and db.pushed[-1][1]["title"] == "Your QR is active"
+    h = run(pk.packet_history(value=s[5], _=ADMIN))
+    assert h["packet"]["item"]["label"] == "DL01AB1234" and h["packet"]["customer"]["name"] == "Rakesh"
+    assert any("Request of Rakesh for DL01AB1234 accepted by Asha Admin (plan paid to Nek Sathi)" in t["text"] for t in h["timeline"])
+    mine = run(act.activation_mine(user=CUST))["items"][0]
+    assert mine["status"] == "approved" and mine["needs_payment"] is False and mine["vehicle_id"] == v["id"]
+    assert _err(lambda: run(act.admin_activation_accept(r["id"], act.AcceptIn(paid=True), admin=ADMIN)))[0] == 409      # answered once
+    lst = run(act.admin_activations(_=ADMIN))
+    assert (lst["pending"], lst["pending_direct"], lst["pending_distributor"]) == (1, 0, 1)
+    # the other request is still the distributor's: the admin may answer for them, with that distributor's wallet
+    done2 = run(act.admin_activation_accept(r2["id"], act.AcceptIn(), admin=ADMIN))
+    assert done2["request"]["source"] == "distributor" and run(W.balance("dealer", "V1")) == 100000 - 59900 + done2["commission_paise"]
+
+
+def test_admin_accepts_and_the_customer_pays_in_the_app(db):
+    s = _direct_stock(db)
+    r = _ask(CUST, [s[4], s[5]])
+    done = run(act.admin_activation_accept(r["id"], act.AcceptIn(paid=False), admin=ADMIN))
+    assert done["request"]["status"] == "approved" and done["request"]["plan_paid"] is False
+    v = run(db.vehicles.find_one({"id": done["request"]["vehicle_id"]}))
+    assert v["owner_id"] == "C1" and "plan_status" not in v and "plan_expires_at" not in v and "paid_mode" not in v
+    assert _inv(db, s[4])["status"] == "assigned" and _inv(db, s[5])["linked_qr_id"] == v["qr_id"]
+    push = db.pushed[-1]
+    assert push[0] == ["C1"] and push[1]["title"] == "Your QR is approved" and push[1]["action_url"] == "/activate"
+    assert "Pay \u20b9599 in the app to start Car 1 year" in push[1]["message"]
+    mine = run(act.activation_mine(user=CUST))
+    assert mine["pending"] == 0 and mine["items"][0]["needs_payment"] is True and mine["items"][0]["plan_price_paise"] == 59900
+    assert mine["items"][0]["plan_id"] == "P99" and mine["items"][0]["vehicle_id"] == v["id"]
+    run(cm._activate_plan(v["id"], run(db.plans.find_one({"id": "P99"}))))       # the customer paid in the app
+    assert run(act.activation_mine(user=CUST))["items"][0]["needs_payment"] is False
+    assert run(act.activation_mine(user=CUST2)) == {"items": [], "pending": 0}
+
+
+def test_direct_request_reject_cancel_tag_and_what_is_refused(db):
+    s = _direct_stock(db)
+    r = _ask(CUST, [s[4], s[5]])
+    out = run(act.admin_activation_reject(r["id"], act.RejectIn(reason="Not sold by us"), admin=ADMIN))
+    assert out["request"]["status"] == "rejected" and "hold_request_id" not in _inv(db, s[4]) and _inv(db, s[4])["status"] == "unclaimed"
+    assert db.pushed[-1][0] == ["C1"] and db.pushed[-1][1]["message"].endswith("Contact Nek Sathi support.")
+    r2 = _ask(CUST2, [s[4], s[5]], number_plate="UP16BT4410")          # free again: asked for by someone else
+    assert run(act.activation_cancel(r2["id"], user=CUST2)) == {"ok": True} and "hold_request_id" not in _inv(db, s[5])
+    assert run(act.admin_activations(_=ADMIN))["pending"] == 0
+    # one from a shop and one from Nek Sathi cannot go on one car
+    code, msg = _err(lambda: _ask(CUST, [s[0], s[4]]))
+    assert code == 409 and "same place" in msg and run(db.qr_inventory.count_documents({"hold_request_id": {"$exists": True}})) == 0
+    # a tag takes one sticker; a bike two and the helmet
+    t = _ask(CUST, [s[6]], kind="tag", tag_type="bag", item_name="School bag", plan_id="TB")
+    done = run(act.admin_activation_accept(t["id"], act.AcceptIn(paid=True), admin=ADMIN))
+    tag = run(db.tags.find_one({"id": done["request"]["tag_id"]}))
+    assert tag["owner_id"] == "C1" and tag["name"] == "School bag" and tag["plan_status"] == "active" and _inv(db, s[6])["slot"] == "main"
+    b = _ask(CUST, [s[8], s[9], s[10]], vehicle_type="bike", plan_id="PBK", number_plate="DL5SAB1234")
+    run(act.admin_activation_accept(b["id"], act.AcceptIn(paid=True), admin=ADMIN))
+    assert [_inv(db, x)["slot"] for x in (s[8], s[9], s[10])] == ["front", "back", "helmet"]
+    # a digital card and a sticker made for an organisation need no approval: they are not sent as a request
+    run(db.qr_inventory.update_one({"serial_no": s[7]}, {"$set": {"intended_type": "card"}}))
+    run(db.qr_inventory.update_one({"serial_no": s[11]}, {"$set": {"intended_type": "tag", "org_id": "ORG1", "org_name": "Sunrise School"}}))
+    assert run(ct.qr_find(value=s[7], user=CUST))["needs_approval"] is False and run(ct.qr_find(value=s[11], user=CUST))["source"] is None
+    assert run(sp.public_claim_preview(s[11]))["needs_approval"] is False
+    code, msg = _err(lambda: _ask(CUST, [s[11]], kind="tag", tag_type="bag", item_name="Aarav's bag", plan_id="TB"))
+    assert code == 409 and "organisation" in msg and "hold_request_id" not in _inv(db, s[11])
+    got = run(sp.qr_claim(ClaimIn(serial_no=s[11], product_type="tag", payload={"name": "Aarav", "tag_type": "kid"}), user=CUST))
+    assert got["ok"] and run(db.tags.find_one({"id": got["id"]}))["org_id"] == "ORG1"       # an organisation's tag: at once, as before
+
+
+def test_a_failed_accept_leaves_nothing_half_done(db, monkeypatch):
+    s = _direct_stock(db)
+    r = _ask(CUST, [s[4], s[5]])
+
+    async def boom(*a, **k):
+        raise RuntimeError("database went away")
+    real = cm._activate_plan
+    monkeypatch.setattr(cm, "_activate_plan", boom)
+    with pytest.raises(RuntimeError):
+        run(act.admin_activation_accept(r["id"], act.AcceptIn(paid=True), admin=ADMIN))
+    assert run(db.vehicles.count_documents({})) == 0 and run(db.activation_requests.find_one({"id": r["id"]}))["status"] == "pending"
+    for x in (s[4], s[5]):
+        i = _inv(db, x)
+        assert i["status"] == "unclaimed" and i["hold_request_id"] == r["id"] and i["assigned_to_user_id"] is None
+        assert "item_id" not in i and "linked_qr_id" not in i and "slot" not in i
+    monkeypatch.setattr(cm, "_activate_plan", real)
+    # the box went to a distributor while the customer was waiting: the admin is told what to do
+    run(pk.box_give(_inv(db, s[4])["box_no"], pk.GiveIn(vendor_id="V9"), admin=ADMIN))
+    code, msg = _err(lambda: run(act.admin_activation_accept(r["id"], act.AcceptIn(paid=True), admin=ADMIN)))
+    assert code == 409 and "now with a distributor" in msg and run(db.vehicles.count_documents({})) == 0
+    assert run(act.admin_activation_reject(r["id"], act.RejectIn(), admin=ADMIN))["request"]["status"] == "rejected"
+    again = _ask(CUST, [s[4], s[5]])                                    # sent again, it goes to that distributor
+    assert again["source"] == "distributor" and run(act.dealer_activations(user=OTHER))["pending"] == 1
+
+
+def test_old_stock_that_kept_only_the_distributors_name_still_goes_to_that_distributor(db):
+    s = _direct_stock(db)
+    run(W.credit("dealer", "V1", 100000, "admin_credit"))
+    run(db.qr_inventory.update_many({"serial_no": {"$in": [s[4], s[5]]}},
+                                    {"$set": {"status": "sold", "sold_to_vendor": "Ajit Auto", "sold_vendor_id": None}}))
+    f = run(ct.qr_find(value=s[4], user=CUST))
+    assert f["source"] == "distributor" and f["shop"] == "Ajit Auto"
+    r = _ask(CUST, [s[4], s[5]])
+    assert r["source"] == "distributor" and run(act.dealer_activations(user=DEALER))["pending"] == 1
+    assert run(act.dealer_activation_accept(r["id"], act.AcceptIn(), user=DEALER))["request"]["status"] == "approved"
+
+
+def test_the_admin_menu_and_dashboard_count_who_is_waiting(db, monkeypatch):
+    from app.routers.admin import content as ac
+    monkeypatch.setattr(ac, "db", db)
+    s = _direct_stock(db)
+    _ask(CUST, [s[4], s[5]])
+    _ask(CUST2, [s[0], s[1]], number_plate="UP16BT4410")
+    _ask(CUST2, [s[2], s[3]], number_plate="UP16BT4411")
+    box = run(ac.admin_inbox_summary(_=ADMIN))
+    assert box["approvals_direct"] == 1 and box["approvals_distributor"] == 2

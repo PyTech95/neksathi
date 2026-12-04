@@ -575,7 +575,12 @@ async def admin_inbox_summary(_: dict = Depends(require_admin)):
     to_print = await db.qr_orders.count_documents({"paid": True, "status": {"$in": ["paid", "generating"]}, "refunded": {"$ne": True}})
     ship_attention = await db.qr_orders.count_documents({"shipment.attention": True, "status": {"$ne": "delivered"}})
     new_feedback = await db.scan_feedback.count_documents({"seen": {"$ne": True}})
+    # customers waiting for a yes to activate their stickers: Nek Sathi's own stock (the admin answers) and distributors' stock
+    waiting = {"status": {"$in": ["pending", "working"]}}
+    approvals_direct = await db.activation_requests.count_documents({**waiting, "vendor_id": None})
+    approvals_distributor = await db.activation_requests.count_documents({**waiting, "vendor_id": {"$ne": None}})
     return {"open_tickets": open_tickets, "new_enquiries": new_enquiries, "total": open_tickets + new_enquiries,
+            "approvals_direct": approvals_direct, "approvals_distributor": approvals_distributor,
             "pending_withdrawals": pending_withdrawals, "new_partners": new_partners,
             "orders_to_print": to_print, "ship_attention": ship_attention, "orders_todo": to_print + ship_attention,
             "new_feedback": new_feedback}

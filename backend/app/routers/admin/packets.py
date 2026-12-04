@@ -628,7 +628,10 @@ async def packet_history(value: str = "", _: dict = Depends(require_admin)):
         rq = await db.activation_requests.find_one({"id": d["hold_request_id"]})
         if rq:
             add(rq.get("created_at"), f'{rq.get("user_name") or "A customer"} asked to activate it for '
-                                      f'{rq.get("number_plate") or rq.get("item_name") or "an item"}: waiting for {rq.get("vendor_name") or "the distributor"} to accept')
+                                      f'{rq.get("number_plate") or rq.get("item_name") or "an item"}: waiting for '
+                                      f'{(rq.get("vendor_name") or "the distributor") if rq.get("vendor_id") else "Nek Sathi (the admin)"} to accept')
+    # stickers straight from Nek Sathi's stock that the admin accepted for a customer
+    direct = None if (ar or d.get("order_id")) else await db.activation_requests.find_one({"inv_ids": d["id"], "status": "approved", "vendor_id": None})
     if ar:
         vend = await db.vendors.find_one({"id": ar.get("vendor_id")}, {"name": 1}) if ar.get("vendor_id") else None
         sale = {"by": (vend or {}).get("name"), "plan_name": ar.get("plan_name"), "payment_mode": ar.get("payment_mode")}
@@ -639,6 +642,9 @@ async def packet_history(value: str = "", _: dict = Depends(require_admin)):
             add(d["assigned_at"], f'Sold and activated by {sale["by"]} to {who}{what}{(" · " + sale["plan_name"]) if sale.get("plan_name") else ""}')
         elif d.get("order_id"):
             add(d["assigned_at"], f'Used for the online order of {who}{what} by {d.get("order_by_name") or "admin"}')
+        elif direct:
+            paid = "plan paid to Nek Sathi" if direct.get("plan_paid") else "the customer pays for the plan in the app"
+            add(d["assigned_at"], f'Request of {who}{what} accepted by {direct.get("answered_by_name") or "admin"} ({paid})')
         else:
             add(d["assigned_at"], f'Activated by {who}{what}' + (f' (packet was in the stock of {d["sold_to_vendor"]})' if d.get("sold_to_vendor") else ""))
     t.sort(key=lambda x: (x["at"].replace(tzinfo=timezone.utc) if getattr(x["at"], "tzinfo", None) is None else x["at"]))

@@ -314,7 +314,7 @@ async def withdrawable(vendor_id: str) -> int:
 
 # ---------------------------------------------------------------- customers
 async def record_customer_payment(user_id: str, amount_paise: int, *, cash: bool, ref: dict, idem: str,
-                                  note: Optional[str] = None) -> None:
+                                  note: Optional[str] = None, paid_to: Optional[str] = None) -> None:
     """Show a plan payment in the customer's own wallet history: the money comes
     in (paid online, or cash to the distributor) and goes out for the plan, so
     the balance does not change."""
@@ -322,7 +322,7 @@ async def record_customer_payment(user_id: str, amount_paise: int, *, cash: bool
     if not user_id or amount <= 0:
         return
     got = await credit("customer", user_id, amount, "cash_payment" if cash else "online_payment",
-                       note=("Paid in cash to the distributor" if cash else "Paid online"), ref=ref,
+                       note=(paid_to or ("Paid in cash to the distributor" if cash else "Paid online")), ref=ref,
                        idem_key=f"{idem}:in")
     if got is None:
         return        # already recorded

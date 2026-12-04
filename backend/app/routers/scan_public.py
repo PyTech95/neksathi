@@ -244,11 +244,14 @@ async def public_claim_preview(serial_no: str):
     if d["status"] == "printing":
         # Not received from the press yet: to the person scanning it is a sticker that cannot be used.
         return {"status": "blocked", "serial_no": d["serial_no"], "not_ready": True}
+    from app.services.stock_qr import approval_source, sticker_owner
     return {
         "status": d["status"], "serial_no": d["serial_no"],
         "batch_label": d.get("batch_label"),
         "intended_type": d.get("intended_type"),
         "org_name": d.get("org_name"),
+        # a vehicle or tag sticker from stock: it is sent for approval in "Activate my QR", not claimed here
+        "needs_approval": bool(approval_source(d, await sticker_owner(db, d))),
     }
 
 
@@ -271,10 +274,13 @@ async def qr_claim(body: ClaimIn, user: dict = Depends(current_user)):
         raise HTTPException(status_code=409, detail="This sticker cannot be used. Please contact the shop or Nek Sathi support.")
     if d.get("hold_request_id"):
         raise HTTPException(status_code=409, detail="This sticker is already waiting for approval.")
-    if d.get("sold_vendor_id"):
-        # A sticker from a distributor's box is activated only after that distributor
-        # accepts it (POST /me/activations); nothing is set up here.
-        raise HTTPException(status_code=409, detail="This sticker is activated after approval. Update the Nek Sathi app and send it for approval.")
+    from app.services.stock_qr import approval_source, sticker_owner
+    if approval_source(d, await sticker_owner(db, d)):
+        # A vehicle or tag sticker from stock is activated only after a yes: from the
+        # distributor whose box it came in, or from the admin for Nek Sathi's own stock
+        # (POST /me/activations). Nothing is set up here. Digital cards and stickers
+        # made for an organisation's members are still claimed at once.
+        raise HTTPException(status_code=409, detail="This sticker is activated after approval. Update the Nek Sathi app, open \"Activate my QR\" and send it for approval.")
     p = body.payload or {}
     new_qr = d["qr_id"]
     new_doc_id = new_id()

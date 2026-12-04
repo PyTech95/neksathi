@@ -20,7 +20,7 @@ from app.db import db
 from app.routers import commerce as C
 from app.security import current_user
 from app.services import wallet as W
-from app.services.stock_qr import read_value
+from app.services.stock_qr import read_value, approval_source, sticker_owner
 from app.utils import new_id, now_utc
 
 router = APIRouter()
@@ -260,10 +260,13 @@ async def qr_find(value: str = "", user: dict = Depends(current_user)):
         return {"ok": False, "reason": status, "message": FIND_MSG[status], "serial_no": inv.get("serial_no")}
     if inv.get("hold_request_id"):
         return {"ok": False, "reason": "waiting", "message": FIND_MSG["waiting"], "serial_no": inv.get("serial_no")}
-    vendor = await db.vendors.find_one({"id": inv.get("sold_vendor_id")}, {"name": 1}) if inv.get("sold_vendor_id") else None
+    vendor_id = await sticker_owner(db, inv)
+    vendor = await db.vendors.find_one({"id": vendor_id}, {"name": 1}) if vendor_id else None
+    source = approval_source(inv, vendor_id)
     return {"ok": True, "serial_no": inv.get("serial_no"), "status": status,
-            # from a distributor's box: it is activated after that distributor accepts the request
-            "needs_approval": bool(inv.get("sold_vendor_id")),
+            # A vehicle or tag sticker is activated after a yes: from the distributor whose box it
+            # came in ("distributor"), or from the admin for Nek Sathi's own stock ("direct").
+            "needs_approval": bool(source), "source": source,
             "intended_type": inv.get("intended_type"), "intended_subtype": inv.get("intended_subtype"),
             "shop": (vendor or {}).get("name"),
             "org_name": inv.get("org_name")}

@@ -200,7 +200,7 @@ def test_history_of_a_sticker(db):
 def test_void_stickers_can_never_be_used(db):
     j = _job()
     items = run(db.qr_inventory.find({}).sort("seq", 1).to_list(None))
-    run(sp.qr_claim(ClaimIn(serial_no=items[0]["serial_no"], product_type="vehicle", payload={"number_plate": "DL1"}), user=CUST))
+    run(db.qr_inventory.update_one({"id": items[0]["id"]}, {"$set": {"status": "assigned"}}))      # already on a vehicle
     r = run(pk.packets_void(pk.VoidIn(serials=[items[0]["serial_no"], items[1]["serial_no"].lower(), "NS-0000-999999"], note="spoiled at the press"), admin=ADMIN))
     assert r["voided"] == [items[1]["serial_no"]] and r["skipped"] == [items[0]["serial_no"], "NS-0000-999999"]
     assert run(find_stock_qr(db, items[1]["serial_no"], "V1"))[1][0] in (403, 409)

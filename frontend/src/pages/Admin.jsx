@@ -85,9 +85,12 @@ export default function Admin() {
   const [sosList, setSosList] = useState(null);     // null = closed
   const { user: me } = useAuth();                   // SOS videos are for the Super Admin only
   const timer = useRef(null);
+  const [ap, setAp] = useState({ direct: 0, distributor: 0 });   // customers waiting for a yes to activate their stickers
 
   const loadDashboard = useCallback(async () => {
     setRefreshing(true);
+    // counted fresh on every load (the dashboard numbers are up to a minute old): an answered request leaves the notice at once
+    api.get("/admin/inbox/summary").then((r) => setAp({ direct: r.data?.approvals_direct || 0, distributor: r.data?.approvals_distributor || 0 })).catch(() => {});
     try {
       const r = (await api.get("/admin/dashboard")).data;
       setData(r); setUpdated(new Date());
@@ -236,6 +239,19 @@ export default function Admin() {
         ]} />
 
         <AdminSetup />
+
+        {/* ---- customers waiting for a yes to activate their stickers ---- */}
+        {ap.direct + ap.distributor > 0 && (
+          <div className="glass card-pad glass-hover" role="button" tabIndex={0} onClick={() => nav("/admin/qr?tab=asks")} onKeyDown={(e) => { if (e.key === "Enter") nav("/admin/qr?tab=asks"); }}
+            style={{ padding: 16, marginBottom: 18, cursor: "pointer", borderColor: "rgba(233,37,70,.55)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }} data-testid="dash-approvals">
+            <span style={{ width: 38, height: 38, borderRadius: 12, display: "grid", placeItems: "center", color: RED, background: `${RED}22`, flex: "0 0 auto" }}><QrCode size={19} /></span>
+            <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <b style={{ fontSize: 15.5 }}>Pending approval: {num(ap.direct + ap.distributor)} waiting to activate stickers</b>
+              <div className="muted" style={{ fontSize: 13 }}>Direct users: <b style={{ color: "var(--text)" }}>{num(ap.direct)}</b> (you answer) · From distributors: <b style={{ color: "var(--text)" }}>{num(ap.distributor)}</b></div>
+            </div>
+            <span className="btn btn-primary btn-sm">Open <ChevronRight size={14} /></span>
+          </div>
+        )}
 
         {/* ---- users ---- */}
         <SectionTitle>Users</SectionTitle>

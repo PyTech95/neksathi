@@ -3,8 +3,10 @@
 // takes two of them (front and back; a bike may add the helmet), scanned when it
 // is activated. A BOX is a set of stickers with a label: scanning the label gives
 // the box to a distributor, and only that distributor can activate its stickers.
-// A customer who scans stickers themselves waits for the distributor's yes; the
-// admin sees every such request here. One lookup shows the whole life of a sticker.
+// A customer who scans stickers themselves waits for a yes ("Pending approval"):
+// stickers bought straight from Nek Sathi are answered here by the admin, stickers
+// from a distributor's box by that distributor (the admin sees them and can answer
+// for them). One lookup shows the whole life of a sticker.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Boxes, Package, Printer, ScanLine, Search, Send, Store, Undo2, Ban, CheckCircle2, Loader2, Plus, Download, History, AlertTriangle, ChevronRight } from "lucide-react";
@@ -28,6 +30,7 @@ const EVENT_TEXT = { made: "Made", received: "Received from the press", given: "
 const when = (d) => (d ? new Date(d).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const what = (t, s) => [s, { vehicle: "Vehicle QR", tag: "Tag QR", card: "Digital card" }[t] || "Safety QR"].filter(Boolean).join(" · ");
 const errText = (e, fallback) => { const d = e?.response?.data?.detail; return typeof d === "string" ? d : fallback; };
+const rs = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString("en-IN")}`;
 const th = { padding: "8px 10px", fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: ".04em" };
 const td = { padding: "10px" };
 const EMPTY = { product_type: "vehicle", product_subtype: "Car", packets: 200, box_size: 100, label: "" };
@@ -51,8 +54,9 @@ export default function PacketDesk({ vendors = [], onChange }) {
   const [scan, setScan] = useState("");                   // "" | "box" | "packet" | "check"
   const [find, setFind] = useState("");
   const [found, setFound] = useState(null);
-  const [asks, setAsks] = useState({ items: [], pending: 0, by_distributor: [] });   // customers waiting for a yes or a no
+  const [asks, setAsks] = useState({ items: [], pending: 0, pending_direct: 0, pending_distributor: 0, by_distributor: [] });   // customers waiting for a yes or a no
   const [askF, setAskF] = useState("pending");
+  const [accept, setAccept] = useState(null);             // {r, paid}: accepting a request for stickers straight from Nek Sathi
 
   const say = (ok, text) => setNote({ ok, text });
   const loadJobs = useCallback(() => api.get("/admin/qr/print-jobs").then((r) => setJobs(r.data.items || [])).catch(() => setJobs([])), []);
@@ -83,19 +87,28 @@ export default function PacketDesk({ vendors = [], onChange }) {
   // Opened by scanning a box label with the phone camera (…/admin/qr?box=BX-…) or from the search box (?q=NS-…).
   useEffect(() => {
     const b = params.get("box"); const q = params.get("q") || ""; const vend = params.get("vendor") || "";
-    if (b) { setTab("boxes"); openBox(b); } else if (/^NS-/i.test(q)) lookup(q);
+    if (params.get("tab") === "asks") {                     // from the dashboard or a notification: open the tab and bring it into view
+      setTab("asks");
+      setTimeout(() => { try { document.querySelector('[data-testid="pd-tab-asks"]')?.scrollIntoView({ block: "center" }); } catch { /* not needed */ } }, 80);
+    }
+    else if (b) { setTab("boxes"); openBox(b); } else if (/^NS-/i.test(q)) lookup(q);
     else if (vend) { const f = { status: "", q: "", job_id: "", vendor_id: vend }; setTab("boxes"); setBoxF(f); loadBoxes(f); }
   }, [params, openBox, lookup, loadBoxes]);
-  const answer = async (r, yes) => {
-    if (yes && !window.confirm(`Accept for ${r.vendor_name || "the distributor"}?\n\n${r.label} is activated for ${r.customer_name || "the customer"}, and ${r.plan_name} (₹${(r.plan_price_paise / 100).toLocaleString("en-IN")}) is taken from that distributor's wallet.`)) return;
+  // Accept or reject a request. Stickers straight from Nek Sathi (`paid` is given): the admin says how the plan is paid.
+  const answer = async (r, yes, paid) => {
+    const direct = r.source === "direct";
+    if (yes && !direct && !window.confirm(`Accept for ${r.vendor_name || "the distributor"}?\n\n${r.label} is activated for ${r.customer_name || "the customer"}, and ${r.plan_name} (${rs(r.plan_price_paise)}) is taken from that distributor's wallet.`)) return;
     let reason = "";
-    if (!yes) { reason = window.prompt(`Reject the request for ${r.label}? You can write why (the customer is not shown the distributor's name).`, ""); if (reason === null) return; }
+    if (!yes) { reason = window.prompt(`Reject the request for ${r.label}? You can write why${direct ? "" : " (the customer is not shown the distributor's name)"}.`, ""); if (reason === null) return; }
     setBusy(`ask-${r.id}`); setNote(null);
     try {
-      await api.post(`/admin/qr/activations/${r.id}/${yes ? "accept" : "reject"}`, yes ? {} : { reason });
-      say(true, yes ? `${r.label} is activated for ${r.customer_name || "the customer"}.` : `The request for ${r.label} is rejected. Its stickers are free again.`);
+      await api.post(`/admin/qr/activations/${r.id}/${yes ? "accept" : "reject"}`, yes ? (direct ? { paid: !!paid } : {}) : { reason });
+      say(true, !yes ? `The request for ${r.label} is rejected. Its stickers are free again.`
+        : direct && !paid ? `${r.label} is approved for ${r.customer_name || "the customer"}. The plan starts when they pay ${rs(r.plan_price_paise)} in the app.`
+          : `${r.label} is activated for ${r.customer_name || "the customer"}.`);
+      setAccept(null);
       refresh();
-    } catch (e) { say(false, errText(e, "That did not work. Please try again.")); loadAsks(askF); }
+    } catch (e) { say(false, errText(e, "That did not work. Please try again.")); setAccept(null); loadAsks(askF); }
     finally { setBusy(""); }
   };
 
@@ -191,13 +204,13 @@ export default function PacketDesk({ vendors = [], onChange }) {
         <li><b>Make a print job.</b> Say how many stickers and how many go in one box.</li>
         <li><b>Send each box's file to the press.</b> The box label is on top of the sheet, the stickers below it.</li>
         <li><b>Give a box to a distributor.</b> Scan its label and choose the distributor. Only they can activate its stickers.</li>
-        <li><b>Watch the approvals.</b> A customer who scans stickers waits for that distributor to accept.</li>
+        <li><b>Answer the pending approvals.</b> A customer who scans stickers waits for a yes: from you for stickers bought straight from Nek Sathi, from the distributor for stickers out of their box.</li>
       </ol>
 
       {note && <div className="nk-banner" style={{ marginBottom: 12, borderColor: note.ok ? "rgba(16,185,129,.5)" : "rgba(255,59,92,.5)" }} role="status" data-testid="pd-note">{note.ok ? <CheckCircle2 size={18} color="#10b981" /> : <AlertTriangle size={18} color="#ff3b5c" />}<span>{note.text}</span></div>}
 
       <div className="admin-seg" style={{ marginBottom: 14 }} role="tablist">
-        {[["jobs", "Print jobs"], ["boxes", `Boxes${boxes.total ? ` (${boxes.total})` : ""}`], ["asks", `Waiting for approval${asks.pending ? ` (${asks.pending})` : ""}`], ["find", "Find a sticker"]].map(([k, l]) => (
+        {[["jobs", "Print jobs"], ["boxes", `Boxes${boxes.total ? ` (${boxes.total})` : ""}`], ["asks", `Pending approval${asks.pending ? ` (${asks.pending})` : ""}`], ["find", "Find a sticker"]].map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)} data-testid={`pd-tab-${k}`}>{l}</button>
         ))}
       </div>
@@ -276,43 +289,87 @@ export default function PacketDesk({ vendors = [], onChange }) {
         </div>
       )}
 
-      {/* ------------------------------------------------- waiting for approval */}
+      {/* ------------------------------------------------- pending approval: direct users | from distributors */}
       {tab === "asks" && (
         <div data-testid="pd-asks">
-          <p className="muted" style={{ fontSize: 13, marginBottom: 10 }}>A customer scanned stickers from a distributor's box in the app. The distributor accepts (the plan price leaves their wallet) or rejects. You can answer for them here.</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+          <p className="muted" style={{ fontSize: 13, marginBottom: 10 }}>A customer scanned stickers in the app and waits for a yes. Stickers bought straight from Nek Sathi are answered by you. Stickers from a distributor's box are answered by that distributor (the plan price leaves their wallet); you can also answer for them here.</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
             <select className="input" style={{ maxWidth: 200 }} value={askF} onChange={(e) => { setAskF(e.target.value); loadAsks(e.target.value); }} aria-label="Requests" data-testid="pd-ask-status">
               <option value="pending">Waiting</option><option value="approved">Accepted</option><option value="rejected">Rejected</option><option value="">All</option>
             </select>
-            {asks.by_distributor.map((x) => <span key={x.vendor_id || x.vendor_name} className="chip" data-testid={`pd-ask-by-${x.vendor_name}`}>{x.vendor_name}: {x.count} waiting</span>)}
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead><tr style={{ textAlign: "left", color: "var(--muted)" }}><th style={th}>Vehicle or item</th><th style={th}>Customer</th><th style={th}>Distributor</th><th style={th}>Plan</th><th style={th}>Asked</th><th style={th}></th></tr></thead>
-              <tbody>
-                {asks.items.length === 0 && <tr><td style={td} colSpan={6} className="muted">{askF === "pending" ? "Nobody is waiting." : "Nothing here."}</td></tr>}
-                {asks.items.map((r) => (
-                  <tr key={r.id} style={{ borderTop: "1px solid var(--panel-brd)" }} data-testid={`pd-ask-${r.label}`}>
-                    <td style={td}><b>{r.label}</b><div className="muted" style={{ fontSize: 12.5 }}>{r.kind === "tag" ? (r.tag_type || "tag") : (r.vehicle_type || "vehicle")} · {many(r.stickers, "sticker")}</div></td>
-                    <td style={td}>{r.user_id ? <Link to={`/admin/users/${r.user_id}`} className="neon" style={{ fontWeight: 700 }}>{r.customer_name || "Customer"}</Link> : (r.customer_name || "Customer")}<div className="muted" style={{ fontSize: 12.5 }}>{r.customer_phone}</div></td>
-                    <td style={td}>{r.vendor_name || "—"}</td>
-                    <td style={td}>{r.plan_name}<div className="muted" style={{ fontSize: 12.5 }}>₹{(r.plan_price_paise / 100).toLocaleString("en-IN")}</div></td>
-                    <td style={td} className="muted">{when(r.created_at)}</td>
-                    <td style={td}>
-                      {r.status === "pending" ? (
-                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          <button className="btn btn-primary btn-sm" disabled={busy === `ask-${r.id}`} onClick={() => answer(r, true)} data-testid={`pd-ask-accept-${r.label}`}><CheckCircle2 size={13} /> Accept</button>
-                          <button className="btn btn-ghost btn-sm" disabled={busy === `ask-${r.id}`} onClick={() => answer(r, false)} data-testid={`pd-ask-reject-${r.label}`}><Ban size={13} color="#ff3b5c" /> Reject</button>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 330px), 1fr))", gap: 14, alignItems: "start" }}>
+            {[["direct", "Direct users", asks.pending_direct, "Stickers bought straight from Nek Sathi. You accept or reject."],
+              ["distributor", "From distributors", asks.pending_distributor, "Stickers from a distributor's box. They also see these on their own page."]].map(([src, title, waiting, hint]) => {
+              const rows = asks.items.filter((r) => (r.source || "distributor") === src);
+              return (
+                <section key={src} className="glass" style={{ padding: 14, borderRadius: 16, minWidth: 0 }} aria-label={`Pending approval: ${title}`} data-testid={`pd-asks-${src}`}>
+                  <h3 style={{ fontSize: 16, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    {src === "direct" ? <ScanLine size={16} /> : <Store size={16} />} {title}
+                    <span className={`pill ${waiting ? "pill-danger" : "pill-muted"}`} data-testid={`pd-asks-${src}-count`}>{waiting || 0} waiting</span>
+                  </h3>
+                  <p className="muted" style={{ fontSize: 12.5, margin: "4px 0 10px" }}>{hint}</p>
+                  {src === "distributor" && asks.by_distributor.length > 0 && (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                      {asks.by_distributor.map((x) => <span key={x.vendor_id || x.vendor_name} className="chip" data-testid={`pd-ask-by-${x.vendor_name}`}>{x.vendor_name}: {x.count} waiting</span>)}
+                    </div>
+                  )}
+                  {rows.length === 0 && <div className="muted" style={{ fontSize: 13.5, padding: "6px 0" }}>{askF === "pending" ? "Nobody is waiting." : "Nothing here."}</div>}
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {rows.map((r) => (
+                      <div key={r.id} className="glass" style={{ padding: "12px 14px", borderRadius: 14 }} data-testid={`pd-ask-${r.label}`}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
+                          <div style={{ minWidth: 0 }}>
+                            <b style={{ fontSize: 16, overflowWrap: "anywhere" }}>{r.label}</b>
+                            <div className="muted" style={{ fontSize: 12.5 }}>{r.kind === "tag" ? (r.tag_type || "tag") : (r.vehicle_type || "vehicle")} · {many(r.stickers, "sticker")} · {when(r.created_at)}</div>
+                            <div style={{ fontSize: 13.5, marginTop: 4 }}>
+                              {r.user_id ? <Link to={`/admin/users/${r.user_id}`} className="neon" style={{ fontWeight: 700 }}>{r.customer_name || "Customer"}</Link> : (r.customer_name || "Customer")}
+                              {r.customer_phone && <a href={`tel:${r.customer_phone}`} className="muted" style={{ marginLeft: 8, fontSize: 12.5 }}>{r.customer_phone}</a>}
+                            </div>
+                            {src === "distributor" && <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>Distributor: <b style={{ color: "var(--text)" }}>{r.vendor_name || "—"}</b></div>}
+                          </div>
+                          <div style={{ textAlign: "right", fontSize: 13.5, marginLeft: "auto" }}><b>{rs(r.plan_price_paise)}</b><div className="muted" style={{ fontSize: 12.5 }}>{r.plan_name}</div></div>
                         </div>
-                      ) : <span className={`pill ${r.status === "approved" ? "pill-ok" : r.status === "rejected" ? "pill-danger" : "pill-muted"}`}>{r.status_text}{r.answered_by ? ` · ${r.answered_by}` : ""}</span>}
-                      {r.reason && <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>{r.reason}</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        {r.status === "pending" ? (
+                          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                            <button className="btn btn-primary btn-sm" style={{ flex: "1 1 120px" }} disabled={busy === `ask-${r.id}`} onClick={() => (src === "direct" ? setAccept({ r, paid: null }) : answer(r, true))} data-testid={`pd-ask-accept-${r.label}`}>{busy === `ask-${r.id}` ? <Loader2 size={13} className="spin" /> : <CheckCircle2 size={13} />} Accept</button>
+                            <button className="btn btn-ghost btn-sm" style={{ flex: "1 1 100px" }} disabled={busy === `ask-${r.id}`} onClick={() => answer(r, false)} data-testid={`pd-ask-reject-${r.label}`}><Ban size={13} color="#ff3b5c" /> Reject</button>
+                          </div>
+                        ) : (
+                          <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                            <span className={`pill ${r.status === "approved" ? "pill-ok" : r.status === "rejected" ? "pill-danger" : "pill-muted"}`}>{r.status_text}{r.answered_by ? ` · ${r.answered_by}` : ""}</span>
+                            {r.status === "approved" && src === "direct" && <span className="pill pill-muted" data-testid={`pd-ask-paid-${r.label}`}>{r.plan_paid ? "Plan paid to Nek Sathi" : "Customer pays in the app"}</span>}
+                          </div>
+                        )}
+                        {r.reason && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{r.reason}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </div>
+      )}
+
+      {accept && (
+        <AdminModal title={`Accept ${accept.r.label}?`} sub={`${accept.r.customer_name || "Customer"}${accept.r.customer_phone ? ` · ${accept.r.customer_phone}` : ""} · ${accept.r.plan_name} (${rs(accept.r.plan_price_paise)})`} onClose={() => setAccept(null)} width={480} testid="pd-accept-modal">
+          <p style={{ fontSize: 14, marginBottom: 10 }}>Accept only if these stickers were given to this customer by Nek Sathi. How is the plan paid?</p>
+          <div role="radiogroup" aria-label="How the plan is paid" style={{ display: "grid", gap: 8 }}>
+            {[[true, "Already paid to Nek Sathi", "Cash, UPI or bank transfer. The plan starts now.", "pd-ask-paid-yes"],
+              [false, "The customer pays in the app", `The stickers are set up now. The plan starts when the customer pays ${rs(accept.r.plan_price_paise)} in the app.`, "pd-ask-paid-app"]].map(([v, title, text, tid]) => (
+              <button key={tid} type="button" role="radio" aria-checked={accept.paid === v} onClick={() => setAccept({ ...accept, paid: v })} data-testid={tid}
+                style={{ textAlign: "left", font: "inherit", color: "var(--text)", background: "var(--bg-2)", cursor: "pointer", borderRadius: 14, padding: "12px 14px", border: accept.paid === v ? "2px solid #e92546" : "1px solid var(--panel-brd)" }}>
+                <b style={{ display: "block" }}>{title}</b>
+                <span className="muted" style={{ fontSize: 13 }}>{text}</span>
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary" style={{ flex: "1 1 150px" }} disabled={accept.paid === null || busy === `ask-${accept.r.id}`} onClick={() => answer(accept.r, true, accept.paid)} data-testid="pd-ask-confirm">{busy === `ask-${accept.r.id}` ? <Loader2 size={15} className="spin" /> : <CheckCircle2 size={15} />} Accept</button>
+            <button type="button" className="btn btn-ghost" style={{ flex: "1 1 110px" }} onClick={() => setAccept(null)} data-testid="pd-ask-cancel">Cancel</button>
+          </div>
+        </AdminModal>
       )}
 
       {/* --------------------------------------------------------- find a sticker */}

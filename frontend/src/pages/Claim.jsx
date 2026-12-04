@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, Navigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Capacitor } from "@capacitor/core";
@@ -32,6 +32,12 @@ export default function Claim() {
   const [tagForm, setTagForm] = useState({ name: "", tag_type: "kid", description: "", blood_group: "", medical_notes: "", guardian_name: "", guardian_phone: "" });
 
   const isTag = preview?.intended_type === "tag";
+  // A vehicle or tag sticker from stock is activated after approval: that is done on
+  // "Activate my QR" (scan the stickers, say what they are for, pick the plan, send),
+  // in the app and on the website alike. Only a digital card or a sticker made for an
+  // organisation's members is set up on this page.
+  const viaApproval = !!preview?.needs_approval;
+  const activatePath = `/activate?serial=${encodeURIComponent(serial)}`;
 
   useEffect(() => {
     api.get(`/public/claim/${serial}`)
@@ -112,7 +118,16 @@ export default function Claim() {
             </div>
           )}
 
-          {state === "activate" && !offerApp && (
+          {state === "activate" && !offerApp && viaApproval && (user ? <Navigate to={activatePath} replace /> : (
+            <div data-testid="claim-login" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="center"><div className="brand-badge" style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}><QrCode size={26} /></div></div>
+              <h1 className="center" style={{ fontSize: 26, margin: 0 }}>{t("clm.title1")} <span className="neon">{t("clm.title2")}</span></h1>
+              <p className="center muted" style={{ margin: 0 }}>{t("clm.webSub")}</p>
+              <Link className="btn btn-primary btn-block" to={`/otp-login?next=${encodeURIComponent(activatePath)}`} data-testid="claim-login-btn" style={{ minHeight: 54, fontSize: 16 }}><LogIn size={18} /> {t("clm.login")}</Link>
+            </div>
+          ))}
+
+          {state === "activate" && !offerApp && !viaApproval && (
             <div data-testid="claim-activate">
               <div className="center"><div className="brand-badge" style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>{isTag ? <TagIcon size={26} /> : <QrCode size={26} />}</div></div>
               <h1 className="center" style={{ fontSize: 26, marginTop: 14 }}>Activate your <span className="neon">{isTag ? "ID tag" : "QR"}</span></h1>

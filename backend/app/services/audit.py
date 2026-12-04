@@ -26,6 +26,8 @@ _LABELS = [
     ("POST", r"/admin/qr/generate-bulk", "Generated QR codes", None),
     ("POST", r"/admin/qr/assign-dealer", "Gave QR stock to a distributor", None),
     ("POST", rf"/admin/qr/batch/{_ID}/print-ticket", "Opened a sticker print sheet", "batch"),
+    ("POST", rf"/admin/qr/activations/{_ID}/accept", "Accepted a customer's activation request", "activation"),
+    ("POST", rf"/admin/qr/activations/{_ID}/reject", "Rejected a customer's activation request", "activation"),
     ("POST", rf"/admin/qr/{_ID}/block", "Blocked or unblocked a QR", "qr"),
     ("POST", rf"/admin/orders/{_ID}/advance", "Moved an order to the next stage", "order"),
     ("POST", rf"/admin/orders/{_ID}/refund", "Marked an order as refunded", "order"),
@@ -144,6 +146,9 @@ async def _target_name(kind: Optional[str], _id: Optional[str]) -> Optional[str]
             return ((await db.organizations.find_one({"id": _id}, {"name": 1})) or {}).get("name")
         if kind == "withdrawal":
             return ((await db.withdrawals.find_one({"id": _id}, {"vendor_name": 1})) or {}).get("vendor_name")
+        if kind == "activation":
+            r = (await db.activation_requests.find_one({"id": _id}, {"number_plate": 1, "item_name": 1, "user_name": 1})) or {}
+            return " \u00b7 ".join(x for x in (r.get("number_plate") or r.get("item_name"), r.get("user_name")) if x) or None
     except Exception:
         return None
     return None

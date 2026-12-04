@@ -61,6 +61,34 @@ async def stock_owners(db, vendor_id: Optional[str]) -> list:
     return [i for i in (vendor_id, (v or {}).get("parent_vendor_id")) if i]
 
 
+async def sticker_owner(db, inv: Optional[dict]) -> Optional[str]:
+    """The distributor whose stock this sticker is in; None for Nek Sathi's own
+    stock. The oldest rows kept only the distributor's name."""
+    inv = inv or {}
+    if inv.get("sold_vendor_id"):
+        return inv["sold_vendor_id"]
+    name = inv.get("sold_to_vendor")
+    if name and inv.get("status") == "sold":
+        v = await db.vendors.find_one({"name": name}, {"id": 1})
+        return (v or {}).get("id")
+    return None
+
+
+def approval_source(inv: Optional[dict], vendor_id: Optional[str]) -> Optional[str]:
+    """Who says yes before a customer's scan of this sticker becomes an active
+    vehicle or tag:
+      "distributor"  it is in a distributor's stock: that distributor accepts;
+      "direct"       it is Nek Sathi's own stock: the admin accepts;
+      None           no approval: a digital card, or a sticker made for the
+                     members of an organisation (their organisation gave it)."""
+    inv = inv or {}
+    if vendor_id:
+        return "distributor"
+    if (inv.get("intended_type") or "") == "card" or inv.get("org_id"):
+        return None
+    return "direct"
+
+
 async def find_stock_qr(db, raw: Optional[str], vendor_id: Optional[str]) -> tuple[Optional[dict], Optional[tuple[int, str]]]:
     """Returns (inventory item, None) when the sticker may be given out by this
     distributor, else (item or None, (http_status, message)). A sticker can be
