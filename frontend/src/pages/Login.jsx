@@ -4,6 +4,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import SignedOutNote from "@/components/SignedOutNote";
 import { LogIn, Smartphone, Compass } from "lucide-react";
 
 export default function Login() {
@@ -57,6 +58,7 @@ export default function Login() {
         <div className="glass card-pad fade-up" style={{ padding: 32 }}>
           <h1 style={{ fontSize: 30, marginBottom: 6 }}>{t("auth.welcome1")} <span className="neon">{t("auth.welcome2")}</span></h1>
           <p className="muted" style={{ marginBottom: 22 }}>{t("auth.loginSub")}</p>
+          <SignedOutNote />
           {otp && (
             <form onSubmit={submitOtp} data-testid="login-otp-form">
               <p style={{ fontSize: 14, marginBottom: 12 }}>{t("auth.adminOtpSent")} <b>{otp.sent_to}</b></p>

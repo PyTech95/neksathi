@@ -14,7 +14,7 @@ import { openJobFile } from "@/lib/printSheet";
 import AdminModal from "@/components/AdminModal";
 import QrSerialScanner from "@/components/QrSerialScanner";
 
-import { builtinKindRows, kindRows, PRODUCT_NAME } from "@/lib/stickerKinds";
+import { builtinKindRows, kindRows, PRODUCT_NAME, ADD_KIND } from "@/lib/stickerKinds";
 
 // Stickers one item takes when it is activated (a bike's third, for the helmet, is optional).
 const perItem = (type) => (type === "vehicle" ? 2 : 1);
@@ -364,8 +364,11 @@ export default function PacketDesk({ vendors = [], onChange }) {
               </div>
               <div className="field"><label htmlFor="pd-subtype">Kind</label>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <select id="pd-subtype" className="input" style={{ flex: 1, minWidth: 0 }} value={form.product_subtype} onChange={(e) => setForm({ ...form, product_subtype: e.target.value })} data-testid="pd-subtype">
+                  {/* the last entry of the list opens the box for a kind of the admin's own; the kind chosen before stays chosen */}
+                  <select id="pd-subtype" className="input" style={{ flex: 1, minWidth: 0 }} value={form.product_subtype} data-testid="pd-subtype"
+                    onChange={(e) => { if (e.target.value === ADD_KIND) { setKindNew(""); setKindErr(""); } else setForm({ ...form, product_subtype: e.target.value }); }}>
                     {kindList.map((k) => <option key={k.name} value={k.name}>{k.name}</option>)}
+                    <option value={ADD_KIND} data-testid="pd-kind-add-option">+ Add a new kind…</option>
                   </select>
                   <button type="button" className="btn btn-ghost btn-sm" style={{ flex: "0 0 auto" }} onClick={() => { setKindNew(""); setKindErr(""); }} aria-label="Add a kind of your own" title="Add a kind of your own" data-testid="pd-kind-add"><Plus size={16} /></button>
                 </div>

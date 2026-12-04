@@ -20,4 +20,27 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// One sign-in at a time. When this account is signed in on another phone, the
+// server refuses this phone's token with 401 and `code: "signed_in_elsewhere"`.
+// The token is dropped and the app is told (AuthContext signs out; the sign-in
+// screens say why). Nothing is forced to another page from here: a page that
+// needs no account (a scan page) stays where it is.
+export const SIGNED_OUT_KEY = "nk_signed_out";
+export function signedOutElsewhere(error) {
+  return error?.response?.status === 401 && error.response?.data?.code === "signed_in_elsewhere";
+}
+api.interceptors.response.use((r) => r, (error) => {
+  try {
+    const held = localStorage.getItem("nk_token");
+    // only when the refused token is the one still held: a late answer to an
+    // old request must not sign out a sign-in made a moment ago on this phone
+    if (signedOutElsewhere(error) && held && String(error.config?.headers?.Authorization || "") === `Bearer ${held}`) {
+      localStorage.removeItem("nk_token");
+      localStorage.setItem(SIGNED_OUT_KEY, "elsewhere");
+      window.dispatchEvent(new CustomEvent("nk-signed-out"));
+    }
+  } catch (_) { /* storage switched off: the page still gets its error */ }
+  return Promise.reject(error);
+});
+
 export default api;

@@ -101,3 +101,14 @@ export function videoParts(stored) {
   }
   return { mime: "video/webm", base64: text };
 }
+
+// The clip as an address a player can read from memory. (A long data: address
+// does not play on every phone, and one written with a codec list did not play
+// at all.) The caller frees it with URL.revokeObjectURL when the player goes away.
+export function clipUrl(stored) {
+  const { mime, base64 } = videoParts(stored);
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: mime }));
+}

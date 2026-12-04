@@ -14,7 +14,7 @@ from app.config import log
 from app.db import db
 from app.ratelimit import rate_limit
 from app.schemas import AccountDeleteIn, ChangePasswordIn, EmailOtpConfirmIn, EmailOtpRequestIn, ForgotPasswordIn, ForgotVerifyIn, LoginIn, OtpRequestIn, OtpVerifyIn, PhoneOtpConfirmIn, PhoneOtpRequestIn, ProfileUpdate, RegisterIn, ResetPasswordIn, TokenOut, UserOut
-from app.security import canon_phone, create_access_token, current_user, hash_password, is_placeholder_email, to_user_out, verify_password
+from app.security import canon_phone, create_access_token, current_session, current_user, hash_password, is_placeholder_email, to_user_out, verify_password
 from app.services.phone_accounts import find_user_by_phone, merge_phone_duplicates
 from app.services.otp import OTP_TTL_MIN, _consume_email_otp, _consume_phone_otp, _issue_email_otp, _issue_phone_otp, _norm_phone, _otp_live, _otp_provider_mock
 from app.utils import clean, new_id, now_utc
@@ -49,6 +49,18 @@ async def _consume_signup_phone_proof(phone_norm: str) -> bool:
     return verified
 
 
+async def _start_session(user: dict) -> Optional[str]:
+    """A new sign-in on this account: every earlier sign-in of it stops working
+    (see "one sign-in at a time" in app/security.py). Returns the session id for
+    the new token; None for an admin account, which is not held to the rule."""
+    if user.get("is_admin"):
+        return None
+    sid = new_id()
+    await db.users.update_one({"id": user["id"]}, {"$set": {"session_id": sid, "session_at": now_utc()}})
+    user["session_id"] = sid
+    return sid
+
+
 @router.post("/auth/register", response_model=TokenOut)
 @rate_limit("10/hour")
 async def register(request: Request, payload: RegisterIn):
@@ -78,7 +90,7 @@ async def register(request: Request, payload: RegisterIn):
         "source": "direct",        # direct online; becomes "referral" when a code is applied
     }
     await db.users.insert_one(dict(user_doc))
-    token = create_access_token(user_id)
+    token = create_access_token(user_id, await _start_session(user_doc))
     return TokenOut(
         access_token=token,
         user=to_user_out(user_doc),
@@ -111,7 +123,8 @@ async def login(request: Request, payload: LoginIn):
                 "code": "otp_required", "ticket": ticket, "sent_to": _mask_email(user["email"]),
                 "message": "Enter the 6-digit code sent to your email."})
         await _log_admin_login(user, request, ok=True)
-    token = create_access_token(user["id"])
+    # a sign-in here signs this account out everywhere else (not for admin accounts)
+    token = create_access_token(user["id"], await _start_session(user))
     return TokenOut(
         access_token=token,
         user=to_user_out(user),
@@ -179,7 +192,7 @@ async def login_otp(request: Request, payload: LoginOtpIn):
         raise HTTPException(status_code=401, detail="The code is not correct.")
     await db.login_tickets.delete_many({"user_id": user["id"]})
     await _log_admin_login(user, request, ok=True, step="otp")
-    return TokenOut(access_token=create_access_token(user["id"]), user=to_user_out(user))
+    return TokenOut(access_token=create_access_token(user["id"], await _start_session(user)), user=to_user_out(user))
 
 
 @router.get("/auth/me", response_model=UserOut)
@@ -188,11 +201,13 @@ async def me(user: dict = Depends(current_user)):
 
 
 @router.post("/auth/refresh", response_model=TokenOut)
-async def refresh(user: dict = Depends(current_user)):
+async def refresh(session: tuple = Depends(current_session)):
     """Sliding session: exchange a still-valid token for a fresh one. The app
     calls this on every launch, so a user who keeps opening the app within the
-    token window is never silently logged out."""
-    token = create_access_token(user["id"])
+    token window is never silently logged out. The new token belongs to the same
+    sign-in: it is not a new one, and signs nobody out."""
+    user, sid = session
+    token = create_access_token(user["id"], sid)
     return TokenOut(access_token=token, user=to_user_out(user))
 
 
@@ -646,7 +661,8 @@ async def otp_verify(request: Request, payload: OtpVerifyIn):
             await merge_phone_duplicates(user, db)
         except Exception as _e:
             log.warning("merging duplicate phone accounts failed: %s", _e)
-    token = create_access_token(user["id"])
+    # signing in with the OTP here signs this account out on any other phone
+    token = create_access_token(user["id"], await _start_session(user))
     return TokenOut(access_token=token, user=to_user_out(user), is_new=is_new)
 
 

@@ -17,9 +17,11 @@ from fastapi import FastAPI, HTTPException, Request
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import JSONResponse
 
 from app.ratelimit import limiter
 from app.startup import on_startup, on_shutdown
+from app.security import SESSION_REPLACED_CODE, SESSION_REPLACED_TEXT, SessionReplaced
 
 # Domain routers
 from app.routers import (
@@ -37,6 +39,14 @@ app = FastAPI(title="Nek Sathi API")
 # Rate limiting — the exception handler alone enforces limits (no middleware).
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+# One sign-in at a time: a token of an earlier sign-in gets 401 with the reason,
+# so the app can sign out and say why. `detail` stays a plain line for older app
+# versions, which sign out on any 401 at the next start.
+@app.exception_handler(SessionReplaced)
+async def _session_replaced(request, exc):
+    return JSONResponse(status_code=401, content={"detail": SESSION_REPLACED_TEXT, "code": SESSION_REPLACED_CODE})
 
 # ---- Mount every domain router under /api -------------------------------------
 _API_ROUTERS = [

@@ -5,6 +5,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
+import SignedOutNote from "@/components/SignedOutNote";
 import { useOtpAutofill } from "@/lib/otpAutofill";
 import { Smartphone, ArrowRight, ShieldCheck, RotateCw, MessageCircle } from "lucide-react";
 
@@ -82,6 +83,7 @@ export default function OtpLogin() {
         <div className="glass card-pad fade-up" style={{ padding: 32 }}>
           <div className="center"><div className="brand-badge" style={{ width: 52, height: 52, borderRadius: 15, margin: "0 auto" }}><Smartphone size={24} /></div></div>
           <h1 className="center" style={{ fontSize: 28, marginTop: 14 }}>{t("auth.otp.title1")} <span className="neon">{t("auth.otp.title2")}</span></h1>
+          <SignedOutNote />
           <p className="center muted" style={{ marginBottom: 20 }}>{t("auth.otp.sub")}</p>
 
           {step === 1 && (

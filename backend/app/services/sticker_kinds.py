@@ -20,7 +20,7 @@ from typing import Optional
 
 BUILTIN = {
     "vehicle": ["Car", "Two-wheeler / Bike", "Tractor", "Commercial / Truck", "Auto / Rickshaw", "Other"],
-    "tag": ["Pet", "Mobile / Gadget", "Child / Kid", "Elderly / Senior", "Luggage / Bag", "Keys", "Wallet / Documents", "Cycle", "Other"],
+    "tag": ["Pet", "Mobile / Gadget", "Child / Kid", "Elderly / Senior", "Luggage / Bag", "Keys", "Wallet / Documents", "Cycle", "Doorbell", "Other"],
     "card": ["Personal", "Business"],
 }
 MAX_CUSTOM = 40                 # kinds an admin can add for one product
@@ -32,7 +32,7 @@ GENERIC_TAG_TITLE = "Safety QR Tag"
 _TAG_NAME = {
     "person": "Personal", "kid": "Child", "patient": "Patient", "staff": "Staff", "pet": "Pet",
     "bag": "Bag", "luggage": "Luggage", "keys": "Key", "key": "Key", "phone": "Phone",
-    "laptop": "Laptop", "door": "Door", "wallet": "Wallet", "mobile": "Mobile", "cycle": "Cycle",
+    "laptop": "Laptop", "door": "Doorbell", "doorbell": "Doorbell", "wallet": "Wallet", "mobile": "Mobile", "cycle": "Cycle",
     "mobile / gadget": "Mobile", "child / kid": "Child", "elderly / senior": "Senior",
     "luggage / bag": "Bag", "wallet / documents": "Wallet",
 }
@@ -77,7 +77,8 @@ def clean_kind(name) -> str:
 
 async def custom_kinds(db) -> dict:
     doc = await db.app_settings.find_one({"_id": "sticker_kinds"}) or {}
-    return {p: [k for k in (doc.get(p) or []) if isinstance(k, str)] for p in BUILTIN}
+    # a kind the admin added that has since become a built-in one (Doorbell) is listed once
+    return {p: [k for k in (doc.get(p) or []) if isinstance(k, str) and k.lower() not in {b.lower() for b in BUILTIN[p]}] for p in BUILTIN}
 
 
 def _rows(product: str, builtin: list, custom: list) -> list:

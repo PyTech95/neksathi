@@ -7,7 +7,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from app.db import db
-from app.security import current_user
+from app.security import current_user, one_login_only
 
 router = APIRouter()
 
@@ -154,5 +154,14 @@ async def register_fcm_token(payload: PushTokenIn, user: dict = Depends(current_
     tok = (payload.token or "").strip()
     if not tok:
         raise HTTPException(status_code=400, detail="token required")
-    await db.users.update_one({"id": user["id"]}, {"$addToSet": {"fcm_tokens": tok}})
+    # A phone's messages go to the account that is signed in on it now: the token
+    # leaves any other account it was kept on (someone else used this phone before).
+    await db.users.update_many({"id": {"$ne": user["id"]}, "fcm_tokens": tok}, {"$pull": {"fcm_tokens": tok}})
+    if one_login_only(user) and user.get("session_id"):
+        # One sign-in at a time: the phone that is signed in now is the only one
+        # that gets this account's calls and alerts. The phone signed out by this
+        # sign-in stops getting them.
+        await db.users.update_one({"id": user["id"]}, {"$set": {"fcm_tokens": [tok]}})
+    else:
+        await db.users.update_one({"id": user["id"]}, {"$addToSet": {"fcm_tokens": tok}})
     return {"status": "ok"}

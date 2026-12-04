@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, 
 from app.db import db
 from app.schemas import ContactStatusIn, FAQIn, PlanIn, PlanOut, SupportReplyIn, VendorIn, VendorActiveIn, VendorOrderIn, VendorPaymentIn
 from app.security import require_admin
+from app.services import sosmedia
 from app.utils import clean, new_id, now_utc, plan_out, safe_regex
 from app.routers.admin.intruder_share import mask_number
 
@@ -343,12 +344,26 @@ async def admin_alerts(
         filt["number_plate"] = {"$regex": safe_regex(q), "$options": "i"}
     if days > 0:
         filt["created_at"] = {"$gte": now_utc() - timedelta(days=days)}
-    items = []
+    rows = []
     async for a in db.alerts.find(filt).sort("created_at", -1).limit(limit):
+        # An SOS is written to the feed once for the sender and once for every
+        # family member it went to. The admin sees it once: the sender's row.
+        if a.get("type") == "sos" and a.get("actor_id") and a.get("user_id") != a.get("actor_id"):
+            continue
+        rows.append(a)
+    # which photo and which recordings can be opened with a row (never the media itself)
+    await sosmedia.fill(db, rows)
+    people = {}
+    who = list({a.get("actor_id") or a.get("user_id") for a in rows if a.get("type") in ("sos", "sos_video")} - {None})
+    if who:
+        people = {u["id"]: u.get("name") or "Nek Sathi User" async for u in db.users.find({"id": {"$in": who}}, {"id": 1, "name": 1})}
+    items = []
+    for a in rows:
         # Use .get() throughout — the alerts collection now also holds SOS, tag
         # "found" and card-message alerts that carry no vehicle_id / number_plate,
         # and one hard index on those 500s the whole list (the table then shows
         # "No alerts for this filter" for every filter).
+        sos = a.get("type") in ("sos", "sos_video")
         items.append({
             "id": a.get("id"),
             "vehicle_id": a.get("vehicle_id"),
@@ -359,6 +374,10 @@ async def admin_alerts(
             "scanner_lng": a.get("scanner_lng"),
             "created_at": a.get("created_at"),
             "contact_channels_count": len(a.get("contact_channels", []) or []),
+            # an SOS or its recording: who raised it, and what can be opened (Super Admin only)
+            **({"user_name": people.get(a.get("actor_id") or a.get("user_id")), "sos_id": a.get("sos_id"),
+                "has_photo": bool(a.get("has_photo")), "videos": a.get("videos") or [],
+                "video_id": a.get("video_id"), "video_camera": a.get("video_camera"), "video_ms": a.get("video_ms")} if sos else {}),
         })
     return {"count": len(items), "results": items}
 

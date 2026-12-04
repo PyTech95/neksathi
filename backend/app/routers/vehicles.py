@@ -13,6 +13,7 @@ from app.security import _prefs, current_user
 from app.services.alert_sound import sound_fields, sound_out
 from app.services.fcm import send_push
 from app.services.calls import family_circle_ids
+from app.services.sosmedia import clip_fields
 from app.services.geo import _haversine_km
 from app.utils import _aware, _veh_plan_state, clean, new_id, now_utc
 
@@ -351,6 +352,7 @@ async def upload_sos_video(vehicle_id: str, payload: SOSVideoIn, user: dict = De
     await db.alerts.insert_one({
         "id": new_id(),
         "vehicle_id": vehicle_id,
+        **clip_fields(doc),
         "number_plate": v["number_plate"],
         "type": "sos_video",
         "scanner_note": f"SOS video recorded ({payload.duration_ms / 1000:.1f}s, {size // 1024} KB)",
@@ -490,6 +492,7 @@ async def upload_user_sos_video(payload: UserSOSVideoIn, user: dict = Depends(cu
         "user_id": user["id"],
         "number_plate": display_plate,
         "type": "sos_video",
+        **clip_fields(doc),
         "scanner_note": f"Auto SOS recording ({payload.duration_ms / 1000:.1f}s, {size // 1024} KB)",
         "scanner_lat": payload.latitude,
         "scanner_lng": payload.longitude,
@@ -625,16 +628,17 @@ async def sos_video_complete(payload: SOSCompleteIn, user: dict = Depends(curren
 
     vid_id, now = new_id(), now_utc()
     ev = await _sos_of_clip(user, sess.get("sos_event_id"))
-    await db.sos_videos.insert_one({
+    video = {
         "id": vid_id, "user_id": user["id"], "vehicle_id": vehicle_id,
         "video_base64": video_base64, "duration_ms": sess.get("duration_ms", 0), "size_bytes": size,
         "latitude": sess.get("latitude"), "longitude": sess.get("longitude"), "created_at": now,
         **({"sos_event_id": ev["id"], "camera": sess.get("camera"), "source": sess.get("source") or ev.get("source")} if ev
            else ({"camera": sess.get("camera")} if sess.get("camera") else {})),
-    })
+    }
+    await db.sos_videos.insert_one(dict(video))
     alert_id = new_id()
     await db.alerts.insert_one({
-        "id": alert_id, "vehicle_id": vehicle_id, "user_id": user["id"],
+        "id": alert_id, "vehicle_id": vehicle_id, "user_id": user["id"], **clip_fields(video),
         "number_plate": number_plate or user.get("name", "SOS"), "type": "sos_video",
         "scanner_note": f"Auto SOS recording ({sess.get('duration_ms', 0) / 1000:.1f}s, {size // 1024} KB, chunked)",
         "scanner_lat": sess.get("latitude"), "scanner_lng": sess.get("longitude"),

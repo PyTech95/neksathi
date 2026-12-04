@@ -3,6 +3,8 @@ import api from "@/lib/api";
 import { Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, Bell, MapPin, Phone, RefreshCw, Ban, Check, ChevronDown, Loader2, Lightbulb, PhoneMissed, MessageSquare, Clock, Camera } from "lucide-react";
 import IncidentCard from "@/components/IncidentCard";
 import SosPhoto from "@/components/SosPhoto";
+import SosVideos from "@/components/SosVideos";
+import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { cacheGet, cacheSet } from "@/lib/cache";
 
@@ -38,6 +40,7 @@ const fmt = (d) => {
 
 export default function Alerts() {
   const { t } = useT();
+  const { user: me } = useAuth();
   const [alerts, setAlerts] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -85,6 +88,8 @@ export default function Alerts() {
       setTotal(total);
       setIncMap(map);
       cacheSet("alerts:v1", { alerts: page, total, incMap: map });
+    } catch (_) {
+      /* the list stays as it was (no network, or this phone was signed out: the app then goes to the sign-in screen) */
     } finally {
       setLoading(false);
     }
@@ -95,6 +100,8 @@ export default function Alerts() {
       const r = await api.get("/alerts", { params: { skip: alerts.length, limit: MORE } });
       const page = Array.isArray(r.data) ? r.data : [];
       setAlerts((prev) => [...prev, ...page]);
+    } catch (_) {
+      /* "View more" can be pressed again */
     } finally {
       setLoadingMore(false);
     }
@@ -172,10 +179,21 @@ export default function Alerts() {
                         )}
                       </div>
                     )}
+                    {/* an "SOS video" row plays its recording: the sender's own from their list, a family member's through the SOS it was sent with */}
+                    {a.type === "sos_video" && a.video_id && (a.user_id === me?.id || a.sos_id) && (
+                      <div style={{ marginTop: 8 }}>
+                        <SosVideos sosId={a.sos_id} from={a.user_id === me?.id ? "mine" : "family"} testPrefix={`feed-clip-${a.id}`}
+                          videos={[{ id: a.video_id, camera: a.video_camera, duration_ms: a.video_ms }]} />
+                      </div>
+                    )}
                     {a.type === "sos" && (
                       <div style={{ marginTop: 8 }}>
                         <button className="tap-area" onClick={() => toggleSos(a.id)} data-testid={`sos-expand-${a.id}`} style={{ background: "none", border: "none", cursor: "pointer", color: "#ff5a74", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
                           <ChevronDown size={13} style={{ transform: openSos.has(a.id) ? "rotate(180deg)" : "none", transition: "transform .2s" }} /> {openSos.has(a.id) ? t("alerts.hideDetails") : t("alerts.viewDetails")}
+                          {/* what is inside, so a photo or a video is not missed */}
+                          {!openSos.has(a.id) && (a.has_photo || (a.videos || []).length > 0) && (
+                            <span className="muted" style={{ fontWeight: 600 }} data-testid={`sos-has-media-${a.id}`}> · {[a.has_photo ? t("alerts.withPhoto") : "", (a.videos || []).length === 1 ? t("alerts.withVideo1") : (a.videos || []).length ? t("alerts.withVideos", { n: a.videos.length }) : ""].filter(Boolean).join(", ")}</span>
+                          )}
                         </button>
                         {openSos.has(a.id) && (
                           <div className="glass" data-testid={`sos-details-${a.id}`} style={{ marginTop: 8, padding: 12, borderRadius: 12, display: "grid", gap: 10, borderColor: "rgba(255,59,92,.3)" }}>
@@ -188,8 +206,10 @@ export default function Alerts() {
                               <span className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}><MapPin size={13} /> {t("alerts.noLocation")}</span>
                             )}
                             {a.sos_id && a.has_photo
-                              ? <SosPhoto sosId={a.sos_id} testPrefix={`feed-sos-${a.id}`} />
+                              ? <SosPhoto sosId={a.sos_id} testPrefix={`feed-sos-${a.id}`} quiet={false} badge="" />
                               : <span className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}><Camera size={13} /> {t("alerts.noPhoto")}</span>}
+                            {/* the clips the phone recorded with this SOS (a detected crash) */}
+                            {a.sos_id && <SosVideos sosId={a.sos_id} videos={a.videos} from="family" testPrefix={`feed-sos-${a.id}`} />}
                           </div>
                         )}
                       </div>

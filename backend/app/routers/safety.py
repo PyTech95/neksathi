@@ -19,6 +19,7 @@ from app.security import _prefs, current_user, require_admin
 from app.services.fcm import send_push
 from app.services.geo import _evaluate_geofences, _haversine_km
 from app.services.notify import notify_whatsapp, send_sms
+from app.services import sosmedia
 from app.utils import _aware, clean, new_id, now_utc
 
 router = APIRouter()
@@ -257,13 +258,15 @@ async def acknowledge_sos(event_id: str, user: dict = Depends(current_user)):
 
 @router.get("/me/sos-events", response_model=List[SOSEventOut])
 async def list_sos_events(user: dict = Depends(current_user), limit: int = 30):
+    # The photos themselves are not read for the list (each can be 100s of KB);
+    # one is fetched when it is opened, from /family/sos/{id}/photo.
+    events = [clean(e) async for e in db.sos_events.find({"user_id": user["id"]}, {"photo_base64": 0})
+              .sort("created_at", -1).limit(min(limit, 100))]
+    photos = await sosmedia.with_photo(db, [e["id"] for e in events])
     items = []
-    async for e in db.sos_events.find({"user_id": user["id"]}).sort("created_at", -1).limit(min(limit, 100)):
-        e = clean(e)
-        e["has_photo"] = bool(e.get("photo_base64"))
-        e.pop("photo_base64", None)
-        e["videos"] = [{"id": v.get("id"), "camera": v.get("camera"), "duration_ms": int(v.get("duration_ms") or 0)}
-                       for v in (e.get("videos") or []) if v.get("id")]
+    for e in events:
+        e["has_photo"] = e["id"] in photos
+        e["videos"] = sosmedia.clips_of(e)
         items.append(SOSEventOut(**e))
     return items
 
@@ -276,8 +279,10 @@ async def my_story(user: dict = Depends(current_user), limit: int = 40):
     uid = user["id"]
     limit = max(1, min(limit, 100))
     items = []
-    async for e in db.sos_events.find({"user_id": uid}).sort("created_at", -1).limit(60):
-        has_photo = bool(e.get("photo_base64") or e.get("has_photo"))
+    events = [e async for e in db.sos_events.find({"user_id": uid}, {"photo_base64": 0}).sort("created_at", -1).limit(60)]
+    photos = await sosmedia.with_photo(db, [e.get("id") for e in events])
+    for e in events:
+        has_photo = e.get("id") in photos
         items.append({
             "kind": "sos", "id": e.get("id"), "created_at": e.get("created_at"),
             "has_photo": has_photo,

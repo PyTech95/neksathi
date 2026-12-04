@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import api from "@/lib/api";
 
 let started = false;
+let lastToken = "";      // this phone's push token, once Android has given it
 
 // Register this device for FCM push and send the token to our backend, so the
 // server can wake the phone with an "incoming call" notification even when the
@@ -14,7 +15,12 @@ export async function initPush(userId) {
   // build (e.g. a quick test APK) to skip push entirely. Real builds that ship
   // google-services.json leave this unset so push works normally.
   if (process.env.REACT_APP_DISABLE_PUSH === "1") return;
-  if (started) return;
+  if (started) {
+    // Another account signed in on this phone without the app being closed: the
+    // phone's token is sent again, so its calls and alerts go to this account.
+    if (lastToken) { try { await api.post("/me/push-token", { token: lastToken, platform: "android" }); } catch (_) { /* tried again at the next start */ } }
+    return;
+  }
   started = true;
 
   try {
@@ -66,6 +72,7 @@ export async function initPush(userId) {
 
     // Device token → backend (de-duped server-side).
     PushNotifications.addListener("registration", async (token) => {
+      lastToken = token.value || "";
       try { await api.post("/me/push-token", { token: token.value, platform: "android" }); } catch (_) {}
     });
     PushNotifications.addListener("registrationError", () => { started = false; });

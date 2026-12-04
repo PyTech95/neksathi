@@ -938,3 +938,31 @@ Tests for these two: 13 new backend tests (`tests/test_home_banners.py`, `tests/
 - **Admin → System and tools → Health** has a new line, "Nearby police stations and hospitals": which server answered last, or, when none did, what each one said. No command line is needed to see why a search failed.
 - Server only: `backend/app/routers/safety.py`, `routers/admin/system.py`, `startup.py` (an index). No app update is needed. Answers kept the old way are asked again once and are still used if no server answers.
 - Tests: `tests/test_nearby_police.py` now has 26 tests (7 new, 5 changed for the new rules). The browser journey has 27 checks, with stand-in servers that fail the way the real ones did on 4 Dec, at 390 px light and 360 px dark. The real new server was tried from a browser in India, not from the live server: the first search after deploy is the proof, and the Health line shows the result.
+
+### SOS photo and video can be opened where people look (4 Dec)
+- **What was wrong:** the photo and the clips were kept, but most lists had no way to open them. The admin Alerts table showed "SOS" and "SOS VIDEO" rows with nothing to press, and the admin had no way at all to see an SOS photo. In the customer app an "SOS video" row on the Alerts page could not be played, and the sender's own SOS history showed the clips but not the photo.
+- **Admin → Alerts:** a new column "Photo / video". An SOS row opens the photo and the clips sent with that SOS; an "SOS VIDEO" row plays its recording. Super Admin only, and every opening is written to the activity log (`sos_photo.view`, `sos_video.view`); other admins see what there is, not the media. An SOS is now listed once (it was listed once for the sender and again for every family member told), with the sender's name in the first column.
+- **Admin → Dashboard → SOS users:** each SOS has "View photo" next to its clips.
+- **Customer → Alerts:** an SOS row says what it holds before it is opened ("photo, 2 videos"); "View details" shows the photo and plays the clips. An "SOS video" row has a play button. A family member who was told sees the same on their row, also hours after the SOS was closed.
+- **Customer → Safety → Recent SOS activity:** "View photo" on each SOS that has one, next to the clips.
+- **My Story:** a recording now plays from memory (a long `data:` address does not play on every phone).
+- Rule kept: an admin opens only recordings that were sent with an SOS. An older personal recording is opened only by its owner.
+- Lists never carry a photo or a recording; the SOS lists (customer history, admin list, My Story) no longer read the photos from the database just to say whether one exists.
+- API: `GET /admin/sos-events/{id}/photo` (Super Admin); `videos`, `video_id`, `video_camera`, `video_ms` on `/alerts`; `user_name`, `sos_id`, `has_photo`, `videos`, `video_id` on SOS rows of `/admin/alerts`. New "SOS video" feed rows keep which recording they are about; older rows are matched by person and moment (`services/sosmedia.py`).
+- Tests: 5 backend tests (`tests/test_sos_media.py`); a browser journey of 36 checks with a stand-in camera (SOS with a photo, a crash SOS with two clips, then every screen above) at 390 px light, 360 px dark and 1366 px.
+
+### Print job: Doorbell, and "+ Add a new kind" inside the list (4 Dec)
+- Admin → QR stickers → New print job → Kind: **Doorbell** is a built-in tag kind ("Doorbell Safety QR" on the sticker; a doorbell tag ordered in the app says the same).
+- The last entry of the Kind list, right after "Other", is **"+ Add a new kind…"**. Choosing it opens the line where an admin types a kind of their own (Aeroplane, Helmet ...). The round "+" button next to the list is still there and does the same.
+- A kind an admin had added by hand that is now built-in is listed once.
+
+### One sign-in at a time (4 Dec)
+- A customer or distributor account is signed in on **one phone (or browser) at a time**. Signing in on a second phone signs the first one out: its next press takes it to the sign-in screen with a note, "You were signed out on this phone. Your account was signed in on another phone ..." (English and Hindi). Signing in again on the first phone takes the account back and signs the other one out.
+- Works for every way of signing in (mobile OTP, password, new account). Opening the app again is not a new sign-in.
+- **Admin accounts are not held to this**, so the panel on a computer and the app on a phone can be used together.
+- Phones that were already signed in before this update stay signed in until the account signs in somewhere again.
+- Calls and alerts go only to the phone that is signed in now: when it registers for push, the earlier phone's registration is dropped. A phone's push registration also leaves any other account that used that phone before.
+- A page that needs no account (scanning a QR) is not interrupted on a phone that holds an old sign-in.
+- How: every sign-in gets a session id, kept on the account (`session_id`) and in the token (`sid`). A token of an earlier sign-in gets 401 with `code: "signed_in_elsewhere"` (`detail` stays a plain line for older app versions). `SINGLE_LOGIN=0` in `backend/.env` switches the rule off without a new build.
+- Older app versions: they are refused the same way, but say why only after the app is opened again; the new app build shows the note at once.
+- Tests: 9 backend tests (`tests/test_one_login.py`), 3 frontend tests (`lib/api.test.js`), a browser journey of 23 checks (two phones, sign-in by OTP on the screen, the note, Hindi, a scan page with an old sign-in, a distributor, an admin) at 390 px light and 360 px dark.

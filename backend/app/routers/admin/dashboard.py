@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.db import db
 from app.security import require_admin, require_super_admin, current_user
 from app.services.audit import audit
+from app.services import sosmedia
 from app.utils import now_utc
 
 router = APIRouter()
@@ -338,7 +339,8 @@ async def live_users(_: dict = Depends(require_admin), limit: int = 100):
 @router.get("/admin/sos-video/{video_id}")
 async def sos_video_for_admin(video_id: str, admin: dict = Depends(require_super_admin)):
     """A clip recorded with an SOS (a detected crash). Super Admin only, and every
-    viewing is written to the activity log."""
+    viewing is written to the activity log. A recording that was not sent with an
+    SOS (an older personal one) is not opened here: only its owner can."""
     doc = await db.sos_videos.find_one({"id": video_id})
     if not doc or not doc.get("sos_event_id"):
         raise HTTPException(status_code=404, detail="Video not found")
@@ -348,6 +350,20 @@ async def sos_video_for_admin(video_id: str, admin: dict = Depends(require_super
     return {"id": video_id, "camera": doc.get("camera"), "duration_ms": int(doc.get("duration_ms") or 0),
             "user_name": u.get("name") or "Nek Sathi User", "created_at": _aware(doc.get("created_at")),
             "video_base64": doc["video_base64"]}
+
+
+@router.get("/admin/sos-events/{event_id}/photo")
+async def sos_photo_for_admin(event_id: str, admin: dict = Depends(require_super_admin)):
+    """The photo a phone took with an SOS. Super Admin only, and every viewing is
+    written to the activity log (the same rule as the SOS videos)."""
+    s = await db.sos_events.find_one({"id": event_id})
+    if not s or not s.get("photo_base64"):
+        raise HTTPException(status_code=404, detail="No photo was taken with this SOS.")
+    u = await db.users.find_one({"id": s.get("user_id")}) or {}
+    await audit(admin, "sos_photo.view", target_type="user", target_id=s.get("user_id"), target_name=u.get("name"),
+                detail={"sos_event_id": event_id})
+    return {"id": event_id, "user_name": u.get("name") or "Nek Sathi User", "created_at": _aware(s.get("created_at")),
+            "photo_base64": s["photo_base64"]}
 
 
 @router.get("/admin/sos-events")
@@ -360,7 +376,10 @@ async def sos_events_list(_: dict = Depends(require_admin), days: int = 30, limi
     live_cutoff = now - timedelta(minutes=30)
     out = []
     try:
-        async for s in db.sos_events.find(filt).sort("created_at", -1).limit(min(500, max(1, limit))):
+        # the photos themselves are not read for a list: each can be 100s of KB
+        events = [s async for s in db.sos_events.find(filt, {"photo_base64": 0}).sort("created_at", -1).limit(min(500, max(1, limit)))]
+        photos = await sosmedia.with_photo(db, [s.get("id") for s in events])
+        for s in events:
             u = await db.users.find_one({"id": s.get("user_id")})
             ca = _aware(s.get("created_at"))
             active = bool(ca and ca >= live_cutoff and not s.get("acknowledged"))
@@ -368,7 +387,7 @@ async def sos_events_list(_: dict = Depends(require_admin), days: int = 30, limi
                         "user_name": (u or {}).get("name") or "Nek Sathi User",
                         "user_phone": (u or {}).get("phone") or "",
                         "latitude": s.get("latitude"), "longitude": s.get("longitude"),
-                        "has_photo": bool(s.get("has_photo")), "source": s.get("source"),
+                        "has_photo": s.get("id") in photos, "source": s.get("source"),
                         # clips recorded with the SOS; only a Super Admin can open one
                         "videos": [{"id": v.get("id"), "camera": v.get("camera"), "duration_ms": int(v.get("duration_ms") or 0)}
                                    for v in (s.get("videos") or []) if v.get("id")],

@@ -31,7 +31,7 @@ def db(monkeypatch):
     ("Wallet / Documents", "Wallet Safety QR"), ("Luggage / Bag", "Bag Safety QR"), ("bag", "Bag Safety QR"),
     ("Pet", "Pet Safety QR"), ("Mobile / Gadget", "Mobile Safety QR"), ("phone", "Phone Safety QR"),
     ("Child / Kid", "Child Safety QR"), ("kid", "Child Safety QR"), ("Elderly / Senior", "Senior Safety QR"),
-    ("Cycle", "Cycle Safety QR"), ("laptop", "Laptop Safety QR"), ("door", "Door Safety QR"),
+    ("Cycle", "Cycle Safety QR"), ("laptop", "Laptop Safety QR"), ("door", "Doorbell Safety QR"), ("Doorbell", "Doorbell Safety QR"),
     ("helmet", "Helmet Safety QR"), ("Laptop bag", "Laptop bag Safety QR"), ("  ID   card ", "ID card Safety QR"),
     ("Other", "Safety QR Tag"), ("", "Safety QR Tag"), (None, "Safety QR Tag"),
 ])
@@ -133,3 +133,16 @@ def test_there_is_a_limit_to_added_kinds(db, monkeypatch):
     with pytest.raises(HTTPException) as e:
         run(pk.kinds_add(pk.KindIn(product_type="tag", name="Camera"), admin=ADMIN))
     assert e.value.status_code == 422 and "Remove one" in e.value.detail
+
+
+def test_doorbell_is_a_built_in_tag_kind_and_is_listed_once(db):
+    names = [k["name"] for k in run(pk.kinds_list(_=ADMIN))["tag"]]
+    assert "Doorbell" in names and names[-1] == "Other" and names.index("Doorbell") == len(names) - 2
+    assert next(k for k in run(pk.kinds_list(_=ADMIN))["tag"] if k["name"] == "Doorbell")["title"] == "Doorbell Safety QR"
+    # an admin had added "doorbell" by hand before it became a built-in kind: it is not listed twice
+    run(db.app_settings.update_one({"_id": "sticker_kinds"}, {"$set": {"tag": ["doorbell", "Aeroplane"]}}, upsert=True))
+    names = [k["name"] for k in run(pk.kinds_list(_=ADMIN))["tag"]]
+    assert [n for n in names if n.lower() == "doorbell"] == ["Doorbell"] and names[-2:] == ["Aeroplane", "Other"]
+    with pytest.raises(HTTPException) as e:                                       # and it cannot be added again
+        run(pk.kinds_add(pk.KindIn(product_type="tag", name="Doorbell"), admin=ADMIN))
+    assert e.value.status_code == 422 and "already" in str(e.value.detail)

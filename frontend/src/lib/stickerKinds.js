@@ -6,7 +6,7 @@
 // answers, or if it cannot be reached.
 export const BUILTIN_KINDS = {
   vehicle: ["Car", "Two-wheeler / Bike", "Tractor", "Commercial / Truck", "Auto / Rickshaw", "Other"],
-  tag: ["Pet", "Mobile / Gadget", "Child / Kid", "Elderly / Senior", "Luggage / Bag", "Keys", "Wallet / Documents", "Cycle", "Other"],
+  tag: ["Pet", "Mobile / Gadget", "Child / Kid", "Elderly / Senior", "Luggage / Bag", "Keys", "Wallet / Documents", "Cycle", "Doorbell", "Other"],
   card: ["Personal", "Business"],
 };
 
@@ -25,3 +25,7 @@ export function kindRows(data) {
 }
 
 export const kindNames = (rows, product) => ((rows && rows[product]) || []).map((k) => k.name);
+
+// The last entry of a "Kind" list: choosing it opens the box where an admin types
+// a kind of their own (Helmet, Aeroplane ...). It is never a kind itself.
+export const ADD_KIND = "__add_kind__";

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import os
 import bcrypt
 import jwt
 from typing import List, Optional
@@ -12,6 +13,30 @@ from app.schemas import NotifyPrefs, UserOut
 from app.utils import clean, now_utc
 
 bearer = HTTPBearer(auto_error=False)
+
+# ---- one sign-in at a time ---------------------------------------------------
+# A customer or distributor account is signed in on one phone (or browser) at a
+# time. Every sign-in gets a new session id: it is kept on the account and put in
+# the token. A token whose id is no longer the account's is refused, so signing
+# in on a second phone signs the first one out. Admin accounts are not held to
+# this (the panel on a computer and the app on a phone are used together).
+# SINGLE_LOGIN=0 in backend/.env switches the rule off without a new build.
+SINGLE_LOGIN = os.environ.get("SINGLE_LOGIN", "1").strip().lower() not in ("0", "false", "no", "off")
+SESSION_REPLACED_CODE = "signed_in_elsewhere"
+SESSION_REPLACED_TEXT = "This account was signed in on another phone, so it was signed out here. Sign in again to use it on this phone."
+
+
+class SessionReplaced(HTTPException):
+    """401 for a token of an earlier sign-in. It is an HTTPException, so code that
+    treats "not signed in" as a guest keeps working; the app is told the reason
+    with `code` next to `detail` (see the handler in app/__init__.py)."""
+    def __init__(self):
+        super().__init__(status_code=401, detail=SESSION_REPLACED_TEXT)
+
+
+def one_login_only(user: dict) -> bool:
+    return SINGLE_LOGIN and not (user or {}).get("is_admin")
+
 
 
 def hash_password(pw: str) -> str:
@@ -56,18 +81,21 @@ def canon_phone(p: Optional[str]) -> str:
     return digits.lstrip("0") or digits
 
 
-def create_access_token(user_id: str) -> str:
+def create_access_token(user_id: str, sid: Optional[str] = None) -> str:
     payload = {
         "sub": user_id,
         "exp": now_utc() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
         "iat": now_utc(),
     }
+    if sid:
+        payload["sid"] = sid            # which sign-in this token belongs to
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-async def current_user(
+async def current_session(
     creds: HTTPAuthorizationCredentials = Depends(bearer),
-) -> dict:
+) -> tuple:
+    """(the signed-in user, the session id in their token)."""
     if not creds or creds.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Missing bearer token")
     try:
@@ -82,7 +110,18 @@ async def current_user(
         raise HTTPException(status_code=401, detail="User not found")
     if user.get("suspended"):
         raise HTTPException(status_code=403, detail="Account suspended")
-    return clean(user)
+    # Signed in somewhere else since this token was given. An account that has not
+    # signed in since this rule came (no session id yet) is left as it is.
+    live = user.get("session_id")
+    if live and one_login_only(user) and payload.get("sid") != live:
+        raise SessionReplaced()
+    return clean(user), payload.get("sid")
+
+
+async def current_user(
+    creds: HTTPAuthorizationCredentials = Depends(bearer),
+) -> dict:
+    return (await current_session(creds))[0]
 
 
 # --------------------------------------------------------------------------- admin roles

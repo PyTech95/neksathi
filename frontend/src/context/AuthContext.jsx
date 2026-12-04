@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import api from "@/lib/api";
+import api, { SIGNED_OUT_KEY } from "@/lib/api";
 import { initPush } from "@/lib/push";
 import { startHeartbeat, stopHeartbeat } from "@/lib/heartbeat";
 import { cacheClear } from "@/lib/cache";
@@ -54,6 +54,15 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
+  // Signed in on another phone: this phone is signed out (lib/api.js dropped the
+  // token and left a note for the sign-in screen).
+  useEffect(() => {
+    const out = () => { cacheClear(); setUser(null); };
+    window.addEventListener("nk-signed-out", out);
+    return () => window.removeEventListener("nk-signed-out", out);
+  }, []);
+  const signedIn = () => { try { localStorage.removeItem(SIGNED_OUT_KEY); } catch (_) { /* fine */ } };
+
   useEffect(() => { if (user?.id) initPush(user.id); }, [user?.id]);
   // Presence heartbeat for the admin dashboard's Live / Active counts.
   useEffect(() => {
@@ -64,6 +73,7 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const r = await api.post("/auth/login", { email, password });
     localStorage.setItem("nk_token", r.data.access_token);
+    signedIn();
     exitGuest();
     setUser(r.data.user);
     return r.data.user;
@@ -72,6 +82,7 @@ export function AuthProvider({ children }) {
   const register = async (payload) => {
     const r = await api.post("/auth/register", payload);
     localStorage.setItem("nk_token", r.data.access_token);
+    signedIn();
     exitGuest();
     setUser(r.data.user);
     return r.data.user;
@@ -86,6 +97,7 @@ export function AuthProvider({ children }) {
 
   const loginWithToken = (token, u) => {
     localStorage.setItem("nk_token", token);
+    signedIn();
     exitGuest();
     setUser(u);
     return u;

@@ -177,6 +177,13 @@ class AlertOut(BaseModel):
     # (fetched from /family/sos/{sos_id}/photo) + location + time, like an incident.
     sos_id: Optional[str] = None
     has_photo: Optional[bool] = None
+    # An SOS row: the clips recorded with that SOS, [{id, camera, duration_ms}]
+    # (each is fetched from /family/sos/{sos_id}/video/{id} when it is played).
+    videos: Optional[List[dict]] = None
+    # An "SOS video" row: the recording it is about (played from /sos-video/{video_id}).
+    video_id: Optional[str] = None
+    video_camera: Optional[str] = None
+    video_ms: Optional[int] = None
 
 
 class AccidentIn(BaseModel):

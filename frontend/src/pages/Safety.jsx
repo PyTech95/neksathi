@@ -20,7 +20,7 @@ import { useServices } from "@/lib/services";
 import { cacheGet, cacheSet } from "@/lib/cache";
 import { useT } from "@/lib/i18n";
 import Fold, { useFoldActive } from "@/components/Fold";
-import SosVideos from "@/components/SosVideos";
+import SosMedia from "@/components/SosMedia";
 
 // App-only card: opt-in "SOS by volume button". Volume-up x3 within 5s on the
 // lock screen (or app closed) sends an SOS with location to the chosen family
@@ -801,7 +801,8 @@ export default function Safety() {
             {history.map((e) => (
               <div key={e.id} data-testid={`sos-event-${e.id}`} className="glass" style={{ padding: "10px 14px", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 {!e.acknowledged && <div style={{ width: "100%" }}><SosActions sos={e} compact testPrefix={`sos-event-${e.id}`} /></div>}
-                {(e.videos || []).length > 0 && <div style={{ width: "100%" }}><SosVideos sosId={e.id} videos={e.videos} from="mine" testPrefix={`sos-event-${e.id}`} /></div>}
+                {/* the photo the phone took and the clips it recorded with this SOS: opened on a press */}
+                <SosMedia sosId={e.id} hasPhoto={e.has_photo} videos={e.videos} from="mine" testPrefix={`sos-event-${e.id}`} />
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <ShieldAlert size={16} style={{ color: "#ff3b5c" }} />
                   <span style={{ fontSize: 13.5 }}>{e.source === "crash" ? t("sf.crashSos") : e.source && e.source !== "app" ? t("sf.quickSos") : t("sf.sosLabel")} · {t("sf.alerted", { n: e.notified })}{(e.channels || []).length ? ` · ${e.channels.join(", ")}` : ""}</span>

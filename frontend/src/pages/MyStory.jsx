@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import Modal from "@/components/Modal";
+import { clipUrl } from "@/lib/crashVideo";
 import { BookOpen, Camera, Mic, Video, MapPin, Loader2, Play, Image as ImageIcon } from "lucide-react";
 
 const META = {
@@ -18,6 +19,10 @@ export default function MyStory() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState(null);   // { kind, src } being shown
   const [vbusy, setVbusy] = useState(false);
+  const clipRef = useRef(null);            // the recording now in memory, freed when the window closes
+  const dropClip = () => { if (clipRef.current) { try { URL.revokeObjectURL(clipRef.current); } catch (_) { /* fine */ } clipRef.current = null; } };
+  useEffect(() => dropClip, []);
+  const close = () => { dropClip(); setView(null); };
 
   useEffect(() => {
     (async () => {
@@ -34,7 +39,7 @@ export default function MyStory() {
       let src = null;
       if (it.kind === "sos") src = asDataUrl(d.photo_base64, "image/jpeg");
       else if (it.kind === "audio") src = asDataUrl(d.audio_base64, d.mime || "audio/webm");
-      else if (it.kind === "video") src = asDataUrl(d.video_base64, "video/webm");
+      else if (it.kind === "video") { dropClip(); src = clipUrl(d.video_base64); clipRef.current = src; }
       setView({ kind: it.kind, src });
     } catch (_) {
       setView({ kind: it.kind, src: null, error: true });
@@ -85,7 +90,7 @@ export default function MyStory() {
         )}
       </div>
 
-      <Modal open={!!view} onClose={() => setView(null)} title={view ? (META[view.kind]?.label || "Media") : ""}>
+      <Modal open={!!view} onClose={close} title={view ? (META[view.kind]?.label || "Media") : ""}>
         <div style={{ display: "grid", placeItems: "center", minHeight: 120 }}>
           {vbusy || (view && view.src === null && !view.error) ? (
             <Loader2 size={22} className="spin" />
