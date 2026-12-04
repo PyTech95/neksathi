@@ -12,11 +12,15 @@ export function safeLink(v) {
   return "";
 }
 
+const ownPath = (v) => typeof v === "string" && v.startsWith("/public/home-banners/");
+
 // What the server sent, with anything unexpected dropped.
 export function cleanBanners(data) {
   const items = (Array.isArray(data?.items) ? data.items : [])
     .filter((b) => b && b.id && typeof b.image === "string" && b.image.startsWith("/public/home-banners/"))
-    .map((b) => ({ id: String(b.id), title: String(b.title || "").slice(0, 120), link: safeLink(b.link), image: b.image }));
+    .map((b) => ({ id: String(b.id), title: String(b.title || "").slice(0, 120), link: safeLink(b.link), image: b.image,
+      // the banner's own pictures for a tablet and for a computer, when it has them
+      ...(ownPath(b.image_tablet) ? { image_tablet: b.image_tablet } : {}), ...(ownPath(b.image_desktop) ? { image_desktop: b.image_desktop } : {}) }));
   return { items, builtin: data?.builtin !== false };
 }
 
@@ -38,6 +42,7 @@ export function saveBanners(v) {
 export function slidesOf(ban, own, apiBase, hidden) {
   const mine = (ban?.items || [])
     .filter((b) => !(hidden && hidden.has(b.id)))
-    .map((b) => ({ k: `b-${b.id}`, id: b.id, img: `${apiBase}${b.image}`, title: b.title, link: b.link }));
+    .map((b) => ({ k: `b-${b.id}`, id: b.id, img: `${apiBase}${b.image}`, title: b.title, link: b.link,
+      ...(b.image_tablet ? { imgTablet: `${apiBase}${b.image_tablet}` } : {}), ...(b.image_desktop ? { imgDesktop: `${apiBase}${b.image_desktop}` } : {}) }));
   return mine.length && ban.builtin === false ? mine : [...mine, ...own];
 }

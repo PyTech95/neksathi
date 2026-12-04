@@ -91,6 +91,8 @@ _LABELS = [
     ("POST", r"/admin/home-banners", "Added a Home banner", None),
     ("PUT", r"/admin/home-banners/settings", "Changed whether the app's own Home slides show", None),
     ("POST", r"/admin/home-banners/order", "Changed the order of the Home banners", None),
+    ("PUT", rf"/admin/home-banners/{_ID}/picture/{_ID}", "Changed a Home banner's tablet or computer picture", "banner"),
+    ("DELETE", rf"/admin/home-banners/{_ID}/picture/{_ID}", "Removed a Home banner's tablet or computer picture", "banner"),
     ("PUT", rf"/admin/home-banners/{_ID}", "Changed a Home banner", "banner"),
     ("DELETE", rf"/admin/home-banners/{_ID}", "Deleted a Home banner", "banner"),
     ("POST", r"/admin/security/login-otp/enable", "Switched ON the OTP for admin login", None),

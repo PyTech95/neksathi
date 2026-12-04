@@ -42,3 +42,13 @@ test("the last list is kept on the phone", () => {
   localStorage.setItem("ns_home_banners_v1", "{broken");
   expect(readBanners()).toBeNull();
 });
+
+test("a banner's tablet and computer pictures are kept only when they are ours", () => {
+  const got = cleanBanners({ items: [one("A", { image_tablet: "/public/home-banners/A/image?size=tablet&v=2", image_desktop: "https://evil.example/d.png" }), one("B")] });
+  expect(got.items[0].image_tablet).toBe("/public/home-banners/A/image?size=tablet&v=2");
+  expect("image_desktop" in got.items[0]).toBe(false);
+  const s = slidesOf(got, OWN, "https://api.example/api");
+  expect(s[0].imgTablet).toBe("https://api.example/api/public/home-banners/A/image?size=tablet&v=2");
+  expect(s[0].imgDesktop).toBeUndefined();
+  expect("imgTablet" in s[1]).toBe(false);
+});

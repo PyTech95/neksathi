@@ -60,7 +60,16 @@ function useSlides(t, products) {
 function Slide({ s, label, first, onBad }) {
   if (s.img) {
     const cls = "ns-slide ns-slide-img";
-    const pic = <img src={s.img} alt={s.title} loading={first ? "eager" : "lazy"} decoding="async" draggable={false} onError={() => onBad && onBad(s.id)} />;
+    // A tablet shows the tablet picture, a computer the computer picture (or the tablet one); a phone, and any
+    // screen whose picture is missing, shows the phone picture.
+    const img = <img src={s.img} alt={s.title} loading={first ? "eager" : "lazy"} decoding="async" draggable={false} onError={() => onBad && onBad(s.id)} />;
+    const pic = s.imgTablet || s.imgDesktop ? (
+      <picture>
+        {(s.imgDesktop || s.imgTablet) && <source media="(min-width: 1100px)" srcSet={s.imgDesktop || s.imgTablet} />}
+        {(s.imgTablet || s.imgDesktop) && <source media="(min-width: 768px)" srcSet={s.imgTablet || s.imgDesktop} />}
+        {img}
+      </picture>
+    ) : img;
     const tid = `home-banner-${s.id}`;
     if (s.link.startsWith("https://")) return <a href={s.link} target="_blank" rel="noopener noreferrer" className={cls} aria-label={label} data-testid={tid}>{pic}</a>;
     if (s.link) return <Link to={s.link} className={cls} aria-label={label} data-testid={tid}>{pic}</Link>;
@@ -102,7 +111,7 @@ function Slider({ slides, onBad }) {
     return () => clearInterval(id);
   }, [slides.length]);
   return (
-    <section aria-roledescription="carousel" aria-label="Offers" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <section aria-roledescription="carousel" aria-label="Offers" className={slides.some((s) => s.imgTablet || s.imgDesktop) ? "ns-slider-wide" : undefined} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div ref={ref} className="ns-slider" onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
         onTouchStart={() => { hold.current = true; moved.current = true; }} onWheel={() => { moved.current = true; }} onPointerDown={() => { moved.current = true; }} onTouchEnd={() => { setTimeout(() => { hold.current = false; }, 4000); }} data-testid="home-slider">
         {slides.map((s, i) => <Slide key={s.k} s={s} first={i === 0} onBad={onBad} label={`${i + 1} / ${slides.length}: ${s.title}`} />)}

@@ -1026,3 +1026,12 @@ Tests for these two: 13 new backend tests (`tests/test_home_banners.py`, `tests/
 - The choice is kept on the phone, not on the account. The website has no lock.
 - Android: `NekNativePlugin.biometricStatus` / `biometricCheck` (androidx.biometric 1.1.0, added to `app/build.gradle` by `scripts/apply-native.cjs`), permission `USE_BIOMETRIC`. Web: `lib/appLock.js`, `components/AppLock.jsx`, `pages/Settings.jsx`.
 - Tests: 4 frontend tests; a browser journey of 20 checks at 390 px light and 360 px dark with a stand-in for the phone's fingerprint. **The Android code was not compiled or run here** (no Android build tools on this machine): the first build on Windows is the real check.
+
+### Home page slider: its own menu, pictures for phone, tablet and computer, 3 MB limit (4 Dec)
+- **Admin menu → "Home page slider"** (Super Admin): add, change, reorder, switch off or delete the slides on the app's Home screen. The same list stays under System and tools → Home banners.
+- **Up to 40 slides** (was 12). The app's own four slides ("Bought from a shop or a distributor?" and the others) are switched off with the tick "After my banners, also show the app's own slides".
+- **Each slide has a picture for phones and may have its own picture for tablets and for computers**, each in its own shape: phone 1280 × 720, tablet 1600 × 600, computer 1920 × 600. A screen without its own picture shows the phone picture cut to its shape. On a tablet or computer the slider is wider than the column when a slide has such a picture.
+- **A picture file over 3 MB is not taken**: the page says "this file is 3.8 MB. A picture can be 3 MB at most. Compress it and choose it again." The server refuses it too. A picture wider than its screen needs is made lighter in the browser before sending, so slides open fast on phones.
+- A picture that is too narrow for its screen or taller than wide is refused at once, with the best size.
+- API: `PUT` / `DELETE /admin/home-banners/{id}/picture/{tablet|desktop}`; `GET /public/home-banners/{id}/image?size=tablet|desktop`; `image_tablet`, `image_desktop` on `/public/home-banners`; `tablet`, `desktop`, `max_bytes`, `sizes` on the admin list. Older apps read only `image` and keep working.
+- Tests: 2 new backend tests, 1 frontend test; the banner journey now has 56 checks (three pictures, the 3 MB rule, Home at 390, 820 and 1366 px) at 390 px light and 360 px dark.

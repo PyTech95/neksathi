@@ -2,6 +2,9 @@
 
   * a banner is one wide picture, an optional place it opens when it is
     tapped, and optional first and last days;
+  * it may have two more pictures of its own shape, one for tablets and one
+    for computers; a screen without its own picture uses the nearest smaller
+    one. No picture may be over 3 MB;
   * the app reads the live ones from /public/home-banners (no login needed)
     and gets each picture from its own link, so the list stays small and a
     phone keeps the pictures it has already seen;
@@ -28,9 +31,14 @@ from app.routers.admin.system import _aware, _day, _iso
 
 router = APIRouter()
 
-MAX_BANNERS = 12
-MAX_IMAGE_BYTES = 600_000          # the admin page shrinks a picture to about 150 KB before sending
+MAX_BANNERS = 40
+MAX_IMAGE_BYTES = 3_000_000        # 3 MB for one picture; the admin page also makes a picture lighter before sending
 MIN_WIDTH = 600
+# The picture for each kind of screen: least width, and the size that fits best.
+SIZES = {"phone": {"min_w": 600, "best": "1280 × 720"},
+         "tablet": {"min_w": 900, "best": "1600 × 600"},
+         "desktop": {"min_w": 1200, "best": "1920 × 600"}}
+EXTRA_SIZES = ("tablet", "desktop")
 _HEAD = re.compile(r"^data:image/(jpeg|png|webp);base64,", re.I)
 _FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 _IN_APP = re.compile(r"/[A-Za-z0-9/_\-?=&%.]*")
@@ -57,8 +65,13 @@ class SettingsIn(BaseModel):
     builtin: bool = True
 
 
-def _read_image(data_uri: str) -> dict:
+class PictureIn(BaseModel):
+    image: str = Field(min_length=30)      # a data URI (JPEG, PNG or WebP)
+
+
+def _read_image(data_uri: str, size: str = "phone") -> dict:
     """Check the picture really is one, and keep what is needed to serve it."""
+    min_w, best = SIZES[size]["min_w"], SIZES[size]["best"]
     m = _HEAD.match(data_uri or "")
     if not m:
         raise HTTPException(400, "The picture must be a JPEG, PNG or WebP file.")
@@ -67,7 +80,7 @@ def _read_image(data_uri: str) -> dict:
     except Exception:
         raise HTTPException(400, "The picture could not be read. Please choose it again.")
     if len(raw) > MAX_IMAGE_BYTES:
-        raise HTTPException(400, "The picture is too large. Please use one under 600 KB.")
+        raise HTTPException(400, "The picture is larger than 3 MB. Compress it and upload it again.")
     try:
         from PIL import Image
         with Image.open(io.BytesIO(raw)) as im:
@@ -79,10 +92,10 @@ def _read_image(data_uri: str) -> dict:
         raise HTTPException(400, "The picture could not be read. Please choose it again.")
     if fmt not in _FORMATS:
         raise HTTPException(400, "The picture must be a JPEG, PNG or WebP file.")
-    if w < MIN_WIDTH:
-        raise HTTPException(400, f"The picture is too small. It should be at least {MIN_WIDTH} pixels wide (best: 1280 × 720).")
+    if w < min_w:
+        raise HTTPException(400, f"The picture is too small. It should be at least {min_w} pixels wide (best: {best}).")
     if h > w:
-        raise HTTPException(400, "The picture is tall. A banner is a wide picture (best: 1280 × 720).")
+        raise HTTPException(400, f"The picture is tall. A banner is a wide picture (best: {best}).")
     return {"image_b64": base64.b64encode(raw).decode("ascii"), "mime": _FORMATS[fmt], "bytes": len(raw), "w": int(w), "h": int(h)}
 
 
@@ -130,8 +143,20 @@ def _image_path(b: dict) -> str:
     return f"/public/home-banners/{b['id']}/image?v={_version(b)}"
 
 
+def _extra_path(b: dict, size: str) -> Optional[str]:
+    """Path of the tablet or computer picture, when the banner has one."""
+    x = (b.get("sizes") or {}).get(size)
+    return f"/public/home-banners/{b['id']}/image?size={size}&v={int(x.get('v') or 0)}" if x else None
+
+
+def _extra_out(b: dict, size: str) -> Optional[dict]:
+    x = (b.get("sizes") or {}).get(size)
+    return {"image": _extra_path(b, size), "w": x.get("w"), "h": x.get("h"), "bytes": x.get("bytes")} if x else None
+
+
 def _admin_out(b: dict) -> dict:
     return {"id": b["id"], "title": b["title"], "link": b.get("link"), "image": _image_path(b),
+            "tablet": _extra_out(b, "tablet"), "desktop": _extra_out(b, "desktop"),
             "w": b.get("w"), "h": b.get("h"), "bytes": b.get("bytes"), "order": int(b.get("order") or 0),
             "starts_on": b.get("starts_on"), "ends_on": b.get("ends_on"), "active": bool(b.get("active")),
             "state": _state(b), "created_at": _iso(b.get("created_at"))}
@@ -141,7 +166,7 @@ _NO_IMAGE = {"image_b64": 0}
 
 
 async def _all() -> list:
-    return [b async for b in db.home_banners.find({}, _NO_IMAGE).sort([("order", 1), ("created_at", 1)]).limit(50)]
+    return [b async for b in db.home_banners.find({}, _NO_IMAGE).sort([("order", 1), ("created_at", 1)]).limit(MAX_BANNERS + 10)]
 
 
 async def _builtin() -> bool:
@@ -153,14 +178,24 @@ async def _builtin() -> bool:
 @router.get("/public/home-banners")
 async def public_home_banners():
     """The banners that are live now, in the admin's order."""
-    items = [{"id": b["id"], "title": b["title"], "link": b.get("link"), "image": _image_path(b), "w": b.get("w"), "h": b.get("h")}
-             for b in await _all() if _state(b) == "live"]
+    items = []
+    for b in await _all():
+        if _state(b) != "live":
+            continue
+        one = {"id": b["id"], "title": b["title"], "link": b.get("link"), "image": _image_path(b), "w": b.get("w"), "h": b.get("h")}
+        for size in EXTRA_SIZES:          # only when the banner has that picture
+            if _extra_path(b, size):
+                one[f"image_{size}"] = _extra_path(b, size)
+        items.append(one)
     return {"items": items, "builtin": await _builtin()}
 
 
 @router.get("/public/home-banners/{banner_id}/image")
-async def public_home_banner_image(banner_id: str):
-    b = await db.home_banners.find_one({"id": banner_id}, {"image_b64": 1, "mime": 1})
+async def public_home_banner_image(banner_id: str, size: Optional[str] = None):
+    if size in EXTRA_SIZES:
+        b = await db.home_banner_images.find_one({"banner_id": banner_id, "size": size}, {"image_b64": 1, "mime": 1})
+    else:
+        b = await db.home_banners.find_one({"id": banner_id}, {"image_b64": 1, "mime": 1})
     if not b or not b.get("image_b64"):
         raise HTTPException(404, "Banner not found")
     # The link carries a number that changes with the picture, so a phone may keep it for good.
@@ -171,7 +206,8 @@ async def public_home_banner_image(banner_id: str):
 # ---------------------------------------------------------------- the admin
 @router.get("/admin/home-banners")
 async def admin_home_banners(_: dict = Depends(require_super_admin)):
-    return {"items": [_admin_out(b) for b in await _all()], "builtin": await _builtin(), "max": MAX_BANNERS}
+    return {"items": [_admin_out(b) for b in await _all()], "builtin": await _builtin(), "max": MAX_BANNERS,
+            "max_bytes": MAX_IMAGE_BYTES, "sizes": SIZES}
 
 
 @router.post("/admin/home-banners")
@@ -220,9 +256,40 @@ async def admin_home_banner_update(banner_id: str, body: BannerIn, _: dict = Dep
     return _admin_out({**b, **doc})
 
 
+@router.put("/admin/home-banners/{banner_id}/picture/{size}")
+async def admin_home_banner_picture(banner_id: str, size: str, body: PictureIn, _: dict = Depends(require_super_admin)):
+    """The banner's own picture for tablets or for computers (the phone picture
+    is the banner's first picture and is changed with the banner itself)."""
+    if size not in EXTRA_SIZES:
+        raise HTTPException(404, "There is a picture for a tablet and one for a computer.")
+    b = await db.home_banners.find_one({"id": banner_id}, _NO_IMAGE)
+    if not b:
+        raise HTTPException(404, "Banner not found")
+    pic = _read_image(body.image.strip(), size)
+    now = now_utc()
+    await db.home_banner_images.update_one({"banner_id": banner_id, "size": size}, {"$set": {
+        "banner_id": banner_id, "size": size, "image_b64": pic["image_b64"], "mime": pic["mime"], "at": now}}, upsert=True)
+    meta = {"w": pic["w"], "h": pic["h"], "bytes": pic["bytes"], "v": int(now.timestamp())}
+    await db.home_banners.update_one({"id": banner_id}, {"$set": {f"sizes.{size}": meta}})
+    return _admin_out({**b, "sizes": {**(b.get("sizes") or {}), size: meta}})
+
+
+@router.delete("/admin/home-banners/{banner_id}/picture/{size}")
+async def admin_home_banner_picture_delete(banner_id: str, size: str, _: dict = Depends(require_super_admin)):
+    if size not in EXTRA_SIZES:
+        raise HTTPException(404, "There is a picture for a tablet and one for a computer.")
+    b = await db.home_banners.find_one({"id": banner_id}, _NO_IMAGE)
+    if not b:
+        raise HTTPException(404, "Banner not found")
+    await db.home_banner_images.delete_many({"banner_id": banner_id, "size": size})
+    await db.home_banners.update_one({"id": banner_id}, {"$unset": {f"sizes.{size}": ""}})
+    return _admin_out({**b, "sizes": {k: v for k, v in (b.get("sizes") or {}).items() if k != size}})
+
+
 @router.delete("/admin/home-banners/{banner_id}")
 async def admin_home_banner_delete(banner_id: str, _: dict = Depends(require_super_admin)):
     r = await db.home_banners.delete_one({"id": banner_id})
     if not r.deleted_count:
         raise HTTPException(404, "Banner not found")
+    await db.home_banner_images.delete_many({"banner_id": banner_id})
     return {"ok": True, "deleted": True}

@@ -11,7 +11,7 @@ import SetOwnPassword from "@/components/SetOwnPassword";
 import {
   LayoutDashboard, Users, QrCode, Truck, Store, CreditCard, Tags as TagsIcon, Building2, BellRing, Bell,
   ShieldAlert, Phone, MessageSquare, Inbox, Mail, HardDrive, Smartphone, UserCog, Lock, Wallet, Banknote,
-  SlidersHorizontal, Gift, Percent, Newspaper, ShieldCheck, Handshake, Siren, Activity, Star,
+  SlidersHorizontal, Gift, Percent, Images, Newspaper, ShieldCheck, Handshake, Siren, Activity, Star,
 } from "lucide-react";
 
 // `perm` is the right an admin needs to see and open the item ("super" = Super Admin only).
@@ -51,6 +51,7 @@ const GROUPS = [
     { to: "/admin/feedback", label: "Scan feedback", icon: Star, badge: "new_feedback", perm: ["support", "safety"] },
     { to: "/admin/partners", label: "Partner enquiries", icon: Handshake, badge: "new_partners", perm: ["support", "dealers"] },
     { to: "/admin/content", label: "Blog and social", icon: Newspaper, perm: "content" },
+    { to: "/admin/home-page", label: "Home page slider", icon: Images, perm: "super" },
   ] },
   { title: "System", items: [
     { to: "/admin/team", label: "Team and rights", icon: UserCog, perm: "super" },
