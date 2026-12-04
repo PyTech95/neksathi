@@ -219,7 +219,7 @@ async def activation_create(body: ActivationIn, user: dict = Depends(current_use
     if vendor_id:
         await W.notify_vendor(vendor_id, "Activation request",
                               f"{who} wants to activate {_label(req)}. Accept it if you sold these stickers.",
-                              url="/dealer", key=f"act-{rid}")
+                              url="/dealer", key=f"act-{rid}", kind="activation_request")
     else:
         await _tell_admins("Activation request",
                            f"{who} wants to activate {_label(req)} with stickers from Nek Sathi stock. Accept or reject it.",

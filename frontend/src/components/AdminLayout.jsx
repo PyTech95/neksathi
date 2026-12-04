@@ -11,7 +11,7 @@ import SetOwnPassword from "@/components/SetOwnPassword";
 import {
   LayoutDashboard, Users, QrCode, Truck, Store, CreditCard, Tags as TagsIcon, Building2, BellRing, Bell,
   ShieldAlert, Phone, MessageSquare, Inbox, Mail, HardDrive, Smartphone, UserCog, Lock, Wallet, Banknote,
-  SlidersHorizontal, Gift, Newspaper, ShieldCheck, Handshake, Siren, Activity, Star,
+  SlidersHorizontal, Gift, Percent, Newspaper, ShieldCheck, Handshake, Siren, Activity, Star,
 } from "lucide-react";
 
 // `perm` is the right an admin needs to see and open the item ("super" = Super Admin only).
@@ -28,6 +28,7 @@ const GROUPS = [
     { to: "/admin/tag-plans", label: "Tag plans", icon: TagsIcon, perm: "plans" },
     { to: "/admin/service-plans", label: "Safety services", icon: ShieldCheck, perm: "plans" },
     { to: "/admin/packs", label: "Packs", icon: Gift, perm: "plans" },
+    { to: "/admin/promo-codes", label: "Promo codes", icon: Percent, perm: "super" },      // opens System and tools on its "Promo codes" tab
     { to: "/admin/orgs", label: "Organizations", icon: Building2, perm: "orgs" },
   ] },
   { title: "Money", items: [
@@ -56,6 +57,7 @@ const GROUPS = [
     { to: "/admin/security", label: "Security and activity", icon: ShieldCheck, perm: "super" },
     { to: "/admin/system", label: "System and tools", icon: Activity, perm: "super" },
     { to: "/admin/integrations", label: "Integrations", icon: HardDrive, perm: "super" },
+    { to: "/admin/notification-settings", label: "Notification settings", icon: BellRing, perm: "super" },
     { to: "/admin/otp-settings", label: "OTP / SMS gateway", icon: Smartphone, perm: "super" },
   ] },
 ];

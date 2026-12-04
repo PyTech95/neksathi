@@ -391,6 +391,9 @@ async def _settle_customer_money(rec: dict, kind: str, doc: Optional[dict], plan
             await _reward_referral(uid, base, rec, ref)
     except Exception:
         pass
+    # tell the customer what they paid and till when the plan runs; the admins; the distributor whose customer it is
+    from app.services import notify_rules
+    await notify_rules.payment_received(rec, kind, doc, plan_name)
 
 
 def _coll_for(kind: str):
@@ -1882,6 +1885,8 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
                     "is_admin": False, "suspended": False, "auth": "otp", "created_at": now_utc(),
                     "source": "dealer", "source_vendor_id": vendor_id}
             await db.users.insert_one(dict(cust))
+            from app.services import notify_rules
+            await notify_rules.user_registered(cust, by="dealer")
         elif given_name and (cust.get("name") or DEFAULT_CUSTOMER_NAME) == DEFAULT_CUSTOMER_NAME:
             # Existing account that never had a real name: fill it in. A name the
             # customer set themselves is never overwritten by a dealer.
@@ -1954,6 +1959,9 @@ async def _complete_assignment(ar: dict, actor: Optional[dict], payment_id: Opti
         await W.low_balance_alert(vendor_id)        # one message a day when the wallet runs low
     except Exception:
         pass        # the plan is active; bookkeeping must never undo it
+    done = {"customer_id": cust["id"], "wallet_balance_paise": (await W.balance("dealer", vendor_id)) if s["wallet_enforced"] else None}
+    from app.services import notify_rules
+    await notify_rules.dealer_sale_done(ar, done, plan.get("name"), price)
     return {"ok": True, "kind": kind, "vehicle_id": vid, "tag_id": tid, "qr_id": ar.get("qr_id"), "customer_id": cust["id"],
             "stickers": (1 + len(extra_done)) if kind != "service" else 0,
             "plan_name": plan.get("name"), "expires_at": exp.isoformat(), "payment_mode": mode,

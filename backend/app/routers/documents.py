@@ -218,7 +218,7 @@ async def send_document_reminders(push=None) -> int:
             plate = v.get("number_plate")
         title, msg = reminder_text(d, plate, left, owner.get("lang") or "en")
         try:
-            await push(recipients=[d["owner_id"]], data={"title": title, "message": msg, "action_url": "/documents"},
+            await push(recipients=[d["owner_id"]], data={"type": "doc_reminder", "title": title, "message": msg, "action_url": "/documents"},
                        idempotency_key=f"doc-{d['id']}-{bucket}-{d.get('expires_on')}")
             sent += 1
         except Exception:

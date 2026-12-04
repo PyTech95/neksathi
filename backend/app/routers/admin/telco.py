@@ -26,6 +26,7 @@ _MSG91_ENV = {
     "msg91_whatsapp_number": "MSG91_WHATSAPP_NUMBER",
     "msg91_whatsapp_template": "MSG91_WHATSAPP_TEMPLATE",
     "msg91_whatsapp_namespace": "MSG91_WHATSAPP_NAMESPACE",
+    "msg91_whatsapp_lang": "MSG91_WHATSAPP_LANG",
     "msg91_caller_id": "MSG91_CALLER_ID",
 }
 

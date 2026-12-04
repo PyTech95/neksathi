@@ -992,3 +992,18 @@ Tests for these two: 13 new backend tests (`tests/test_home_banners.py`, `tests/
 - **Settings → Notifications → "Paper reminders"**: one switch for all papers. Each paper still has its own "Remind me" switch.
 - Files: `backend/app/routers/documents.py` (`REMIND_DAYS`), `schemas/auth.py` (`notify_prefs.doc_reminders`), `frontend/src/lib/paperDate.js`, `lib/readPaper.js`, `pages/Documents.jsx`, `pages/Settings.jsx`.
 - Tests: 2 new backend tests (the nine reminders day by day; the switch), 3 frontend tests for finding the date, a browser journey of 16 checks with photos of a PUC, an insurance policy and a paper with no date, at 390 px light and 360 px dark. Reading was tried on clean test photos, not on real phone photos of real papers.
+
+### Notification settings: every message in one list, with a tick for the app and for WhatsApp (4 Dec)
+- **Admin → System → Notification settings** (Super Admin). Every message Nek Sathi sends is listed in five groups (24 kinds): Payments and plans, Account, Distributors, Admins, Safety. Each has a tick for **App** and a tick for **WhatsApp**. A tick is saved at once and works within 20 seconds.
+- **New messages:**
+  - **Payment received** (customer): after every payment in the app, "We received ₹599 for Car 1 year (HR26DK8337). Your plan is active till 4 Dec 2027." English or Hindi, by the customer's language.
+  - **A customer of theirs activated or paid** (distributor): after a sale of theirs, an accepted request, or an online payment by one of their customers.
+  - **Welcome to a new user** (customer) and **A new user joined** (admins).
+  - **A customer paid** (admins).
+- **Messages that were already sent** (SOS, scan alerts, plan ending, papers, orders, wallet, approvals, enquiries ...) now follow the same ticks. Messages about someone in danger (SOS, scan alerts, phone theft) cannot be switched off in the app; their WhatsApp copy can.
+- **WhatsApp gateway on the same page:** MSG91 auth key, WhatsApp Business number, template name, namespace, language; a "Send a test message" button; the last WhatsApp messages with their result (the number is hidden but for 4 digits). Until the gateway is filled, WhatsApp messages are listed as "Not sent (gateway not set)" and app notifications work as before.
+- The WhatsApp template must be approved in MSG91 as a text template whose body is one variable `{{1}}`; the whole message goes into it.
+- A customer who switched WhatsApp off in their own Settings gets none of the new WhatsApp messages.
+- **Admin menu → QR & sales → Promo codes**: a direct link to System and tools → Promo codes.
+- How: `services/notify_rules.py` (the list, the ticks, the new messages); `fcm.send_push` and `notify.notify_whatsapp` ask it before sending; API `GET/PUT /admin/notify-rules`, `PUT /admin/notify-rules/whatsapp`, `POST /admin/notify-rules/test`, `GET /admin/notify-rules/log`.
+- Tests: 9 backend tests (`tests/test_notify_rules.py`), a browser journey of 16 checks at 1366 px light and 360 px dark. No real WhatsApp message was sent: the test server has no gateway.

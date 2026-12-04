@@ -347,11 +347,13 @@ def _rs(paise) -> str:
     return f"\u20b9{v:,.0f}" if float(v).is_integer() else f"\u20b9{v:,.2f}"
 
 
-async def notify_vendor(vendor_id: Optional[str], title: str, message: str, url: str = "/dealer/wallet", key: str = "") -> None:
-    """A message to every login of one distributor."""
+async def notify_vendor(vendor_id: Optional[str], title: str, message: str, url: str = "/dealer/wallet", key: str = "",
+                        kind: str = "wallet") -> None:
+    """A message to every login of one distributor. `kind` is the event it belongs
+    to in Admin -> Notification settings ("wallet", "activation_request" ...)."""
     try:
         ids = [u["id"] async for u in db.users.find({"vendor_id": vendor_id, "is_dealer": True}, {"id": 1})]
-        await _push(ids, {"type": "wallet", "title": title, "message": message, "action_url": url, "event_id": key or new_id()})
+        await _push(ids, {"type": kind, "title": title, "message": message, "action_url": url, "event_id": key or new_id()})
     except Exception:
         pass
 

@@ -274,7 +274,7 @@ async def _subscription_reminder_scanner():
                             msg = f"Protection for {label} expires in {days_left} day{plural}. Renew to stay protected."
                     try:
                         await send_push(recipients=[owner_id], data={
-                            "title": title, "message": msg, "action_url": "/my-plans"},
+                            "type": "plan_reminder", "title": title, "message": msg, "action_url": "/my-plans"},
                             idempotency_key=f"renew-{doc['id']}-{bucket}")
                     except Exception:
                         pass

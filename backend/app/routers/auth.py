@@ -90,6 +90,8 @@ async def register(request: Request, payload: RegisterIn):
         "source": "direct",        # direct online; becomes "referral" when a code is applied
     }
     await db.users.insert_one(dict(user_doc))
+    from app.services import notify_rules
+    await notify_rules.user_registered(user_doc)
     token = create_access_token(user_id, await _start_session(user_doc))
     return TokenOut(
         access_token=token,
@@ -647,6 +649,8 @@ async def otp_verify(request: Request, payload: OtpVerifyIn):
             "suspended": False, "auth": "otp", "created_at": now_utc(), "source": "direct",
         }
         await db.users.insert_one(dict(user))
+        from app.services import notify_rules
+        await notify_rules.user_registered(user)
     elif not user.get("phone_verified") or not user.get("phone_norm"):
         # Receiving the OTP on this number proves ownership -> mark verified.
         await db.users.update_one({"id": user["id"]}, {"$set": {"phone_norm": phone, "phone_verified": True}})

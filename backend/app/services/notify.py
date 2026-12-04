@@ -15,6 +15,13 @@ async def notify_whatsapp(to: Optional[str], text: str, meta: Optional[dict] = N
     Always audit-logs into db.notifications so the flow is testable end-to-end."""
     if not to:
         return {"status": "skipped"}
+    # Admin -> Notification settings: "WhatsApp" may be unticked for the event this message belongs to.
+    try:
+        from app.services import notify_rules
+        if (meta or {}).get("by") != "rules" and not await notify_rules.allow_whatsapp(meta):
+            return {"status": "off"}
+    except Exception:
+        pass
     res = await comms.send_whatsapp(to, text)
     doc = {
         "id": new_id(), "channel": "whatsapp", "to": to, "text": text,

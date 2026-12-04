@@ -125,6 +125,16 @@ async def send_push(recipients, data, idempotency_key=None, data_only=False, col
     # message per event, not a stack of duplicates.
     if not recipients:
         return
+    # Admin -> Notification settings: the event this message belongs to may have "App"
+    # unticked, and may have "WhatsApp" ticked (then its WhatsApp copy goes out here).
+    try:
+        from app.services import notify_rules
+        if not data_only:
+            await notify_rules.whatsapp_for_push(recipients, data)
+        if not await notify_rules.allow_push(data):
+            return
+    except Exception:
+        pass
     title = str(data.get("title") or "Nek Sathi")
     body = str(data.get("message") or "")
     if collapse_key is None:

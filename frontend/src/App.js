@@ -59,6 +59,7 @@ import AdminAlerts from "@/pages/AdminAlerts";
 import OtpLogin from "@/pages/OtpLogin";
 import ForgotPassword from "@/pages/ForgotPassword";
 import AdminOtpSettings from "@/pages/AdminOtpSettings";
+import AdminNotifications from "@/pages/AdminNotifications";
 import DealerDashboard from "@/pages/DealerDashboard";
 import DealerCustomers from "@/pages/DealerCustomers";
 import DealerProfile from "@/pages/DealerProfile";
@@ -373,6 +374,8 @@ function Shell() {
             <Route path="/admin/comms" element={<AdminComms />} />
             <Route path="/admin/integrations" element={<AdminIntegrations />} />
             <Route path="/admin/otp-settings" element={<AdminOtpSettings />} />
+            <Route path="/admin/notification-settings" element={<AdminNotifications />} />
+            <Route path="/admin/promo-codes" element={<Navigate to="/admin/system?tab=coupons" replace />} />
             <Route path="/admin/intruder" element={<AdminIntruder />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
