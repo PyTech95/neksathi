@@ -19,6 +19,9 @@ import android.os.PowerManager;
 import android.provider.Settings;
 
 import androidx.activity.result.ActivityResult;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.fragment.app.FragmentActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -948,5 +951,65 @@ public class NekNativePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("mode", mode);
         call.resolve(r);
+    }
+
+    // ------------------------------------------------------- fingerprint / face lock --
+    // The phone's own fingerprint or face unlock opens the app after the first sign-in.
+    // Nothing about the fingerprint or the face reaches the app: Android only says yes or no.
+    // Face unlock is offered by Android only on phones where it is safe enough (class 2 or 3);
+    // on other phones the fingerprint is used. The phone's PIN or pattern is the fallback.
+
+    private static final int BIO_KINDS = BiometricManager.Authenticators.BIOMETRIC_WEAK;
+
+    @PluginMethod
+    public void biometricStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        String reason = "unavailable";
+        boolean ok = false;
+        try {
+            int s = BiometricManager.from(getContext()).canAuthenticate(BIO_KINDS);
+            if (s == BiometricManager.BIOMETRIC_SUCCESS) { ok = true; reason = "ok"; }
+            else if (s == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) reason = "none_enrolled";
+            else if (s == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) reason = "no_hardware";
+        } catch (Throwable e) { /* unavailable */ }
+        r.put("available", ok);
+        r.put("reason", reason);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void biometricCheck(final PluginCall call) {
+        final Activity a = getActivity();
+        if (!(a instanceof FragmentActivity)) { call.reject("unavailable", "unavailable"); return; }
+        final String title = call.getString("title", "Nek Sathi");
+        final String subtitle = call.getString("subtitle", "");
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    BiometricPrompt prompt = new BiometricPrompt((FragmentActivity) a, ContextCompat.getMainExecutor(a),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                                JSObject r = new JSObject();
+                                r.put("ok", true);
+                                call.resolve(r);
+                            }
+                            @Override public void onAuthenticationError(int code, CharSequence text) {
+                                String why = (code == BiometricPrompt.ERROR_LOCKOUT || code == BiometricPrompt.ERROR_LOCKOUT_PERMANENT) ? "lockout"
+                                    : (code == BiometricPrompt.ERROR_USER_CANCELED || code == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                       || code == BiometricPrompt.ERROR_CANCELED) ? "cancel" : "error";
+                                call.reject(String.valueOf(text), why);
+                            }
+                            // onAuthenticationFailed (a finger that did not match): the system lets the person try again.
+                        });
+                    BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(title)
+                        .setAllowedAuthenticators(BIO_KINDS | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+                    if (subtitle != null && subtitle.length() > 0) info.setSubtitle(subtitle);
+                    prompt.authenticate(info.build());
+                } catch (Throwable e) {
+                    call.reject("unavailable", "unavailable");
+                }
+            }
+        });
     }
 }

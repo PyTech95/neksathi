@@ -66,6 +66,14 @@ if (!gradle.includes('com.android.installreferrer:installreferrer')) {
   fs.writeFileSync(gradlePath, gradle);
   console.log('  app/build.gradle: added installreferrer');
 }
+// androidx.biometric: the fingerprint / face prompt for the app lock (NekNativePlugin.biometricCheck).
+gradle = fs.readFileSync(gradlePath, 'utf8');
+if (!gradle.includes('androidx.biometric:biometric')) {
+  gradle = gradle.replace(/dependencies\s*\{/, (m) => m +
+    "\n    implementation 'androidx.biometric:biometric:1.1.0'");
+  fs.writeFileSync(gradlePath, gradle);
+  console.log('  app/build.gradle: added androidx.biometric');
+}
 if (!gradle.includes('com.google.gms.google-services')) {
   console.log('  NOTE: app/build.gradle has no google-services plugin line; Capacitor adds it when google-services.json exists (try { apply plugin: ... }).');
 }

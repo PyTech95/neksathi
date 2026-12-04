@@ -101,6 +101,7 @@ import IncomingCall from "./components/IncomingCall";
 import BottomNav from "@/components/BottomNav";
 import Onboarding from "@/components/Onboarding";
 import CrashDetector from "@/components/CrashDetector";
+import AppLock from "@/components/AppLock";
 import More from "@/pages/More";
 import Orders from "@/pages/Orders";
 import OrderDetail from "@/pages/OrderDetail";
@@ -383,6 +384,7 @@ function Shell() {
         <AppChrome />
         <Onboarding />
         <CrashDetector />
+        <AppLock />
       </BrowserRouter>
     </>
   );

@@ -7,8 +7,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Bell, Phone, ShieldCheck, Sun, Moon, Monitor, Languages, KeyRound, Wallet as WalletIcon, Receipt, Gift,
   LifeBuoy, QrCode, Package, LogOut, Trash2, ChevronRight, UserCog, Camera, CheckCircle2, ShieldAlert,
-  Loader2, Save, MessageSquare, Mail, Gauge, Megaphone, Pencil, Check, FileText,
+  Loader2, Save, MessageSquare, Mail, Gauge, Megaphone, Pencil, Check, FileText, Fingerprint,
 } from "lucide-react";
+import { lockOn, setLock, lockStatus, askFinger } from "@/lib/appLock";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import Copyright from "@/components/Copyright";
@@ -52,6 +53,34 @@ function Row({ Icon, tone = "red", title, value, onClick, testid, danger }) {
       {value && <span className="ns-sub" style={{ fontSize: 13, maxWidth: "42%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</span>}
       {!danger && <ChevronRight size={18} className="ns-sub" style={{ flex: "0 0 auto" }} />}
     </button>
+  );
+}
+
+// The app lock: open Nek Sathi with the phone's fingerprint or face unlock. Switching it on or
+// off asks for the fingerprint first, so only the phone's owner can change it.
+function AppLockRow({ t }) {
+  const [on, setOn] = useState(lockOn());
+  const [st, setSt] = useState(null);           // what the phone has: { available, reason }
+  const [msg, setMsg] = useState("");
+  useEffect(() => { lockStatus().then(setSt); }, []);
+  const flip = async () => {
+    setMsg("");
+    const s = await lockStatus(); setSt(s);
+    if (!on && !s.available) { setMsg(t(s.reason === "none_enrolled" ? "lock.none" : s.reason === "unavailable" ? "lock.oldApp" : "lock.noSensor")); return; }
+    const r = await askFinger(t("lock.promptTitle"), t(on ? "lock.turnOffSub" : "lock.turnOnSub"));
+    if (!r.ok) { if (r.why !== "cancel") setMsg(t(r.why === "lockout" ? "lock.lockout" : "lock.failed")); return; }
+    setLock(!on); setOn(!on);
+  };
+  const line = msg || (on ? t("lock.onLine") : st && !st.available ? t(st.reason === "none_enrolled" ? "lock.none" : st.reason === "unavailable" ? "lock.oldApp" : "lock.noSensor") : t("lock.offLine"));
+  return (
+    <div className="ns-setrow" style={{ cursor: "default" }} data-testid="row-applock">
+      <span className="ns-tile tone-green" style={{ width: 38, height: 38, borderRadius: 11 }}><Fingerprint size={18} /></span>
+      <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+        <b style={{ display: "block", fontSize: 15 }}>{t("lock.row")}</b>
+        <span className="ns-sub" style={{ fontSize: 12.5 }} data-testid="applock-line">{line}</span>
+      </span>
+      <Toggle on={on} onClick={flip} testid="applock-toggle" label={t("lock.row")} />
+    </div>
   );
 }
 
@@ -165,6 +194,7 @@ export default function Settings() {
       <Group title={t("set2.g.app")}>
         <Row Icon={theme === "dark" ? Moon : theme === "system" ? Monitor : Sun} tone="amber" title={t("sett.appearance")} value={themeName} onClick={() => setSheet("theme")} testid="row-theme" />
         <Row Icon={Languages} tone="violet" title={t("set.language")} value={langName} onClick={() => setSheet("lang")} testid="row-language" />
+        {isNativeApp() && <AppLockRow t={t} />}
       </Group>
 
       <Group title={t("set2.g.money")}>

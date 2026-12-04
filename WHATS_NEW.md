@@ -1015,3 +1015,14 @@ Tests for these two: 13 new backend tests (`tests/test_home_banners.py`, `tests/
 - **The SOS no longer waits for GPS.** The place is looked for from the moment of the crash, during the countdown. When the SOS is sent it waits at most 1.5 s for it (was up to 6 s); if the place comes later it is added to that SOS (`POST /me/sos-events/{id}/location`, only the sender, only when the SOS has no place).
 - Not changed: the 20-second countdown with "I'm OK" before a crash SOS is sent, and that detection works while the app is open.
 - Tests: backend 427 pass (family feed rows, the three messages, adding the place); crash detector 6 frontend tests; the crash video journey (26) and the SOS media journey (36) pass. The detector was tested with made-up sensor readings, not by dropping a real phone.
+
+### Fingerprint or face lock for the app (4 Dec)
+- **Settings → App → "Fingerprint or face lock"** (Android app only). With it on, Nek Sathi opens with the phone's own fingerprint or face unlock; the phone's PIN or pattern is the fallback. The cover "Nek Sathi is locked" shows when the app is opened with a saved sign-in and again after the app was away for a minute or more.
+- Once, after a sign-in on a phone that has a fingerprint or face set, a card offers "Open Nek Sathi with your fingerprint?".
+- "Sign in another way (OTP or password)" on the cover signs this phone out and opens the sign-in screen, so nobody is shut out by a finger that will not read.
+- Switching the lock on or off asks for the fingerprint first. A phone with no fingerprint or face set is told to add one in the phone's settings.
+- Never covered: a scanned QR page, a live link, the sign-in screens, the crash countdown and an incoming call.
+- The fingerprint or face never reaches the app or the server: Android only answers yes or no. Face unlock is offered by Android only on phones where it is safe enough; other phones use the fingerprint.
+- The choice is kept on the phone, not on the account. The website has no lock.
+- Android: `NekNativePlugin.biometricStatus` / `biometricCheck` (androidx.biometric 1.1.0, added to `app/build.gradle` by `scripts/apply-native.cjs`), permission `USE_BIOMETRIC`. Web: `lib/appLock.js`, `components/AppLock.jsx`, `pages/Settings.jsx`.
+- Tests: 4 frontend tests; a browser journey of 20 checks at 390 px light and 360 px dark with a stand-in for the phone's fingerprint. **The Android code was not compiled or run here** (no Android build tools on this machine): the first build on Windows is the real check.
