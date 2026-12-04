@@ -1,7 +1,9 @@
 // "My papers": insurance, pollution certificate (PUC), registration, driving
-// licence… kept in the app with the last valid date. The app reminds the owner
-// 30, 7 and 1 day before a paper ends. One big button to add; tap a paper to
-// see its photo, change the date or delete it.
+// licence… and any other paper the owner names, kept in the app with the last
+// valid date. When a photo is added the app reads the date from it on the phone
+// and the owner checks it. The app reminds the owner 10, 7, 5, 4, 3, 2 and 1 day
+// before a paper ends. One big button to add; tap a paper to see its photo,
+// change the date or delete it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, Camera, Trash2, Loader2, ShieldCheck, Wind, FileText, IdCard, Truck, Wrench, File, ChevronRight, Bell, BellOff } from "lucide-react";
@@ -9,6 +11,7 @@ import api from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { formatPlate } from "@/lib/vehicleData";
 import BottomSheet from "@/components/BottomSheet";
+import { readPaperDate } from "@/lib/readPaper";
 import { TopBar } from "@/components/ShopBits";
 
 const TYPES = ["insurance", "puc", "rc", "licence", "permit", "fitness", "other"];
@@ -51,6 +54,8 @@ export default function Documents() {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const fileRef = useRef(null);
+  const [read, setRead] = useState(null);       // reading the date from the photo: {state: "busy" | "found" | "none" | "other", date}
+  const readNo = useRef(0);
   const only = params.get("vehicle") || "";
 
   const load = useCallback(async () => {
@@ -62,9 +67,9 @@ export default function Documents() {
     api.get("/vehicles").then((r) => setVehicles(Array.isArray(r.data) ? r.data : [])).catch(() => {});
   }, [load]);
 
-  const openNew = (type = "insurance") => { setErr(""); setForm({ ...EMPTY, doc_type: type, vehicle_id: only || (vehicles.length === 1 ? vehicles[0].id : "") }); };
+  const openNew = (type = "insurance") => { setErr(""); setRead(null); readNo.current += 1; setForm({ ...EMPTY, doc_type: type, vehicle_id: only || (vehicles.length === 1 ? vehicles[0].id : "") }); };
   const openDoc = async (d) => {
-    setErr("");
+    setErr(""); setRead(null); readNo.current += 1;
     setForm({ ...EMPTY, ...d, title: d.title || "", number: d.number || "", vehicle_id: d.vehicle_id || "", expires_on: d.expires_on || "", photo: undefined });
     if (d.has_photo) {
       const full = await api.get(`/me/documents/${d.id}`).then((r) => r.data).catch(() => null);
@@ -74,8 +79,21 @@ export default function Documents() {
   const pickPhoto = async (e) => {
     const file = e.target.files?.[0]; e.target.value = "";
     if (!file) return;
-    try { const data = await shrink(file); setForm((f) => ({ ...f, photo: data, shown: data, has_photo: true })); }
-    catch { setErr(t("docs.photoErr")); }
+    let data;
+    try { data = await shrink(file); setForm((f) => ({ ...f, photo: data, shown: data, has_photo: true })); }
+    catch { setErr(t("docs.photoErr")); return; }
+    // Read the end date from the photo, on the phone. The owner sees what was read and can change it.
+    const my = (readNo.current += 1);
+    setRead({ state: "busy" });
+    const got = await readPaperDate(data);
+    if (my !== readNo.current) return;                      // another photo, or the sheet was closed
+    if (!got?.date) { setRead({ state: "none" }); return; }
+    setForm((f) => {
+      if (!f) return f;
+      if (!f.expires_on) { setRead({ state: "found", date: got.date }); return { ...f, expires_on: got.date }; }
+      setRead(f.expires_on === got.date ? { state: "found", date: got.date } : { state: "other", date: got.date });
+      return f;
+    });
   };
   const save = async (e) => {
     e.preventDefault();
@@ -102,7 +120,7 @@ export default function Documents() {
 
   const shown = (docs || []).filter((d) => !only || d.vehicle_id === only);
   const have = new Set(shown.map((d) => d.doc_type));
-  const ideas = ["insurance", "puc", "rc", "licence"].filter((k) => !have.has(k));
+  const ideas = [...["insurance", "puc", "rc", "licence"].filter((k) => !have.has(k)), "other"];      // "Other": any paper of the owner's own
 
   return (
     <div className="ns-page" data-testid="documents-page">
@@ -138,7 +156,7 @@ export default function Documents() {
         </section>
       )}
 
-      <BottomSheet open={!!form} onClose={() => !busy && setForm(null)} title={form?.id ? t("docs.edit") : t("docs.add")}>
+      <BottomSheet open={!!form} onClose={() => { if (!busy) { readNo.current += 1; setRead(null); setForm(null); } }} title={form?.id ? t("docs.edit") : t("docs.add")}>
         {form && (
           <form onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 12, paddingBottom: 10 }} data-testid="doc-form">
             <div className="ns-field"><label>{t("docs.which")}</label>
@@ -166,6 +184,19 @@ export default function Documents() {
             {form.shown
               ? <img src={form.shown} alt={t("docs.photoAlt")} style={{ width: "100%", borderRadius: 14, border: "1px solid var(--panel-brd)" }} data-testid="doc-photo" />
               : form.has_photo ? <div className="ns-sub ns-row" style={{ justifyContent: "center", gap: 8 }}><Loader2 size={16} className="spin" /> {t("common.loading")}</div> : null}
+            {read && (
+              <div className={`ns-row ${read.state === "found" ? "ns-ok" : read.state === "busy" ? "ns-info" : "ns-warn"}`} style={{ gap: 8, padding: 10, borderRadius: 12, fontSize: 13, fontWeight: 600, flexWrap: "wrap" }} role="status" data-testid="doc-read">
+                {read.state === "busy" && <><Loader2 size={16} className="spin" style={{ flex: "0 0 auto" }} /> <span style={{ flex: 1, minWidth: 0 }}>{t("docs.reading")}</span></>}
+                {read.state === "found" && <span style={{ flex: 1, minWidth: 0 }}>{t("docs.readFound", { date: niceDate(read.date) })}</span>}
+                {read.state === "none" && <span style={{ flex: 1, minWidth: 0 }}>{t("docs.readNone")}</span>}
+                {read.state === "other" && (
+                  <>
+                    <span style={{ flex: "1 1 180px", minWidth: 0 }}>{t("docs.readOther", { date: niceDate(read.date) })}</span>
+                    <button type="button" className="ns-btn ns-btn-ghost" style={{ minHeight: 38, padding: "0 12px" }} onClick={() => { setForm({ ...form, expires_on: read.date }); setRead({ state: "found", date: read.date }); }} data-testid="doc-read-use">{t("docs.readUse")}</button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="ns-row" style={{ gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="ns-btn ns-btn-ghost" style={{ flex: 1, minHeight: 46 }} onClick={() => fileRef.current?.click()} data-testid="doc-photo-add"><Camera size={17} /> {form.has_photo ? t("docs.photoChange") : t("docs.photoAdd")}</button>
               {form.has_photo && <button type="button" className="ns-btn ns-btn-ghost" style={{ minHeight: 46 }} onClick={() => setForm({ ...form, photo: "", shown: "", has_photo: false })} data-testid="doc-photo-remove">{t("docs.photoRemove")}</button>}

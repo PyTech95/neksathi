@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Bell, Phone, ShieldCheck, Sun, Moon, Monitor, Languages, KeyRound, Wallet as WalletIcon, Receipt, Gift,
   LifeBuoy, QrCode, Package, LogOut, Trash2, ChevronRight, UserCog, Camera, CheckCircle2, ShieldAlert,
-  Loader2, Save, MessageSquare, Mail, Gauge, Megaphone, Pencil, Check,
+  Loader2, Save, MessageSquare, Mail, Gauge, Megaphone, Pencil, Check, FileText,
 } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -20,7 +20,7 @@ import { openCallSetup, isNativeApp } from "@/lib/callsetup";
 import { getThemePref, setThemePref } from "@/lib/theme";
 import { useT, LANGS } from "@/lib/i18n";
 
-const DEFAULT_PREFS = { whatsapp: true, email: true, push: true, incident_alerts: true, speed_alerts: true, marketing: false, ringtone: "classic" };
+const DEFAULT_PREFS = { whatsapp: true, email: true, push: true, incident_alerts: true, speed_alerts: true, doc_reminders: true, marketing: false, ringtone: "classic" };
 
 const PREF_ROWS = [
   { key: "push", Icon: Bell, tkey: "sett.pref.push", dkey: "sett.pref.push.d" },
@@ -28,6 +28,7 @@ const PREF_ROWS = [
   { key: "email", Icon: Mail, tkey: "sett.pref.email", dkey: "sett.pref.email.d" },
   { key: "incident_alerts", Icon: ShieldAlert, tkey: "sett.pref.incident", dkey: "sett.pref.incident.d" },
   { key: "speed_alerts", Icon: Gauge, tkey: "sett.pref.speed", dkey: "sett.pref.speed.d" },
+  { key: "doc_reminders", Icon: FileText, tkey: "sett.pref.docs", dkey: "sett.pref.docs.d" },
   { key: "marketing", Icon: Megaphone, tkey: "sett.pref.marketing", dkey: "sett.pref.marketing.d" },
 ];
 const THEMES = [["light", "sett.themeLight", Sun], ["dark", "sett.themeDark", Moon], ["system", "sett.themeSystem", Monitor]];

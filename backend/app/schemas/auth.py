@@ -26,6 +26,7 @@ class NotifyPrefs(BaseModel):
     push: bool = True
     incident_alerts: bool = True
     speed_alerts: bool = True
+    doc_reminders: bool = True       # reminders before a paper (PUC, insurance, licence ...) ends
     marketing: bool = False
     ringtone: str = "classic"
 

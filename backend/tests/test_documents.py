@@ -88,10 +88,52 @@ def test_reminders_go_once_per_milestone_and_again_after_a_new_date(monkeypatch)
 
     first, second, third = asyncio.run(go())
     assert (first, second, third) == (2, 0, 1)
-    assert sent[0] == ("U1", "⏳ A paper ends soon", "Insurance (HR26DK8337) ends in 7 days. Renew it in time.", "/documents")
-    assert sent[1][0] == "U2" and "ड्राइविंग लाइसेंस" in sent[1][2] and "निकल" in sent[1][1]
-    assert sent[2][2] == "Insurance (HR26DK8337) ends in 1 day. Renew it in time."
+    on = lambda n: D._nice_date(_in(n).isoformat(), False)      # noqa: E731
+    assert sent[0] == ("U1", "⏳ A paper ends soon", f"Insurance (HR26DK8337) ends on {on(7)}, in 7 days. Renew it in time.", "/documents")
+    assert sent[1][0] == "U2" and "ड्राइविंग लाइसेंस" in sent[1][2] and "निकल" in sent[1][1] and str(_in(-2).year) in sent[1][2]
+    assert sent[2][2] == f"Insurance (HR26DK8337) ends on {on(1)}, in 1 day. Renew it in time."
 
 
 def test_reminder_milestones():
-    assert [D.reminder_bucket(n) for n in (45, 30, 8, 7, 2, 1, 0, -1, -40)] == [None, "d30", "d30", "d7", "d7", "d1", "d0", "expired", "expired"]
+    days = (45, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -1, -40)
+    assert [D.reminder_bucket(n) for n in days] == [None, None, "d10", "d10", "d10", "d7", "d7", "d5", "d4", "d3", "d2", "d1", "d0", "expired", "expired"]
+    assert D._nice_date("2027-03-05", False) == "5 Mar 2027" and D._nice_date("2027-03-05", True) == "5 मार्च 2027"
+
+
+def test_a_paper_is_reminded_on_10_7_5_4_3_2_and_1_days_then_on_the_day_and_once_after(monkeypatch):
+    db = _db(monkeypatch)
+    sent = []
+
+    async def push(recipients, data, idempotency_key=None):
+        sent.append(data["message"])
+
+    async def go():
+        d = await D.add_document(D.DocIn(doc_type="puc", vehicle_id="V1", expires_on=_in(14)), user=U)
+        days = []
+        for left in range(14, -5, -1):                       # one day passes at a time; the check runs four times a day
+            await db.vehicle_docs.update_one({"id": d["id"]}, {"$set": {"expires_on": _in(left).isoformat()}})
+            for _ in range(4):
+                if await D.send_document_reminders(push):
+                    days.append(left)
+        return days
+
+    assert asyncio.run(go()) == [10, 7, 5, 4, 3, 2, 1, 0, -1]
+    assert "Pollution certificate (PUC) (HR26DK8337) ends on" in sent[0] and "in 10 days" in sent[0] and len(sent) == 9
+
+
+def test_the_switch_in_settings_stops_the_reminders_for_all_papers(monkeypatch):
+    db = _db(monkeypatch)
+    sent = []
+
+    async def push(recipients, data, idempotency_key=None):
+        sent.append(recipients[0])
+
+    async def go():
+        await D.add_document(D.DocIn(doc_type="puc", vehicle_id="V1", expires_on=_in(5)), user=U)
+        await D.add_document(D.DocIn(doc_type="licence", expires_on=_in(5)), user=OTHER)
+        await db.users.update_one({"id": U["id"]}, {"$set": {"notify_prefs": {"doc_reminders": False}}})
+        return await D.send_document_reminders(push)
+
+    assert asyncio.run(go()) == 1 and sent == [OTHER["id"]]
+    from app.schemas.auth import NotifyPrefs
+    assert NotifyPrefs().doc_reminders is True and NotifyPrefs(doc_reminders=False).doc_reminders is False

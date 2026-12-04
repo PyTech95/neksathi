@@ -3,8 +3,12 @@ insurance, pollution certificate (PUC), registration (RC), driving licence,
 permit, fitness, or anything else with a date.
 
 A paper can belong to one of the customer's vehicles or to the customer
-(a driving licence). The photo is optional. Reminders go out 30, 7 and 1 day
-before the end date, on the day, and once after it.
+(a driving licence), and the customer can add any other paper with a name of
+their own. The photo is optional; the app reads the end date from the photo on
+the phone and the customer checks it. Reminders start 10 days before the end
+date: 10, 7, 5, 4, 3, 2 and 1 day before, on the day, and once after it. One
+switch in Settings ("Paper reminders") stops them for all papers; each paper
+also has its own switch.
 """
 from __future__ import annotations
 
@@ -31,7 +35,8 @@ DOC_TYPES_HI = {
 }
 MAX_PHOTO = 1_600_000          # characters of base64 (about 1.1 MB picture)
 MAX_DOCS = 60
-SOON_DAYS = 30
+SOON_DAYS = 30                 # the paper's badge turns to "ends in N days"
+REMIND_DAYS = (10, 7, 5, 4, 3, 2, 1)      # days before the end date on which a reminder goes out
 
 
 class DocIn(BaseModel):
@@ -102,7 +107,7 @@ async def my_documents(vehicle_id: Optional[str] = None, user: dict = Depends(cu
     # what needs attention first: ended, ending soon, fine, no date
     order = {"expired": 0, "soon": 1, "ok": 2, "none": 3}
     docs.sort(key=lambda d: (order[d["status"]], d["days_left"] if d["days_left"] is not None else 10 ** 6))
-    return {"items": docs, "types": DOC_TYPES, "soon_days": SOON_DAYS}
+    return {"items": docs, "types": DOC_TYPES, "soon_days": SOON_DAYS, "remind_days": list(REMIND_DAYS)}
 
 
 @router.get("/me/documents/{doc_id}")
@@ -147,35 +152,46 @@ async def delete_document(doc_id: str, user: dict = Depends(current_user)):
 
 # ------------------------------------------------------------------ reminders
 def reminder_bucket(days_left: int) -> Optional[str]:
-    """30, 7 and 1 day before the end, on the day, and once after it."""
+    """10, 7, 5, 4, 3, 2 and 1 day before the end, on the day, and once after it.
+    A day between two of them belongs to the one before (9 and 8 days: "d10"),
+    so a reminder that was missed is still sent once."""
     if days_left < 0:
         return "expired"
     if days_left == 0:
         return "d0"
-    if days_left <= 1:
-        return "d1"
-    if days_left <= 7:
-        return "d7"
-    if days_left <= 30:
-        return "d30"
+    for n in reversed(REMIND_DAYS):
+        if days_left <= n:
+            return f"d{n}"
     return None
+
+
+_MONTHS_HI = ("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर")
+
+
+def _nice_date(iso: Optional[str], hi: bool) -> str:
+    try:
+        d = date.fromisoformat(iso or "")
+    except ValueError:
+        return iso or ""
+    return f"{d.day} {_MONTHS_HI[d.month - 1]} {d.year}" if hi else f"{d.day} {d.strftime('%b')} {d.year}"
 
 
 def reminder_text(doc: dict, plate: Optional[str], days_left: int, lang: str) -> tuple:
     hi = lang == "hi"
     name = doc.get("title") or (DOC_TYPES_HI if hi else DOC_TYPES).get(doc.get("doc_type"), "Paper")
     what = f"{name} ({plate})" if plate else name
+    on = _nice_date(doc.get("expires_on"), hi)
     if hi:
         if days_left < 0:
-            return "⚠️ काग़ज़ की तारीख़ निकल गई", f"{what} की तारीख़ निकल चुकी है। नया बनवाकर ऐप में तारीख़ बदल दें।"
+            return "⚠️ काग़ज़ की तारीख़ निकल गई", f"{what} की तारीख़ {on} को निकल चुकी है। नया बनवाकर ऐप में तारीख़ बदल दें।"
         if days_left == 0:
-            return "⏳ काग़ज़ आज ख़त्म", f"{what} आज ख़त्म हो रहा है। आज ही नया करवा लें।"
-        return "⏳ काग़ज़ जल्द ख़त्म", f"{what} {days_left} दिन में ख़त्म होगा। समय पर नया करवा लें।"
+            return "⏳ काग़ज़ आज ख़त्म", f"{what} आज ({on}) ख़त्म हो रहा है। आज ही नया करवा लें।"
+        return "⏳ काग़ज़ जल्द ख़त्म", f"{what} {on} को ख़त्म हो रहा है, {days_left} दिन बचे हैं। समय पर नया करवा लें।"
     if days_left < 0:
-        return "⚠️ A paper has ended", f"{what} has ended. Renew it and change the date in the app."
+        return "⚠️ A paper has ended", f"{what} ended on {on}. Renew it and change the date in the app."
     if days_left == 0:
-        return "⏳ A paper ends today", f"{what} ends today. Renew it today."
-    return "⏳ A paper ends soon", f"{what} ends in {days_left} day{'s' if days_left != 1 else ''}. Renew it in time."
+        return "⏳ A paper ends today", f"{what} ends today ({on}). Renew it today."
+    return "⏳ A paper ends soon", f"{what} ends on {on}, in {days_left} day{'s' if days_left != 1 else ''}. Renew it in time."
 
 
 async def send_document_reminders(push=None) -> int:
@@ -193,7 +209,9 @@ async def send_document_reminders(push=None) -> int:
         if not bucket or d.get("reminded") == bucket:
             continue
         await db.vehicle_docs.update_one({"id": d["id"]}, {"$set": {"reminded": bucket}})
-        owner = await db.users.find_one({"id": d.get("owner_id")}, {"lang": 1}) or {}
+        owner = await db.users.find_one({"id": d.get("owner_id")}, {"lang": 1, "notify_prefs": 1}) or {}
+        if (owner.get("notify_prefs") or {}).get("doc_reminders") is False:
+            continue                                       # Settings -> "Paper reminders" is off
         plate = None
         if d.get("vehicle_id"):
             v = await db.vehicles.find_one({"id": d["vehicle_id"]}, {"number_plate": 1}) or {}
