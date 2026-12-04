@@ -58,15 +58,25 @@ def _send(camera, user=SUNIL, sos="S1", seconds=8):
 
 
 def test_two_clips_go_on_the_sos_and_people_are_told_once(db):
+    # Dheeraj was told about this SOS when it was raised (his row in the alert feed)
+    run(db.alerts.insert_many([{"id": "AL1", "type": "sos", "sos_id": "S1", "user_id": "U1", "actor_id": "U1", "created_at": now_utc()},
+                               {"id": "AL2", "type": "sos", "sos_id": "S1", "user_id": "U2", "actor_id": "U1", "created_at": now_utc()}]))
     back, front = _send("back"), _send("front", seconds=7)
     assert back.sos_event_id == "S1" and back.camera == "back" and front.camera == "front"
     ev = run(db.sos_events.find_one({"id": "S1"}))
     assert [(v["camera"], v["duration_ms"]) for v in ev["videos"]] == [("back", 8000), ("front", 7000)]
-    # one message to the family (not to the sender), one to the Super Admin (not to other staff): for the first clip only
-    assert len(db.sent) == 2
-    assert db.sent[0]["to"] == ["U2"] and "Sunil Kumar" in db.sent[0]["title"] and "crash" in db.sent[0]["title"] and db.sent[0]["url"] == "/family"
-    assert db.sent[1]["to"] == ["A1"] and db.sent[1]["url"] == "/admin"
+    # for the first clip only: one message to the family, one to the sender, one to the Super Admin (not to other staff)
+    assert len(db.sent) == 3
+    assert db.sent[0]["to"] == ["U2"] and "Sunil Kumar" in db.sent[0]["title"] and "crash" in db.sent[0]["title"] and db.sent[0]["url"] == "/alerts"
+    assert db.sent[1]["to"] == ["U1"] and db.sent[1]["title"] == "🎥 Your SOS video is saved" and db.sent[1]["url"] == "/alerts"
+    assert db.sent[2]["to"] == ["A1"] and db.sent[2]["url"] == "/admin"
     assert run(db.alerts.count_documents({"type": "sos_video", "user_id": "U1"})) == 2      # the sender's own feed
+    # every clip is also in the feed (the bell) of the family member who was told, and he can play it from there
+    mine = run(db.alerts.find({"type": "sos_video", "user_id": "U2"}).to_list(None))
+    assert len(mine) == 2 and {m["video_camera"] for m in mine} == {"back", "front"} and all(m["actor_id"] == "U1" and m["sos_id"] == "S1" for m in mine)
+    assert mine[0]["scanner_note"] == "Sunil Kumar: SOS video (back camera, 8s)" and mine[0]["video_id"] == back.id
+    assert run(db.alerts.count_documents({"type": "sos_video", "user_id": "U9"})) == 0      # nobody outside the family
+    assert run(fam.family_sos_video("S1", back.id, user=DHEERAJ))["video_base64"] == CLIP
 
 
 def test_family_sees_the_clips_on_the_active_sos_and_can_watch(db):
@@ -139,7 +149,7 @@ def test_a_clip_sent_in_small_pieces_arrives_the_same(db):
     done = run(veh.sos_video_complete(SOSCompleteIn(upload_id=up["upload_id"]), user=SUNIL))
     assert done.sos_event_id == "S1" and done.camera == "front"
     assert run(fam.family_sos_video("S1", done.id, user=DHEERAJ))["video_base64"] == CLIP
-    assert len(db.sent) == 2 and db.sent[0]["to"] == ["U2"]
+    assert len(db.sent) == 3 and db.sent[0]["to"] == ["U2"]
 
 
 def test_at_most_six_clips_on_one_sos(db):
@@ -154,3 +164,16 @@ def test_a_recording_without_an_sos_works_as_before(db):
     out = run(veh.upload_user_sos_video(UserSOSVideoIn(video_base64=CLIP, duration_ms=5000), user=SUNIL))
     assert out.sos_event_id is None and out.camera is None
     assert db.sent and db.sent[0]["url"] == "/alerts"         # the older "video captured" message
+
+
+def test_the_place_is_added_to_an_sos_that_went_out_before_gps_was_ready(db):
+    run(db.sos_events.insert_one({"id": "S2", "user_id": "U1", "source": "crash", "latitude": None, "longitude": None, "created_at": now_utc()}))
+    run(db.alerts.insert_many([{"id": "AL5", "type": "sos", "sos_id": "S2", "user_id": "U2", "scanner_lat": None, "scanner_lng": None, "created_at": now_utc()}]))
+    assert run(saf.sos_add_place("S2", saf.SosPlaceIn(latitude=28.5, longitude=77.1), user=SUNIL)) == {"ok": True, "added": True}
+    assert run(db.sos_events.find_one({"id": "S2"}))["latitude"] == 28.5 and run(db.alerts.find_one({"id": "AL5"}))["scanner_lng"] == 77.1
+    # a place that is already there is never changed, and nobody else can set it
+    assert run(saf.sos_add_place("S2", saf.SosPlaceIn(latitude=1, longitude=1), user=SUNIL)) == {"ok": True, "added": False}
+    assert run(saf.sos_add_place("S1", saf.SosPlaceIn(latitude=1, longitude=1), user=SUNIL))["added"] is False
+    with pytest.raises(HTTPException) as e:
+        run(saf.sos_add_place("S2", saf.SosPlaceIn(latitude=1, longitude=1), user=DHEERAJ))
+    assert e.value.status_code == 404 and run(db.sos_events.find_one({"id": "S2"}))["latitude"] == 28.5

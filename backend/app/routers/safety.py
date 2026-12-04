@@ -317,6 +317,26 @@ class SosPhotoIn(BaseModel):
     photo_base64: str
 
 
+class SosPlaceIn(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+@router.post("/me/sos-events/{event_id}/location")
+async def sos_add_place(event_id: str, body: SosPlaceIn, user: dict = Depends(current_user)):
+    """An SOS goes out at once, even when the phone has not found its place yet
+    (a crash, GPS still searching). The place is added here when it is found:
+    only on the sender's own SOS, and only if that SOS has no place yet."""
+    r = await db.sos_events.update_one({"id": event_id, "user_id": user["id"], "latitude": None},
+                                       {"$set": {"latitude": body.latitude, "longitude": body.longitude}})
+    if r.modified_count:
+        await db.alerts.update_many({"sos_id": event_id, "type": "sos", "scanner_lat": None},
+                                    {"$set": {"scanner_lat": body.latitude, "scanner_lng": body.longitude}})
+    elif not await db.sos_events.find_one({"id": event_id, "user_id": user["id"]}, {"id": 1}):
+        raise HTTPException(status_code=404, detail="SOS not found")
+    return {"ok": True, "added": bool(r.modified_count)}
+
+
 @router.post("/me/sos-events/{event_id}/photo")
 @rate_limit("6/minute")
 async def attach_sos_photo(request: Request, event_id: str, payload: SosPhotoIn, user: dict = Depends(current_user)):

@@ -430,18 +430,44 @@ async def _attach_clip(user: dict, ev: dict, vid_id: str, camera: Optional[str],
     """Put a clip on its SOS. With the first clip of an SOS the family circle and
     the Super Admins are told, once, that there is a video to watch."""
     first = not (ev.get("videos") or [])
+    now = now_utc()
     await db.sos_events.update_one({"id": ev["id"]}, {"$push": {"videos": {
-        "id": vid_id, "camera": camera, "duration_ms": int(duration_ms or 0), "created_at": now_utc()}}})
+        "id": vid_id, "camera": camera, "duration_ms": int(duration_ms or 0), "created_at": now}}})
+    # Every clip is also a row in the alert feed (the bell) of each family member who
+    # was told about this SOS, with a play button: the sender has such a row already.
+    told = []
+    try:
+        told = [a["user_id"] async for a in db.alerts.find(
+            {"sos_id": ev["id"], "type": "sos", "user_id": {"$nin": [None, user["id"]]}}, {"user_id": 1})]
+        told = list(dict.fromkeys(told))
+        if told:
+            side = {"front": "front camera", "back": "back camera"}.get(camera or "", "camera")
+            await db.alerts.insert_many([{
+                "id": new_id(), "vehicle_id": None, "user_id": uid, "actor_id": user["id"], "type": "sos_video",
+                "number_plate": user.get("name") or "SOS", "sos_id": ev["id"], "video_id": vid_id, "video_camera": camera,
+                "video_ms": int(duration_ms or 0),
+                "scanner_note": f'{user.get("name") or "A family member"}: SOS video ({side}, {int(duration_ms or 0) / 1000:.0f}s)',
+                "scanner_lat": ev.get("latitude"), "scanner_lng": ev.get("longitude"),
+                "created_at": now, "contact_channels": []} for uid in told])
+    except Exception as _e:
+        log.warning("sos clip feed rows failed: %s", _e)
     if not first:
         return
     name = user.get("name") or "A family member"
     what = "crash" if (source or ev.get("source")) == "crash" else "SOS"
     try:
-        family = [u for u in await family_circle_ids(user["id"]) if u != user["id"]]
+        family = list(dict.fromkeys(told + [u for u in await family_circle_ids(user["id"]) if u != user["id"]]))
         await send_push(recipients=family, data={
+            "type": "sos_video", "sos_id": ev["id"],
             "title": f"🎥 Video from {name}'s {what}",
-            "message": "Open Nek Sathi to watch what the phone recorded.",
-            "action_url": "/family"}, idempotency_key=f"sosvid-{ev['id']}")
+            "message": "Tap to watch what the phone recorded.",
+            "action_url": "/alerts"}, idempotency_key=f"sosvid-{ev['id']}")
+        # the sender is told too: the recording reached Nek Sathi and the family can watch it
+        await send_push(recipients=[user["id"]], data={
+            "type": "sos_video", "sos_id": ev["id"],
+            "title": "🎥 Your SOS video is saved",
+            "message": "Your family can watch it now. Tap to see it in your alerts.",
+            "action_url": "/alerts"}, idempotency_key=f"sosvid-own-{ev['id']}")
         admins = [a["id"] async for a in db.users.find({"is_admin": True})
                   if (a.get("admin_role") or "super") == "super" and not a.get("suspended") and a.get("id") != user["id"]]
         await send_push(recipients=admins, data={

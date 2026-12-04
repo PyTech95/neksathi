@@ -29,6 +29,7 @@ export default function CrashDetector() {
   const [left, setLeft] = useState(COUNTDOWN);
   const tickRef = useRef(null);
   const recRef = useRef(null);                       // the recording of this crash: { done, cancel }
+  const posRef = useRef(null);                       // the place, looked for from the moment of the crash
   const [recStep, setRecStep] = useState(null);      // what the camera is doing, for the screen
 
   useEffect(() => {
@@ -56,6 +57,8 @@ export default function CrashDetector() {
     if (phase !== "countdown") return;
     setLeft(COUNTDOWN);
     try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (_) {}
+    // Find the place now, while the countdown runs, so the SOS does not wait for GPS when it is sent.
+    posRef.current = getPosition({ timeout: 15000 }).then((p) => ({ latitude: p.latitude, longitude: p.longitude })).catch(() => null);
     // record from this moment: what happens right after the impact is what matters
     setRecStep(null);
     try { recRef.current = startCrashRecording({ record: recordSosVideo, onStep: setRecStep }); } catch (_) { recRef.current = null; }
@@ -77,11 +80,18 @@ export default function CrashDetector() {
 
   const sendSos = async () => {
     setPhase("sending");
+    // The place was looked for during the countdown: wait at most 1.5 seconds more for it, never longer.
     let coords = {};
-    try { const p = await getPosition({ timeout: 6000 }); coords = { latitude: p.latitude, longitude: p.longitude }; } catch (_) {}
+    const looking = posRef.current; posRef.current = null;
+    try {
+      const found = await Promise.race([looking || Promise.resolve(null), new Promise((r) => setTimeout(() => r(null), 1500))]);
+      if (found) coords = found;
+    } catch (_) {}
     try {
       const r = await api.post("/me/sos", { ...coords, source: "crash" });
       const ev = r.data;
+      // Sent without a place (GPS was still searching): add it to this SOS as soon as it is found.
+      if (ev?.id && coords.latitude == null && looking) looking.then((p) => { if (p) api.post(`/me/sos-events/${ev.id}/location`, p).catch(() => {}); }).catch(() => {});
       // Attach a front-camera photo to the crash SOS (best-effort). Native
       // captures + uploads it; on web we grab a selfie. Never blocks the alert.
       if (ev?.id) {
