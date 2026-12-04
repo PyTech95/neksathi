@@ -194,6 +194,8 @@ async def on_startup():
     # kept answers of "nearby police stations", looked up by place
     await db.police_cache.create_index([("lat", 1), ("lng", 1)])
     await db.hospital_cache.create_index([("lat", 1), ("lng", 1)])
+    await db.police_cache.create_index("key")
+    await db.hospital_cache.create_index("key")
     await db.qr_inventory.create_index("item_id", sparse=True)
     await db.qr_inventory.create_index("hold_request_id", sparse=True)
     await db.qr_inventory.create_index("seq", unique=True)

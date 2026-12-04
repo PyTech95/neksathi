@@ -449,6 +449,22 @@ def backup_check() -> tuple:
     return "ok", f"Last backup {_ago(age)} ({size_txt}), and a copy is kept off the server."
 
 
+def maps_check(note: dict) -> tuple:
+    """Health line for the free map servers behind "Nearby police stations" and
+    "Nearby hospitals" (routers/safety.py keeps the note). They are outside our
+    control, so a failure is a warning, with what each server said."""
+    def when(d):
+        return (_aware(d) + timedelta(hours=5, minutes=30)).strftime("%d %b, %I:%M %p").lstrip("0") + " India time"
+    ok_at, fail_at = note.get("ok_at"), note.get("fail_at")
+    if not ok_at and not fail_at:
+        return "ok", "No search has needed an outside map server yet."
+    if ok_at and (not fail_at or _aware(ok_at) >= _aware(fail_at)):
+        return "ok", f"The last search that needed an outside map server was answered by {note.get('ok_by') or 'one of them'} on {when(ok_at)}."
+    why = "; ".join(f"{f.get('host')}: {str(f.get('why') or 'no answer')[:70]}" for f in (note.get("failed") or []))
+    return "warn", (f"No outside map server answered on {when(fail_at)}. Places near a spot searched before still show; a new spot shows "
+                    f"\"Could not fetch\" until a server is back. These are free public servers." + (f" They said: {why}." if why else ""))
+
+
 @router.get("/admin/health")
 async def admin_health(_: dict = Depends(require_super_admin)):
     from app.routers.commerce import pay_cfg
@@ -513,6 +529,7 @@ async def admin_health(_: dict = Depends(require_super_admin)):
         "Every wallet balance matches its entries." if wrong == 0 else f"{wrong} wallet(s) do not match their entries. Tell your developer.", "/admin/wallets")
 
     add("backup", "Database backup", *backup_check())
+    add("maps", "Nearby police stations and hospitals", *maps_check((await db.system_config.find_one({"id": "map_servers"})) or {}))
 
     ea = await EA.alert_settings(db)
     from app.services import comms as _comms

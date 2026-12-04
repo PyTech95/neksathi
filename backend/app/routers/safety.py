@@ -6,6 +6,7 @@ import base64
 import hashlib
 import httpx
 import os
+import time
 import uuid
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
@@ -583,28 +584,41 @@ async def file_status(sha: str, user: dict = Depends(current_user)):
 
 # ---- Nearby police stations and hospitals ------------------------------------
 # The places come from OpenStreetMap, through public "Overpass" servers. Those
-# servers are free, sometimes busy, and now and then renamed or closed. So:
-#   1. an answer is kept and reused for anyone standing near the same place
-#      (police stations do not move), for a week;
-#   2. two servers that allow use by apps are asked: the second one at once when
-#      the first fails, and alongside it when the first is slow;
-#   3. when neither answers, an older answer for a place nearby is given, not an error.
+# servers are free, often busy, and now and then down for hours (on 4 Dec 2026
+# two of the three below were down at the same time). So:
+#   1. three servers run by different people are asked: the next one at once
+#      when one fails, and alongside it when one is slow. A server that has just
+#      failed goes to the back of the line for a few minutes;
+#   2. one question covers a wide circle (what was asked for, plus 6 km) and the
+#      answer is kept for a month: hospitals and police stations do not move.
+#      Anyone standing inside that circle is answered from it, measured from
+#      where they stand, with no trip to a map server;
+#   3. when no server answers, an older answer for a place nearby is given, not an error.
 # overpass-api.de is left out on purpose: its rules do not allow apps, and it
-# blocks callers that keep asking. The two older addresses used before
-# (maps.mail.ru, overpass.kumi.systems) have moved to the ones below.
+# blocks callers that keep asking.
 OVERPASS_SERVERS = [
+    "https://ovp.dresel.systems/api-as/interpreter",          # has the map of Asia only: see OVERPASS_REGION
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.vk.com/osm/tools/overpass/api/interpreter",
 ]
-OVERPASS_HEADERS = {"User-Agent": "NekSathi/1.0 (+https://neksathi.in; nearby police stations)"}
-OVERPASS_HEDGE_S = 5                       # the first server gets this long before the second is asked too
-POLICE_FRESH = timedelta(days=7)
-POLICE_FRESH_EMPTY = timedelta(minutes=30)  # "none found" is asked again sooner
-POLICE_NEAR_DEG = 0.01                     # about 1 km: an answer this close is as good as a new one
-POLICE_STALE_DEG = 0.05                    # about 5 km: good enough when no server answers
-POLICE_ASK = 200                           # stations asked for; the nearest are picked here
-POLICE_KEEP = 60                           # stations kept with one answer
-POLICE_SHOW = 20                           # stations sent to the app
+# A server that has one part of the world only is asked only about places inside
+# its box (south, west, north, east). Elsewhere it would say "nothing here".
+OVERPASS_REGION = {
+    "https://ovp.dresel.systems/api-as/interpreter": (5.0, 60.0, 37.5, 98.0),     # India and its neighbours
+}
+OVERPASS_HEADERS = {"User-Agent": "NekSathi/1.0 (+https://neksathi.in; nearby police stations and hospitals)"}
+OVERPASS_HEDGE_S = 3                       # a server gets this long before the next is asked too
+OVERPASS_REST_S = 300                      # a server that failed is asked last for this long
+_RESTING: dict = {}                        # server -> time.monotonic() until which it is asked last
+POLICE_FRESH = timedelta(days=30)
+POLICE_FRESH_EMPTY = timedelta(hours=6)    # "none found" is asked again sooner
+PLACE_MARGIN_M = 6000                      # asked for this much beyond what the person wants
+PLACE_SLACK_M = 300                        # places are kept by a spot rounded to about 100 m
+PLACE_REACH_DEG = 0.09                     # kept answers this near (about 9 km) are looked at
+POLICE_STALE_DEG = 0.09                    # an old answer this near is good enough when no server answers
+POLICE_ASK = 5000                          # places asked for; the nearest are picked here
+POLICE_KEEP = 1500                         # places kept with one answer
+POLICE_SHOW = 20                           # places sent to the app
 # What can be looked up: the OpenStreetMap "amenity", where answers are kept, and
 # the name given to a place that has none on the map.
 PLACES = {
@@ -615,7 +629,7 @@ PLACES = {
 
 async def _overpass_ask(url: str, q: str) -> list:
     """What one server found. Raises when it did not give a usable answer."""
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0), follow_redirects=True) as c:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=4.0), follow_redirects=True) as c:
         r = await c.post(url, data={"data": q}, headers=OVERPASS_HEADERS)
     if r.status_code != 200 or not r.headers.get("content-type", "").startswith("application/json"):
         raise RuntimeError(f"HTTP {r.status_code} {r.headers.get('content-type', '')}".strip())
@@ -626,10 +640,36 @@ async def _overpass_ask(url: str, q: str) -> list:
     return data.get("elements", [])
 
 
-async def _overpass(q: str) -> Optional[list]:
+def _servers_for(lat: float, lng: float) -> list:
+    """The servers to ask about this place, in order: those that failed a moment ago come last."""
+    def knows(url):
+        box = OVERPASS_REGION.get(url)
+        return box is None or (box[0] <= lat <= box[2] and box[1] <= lng <= box[3])
+    use = [u for u in OVERPASS_SERVERS if knows(u)]
+    now = time.monotonic()
+    return sorted(use, key=lambda u: (_RESTING.get(u, 0) > now, use.index(u)))
+
+
+async def _map_note(url: Optional[str], errors: dict) -> None:
+    """Remember how the last question to the map servers went, for Admin -> Health."""
+    try:
+        now = now_utc()
+        host = lambda u: u.split("/")[2]                                    # noqa: E731
+        change = {"failed": [{"host": host(u), "at": now, "why": (str(e) or type(e).__name__)[:160]} for u, e in errors.items()]} if errors else {}
+        if url:
+            change.update({"ok_at": now, "ok_by": host(url)})
+        else:
+            change.update({"fail_at": now})
+        await db.system_config.update_one({"id": "map_servers"}, {"$set": {"id": "map_servers", **change}}, upsert=True)
+    except Exception:                                                       # never let the note break a search
+        pass
+
+
+async def _overpass(q: str, lat: float = 0.0, lng: float = 0.0) -> Optional[list]:
     """What the first server to answer found, or None when none of them answered."""
-    left = list(OVERPASS_SERVERS)
+    left = _servers_for(lat, lng)
     running: dict = {}
+    errors: dict = {}
     try:
         while left or running:
             if left:
@@ -640,8 +680,13 @@ async def _overpass(q: str) -> Optional[list]:
             for task in done:
                 url = running.pop(task)
                 if task.exception() is None:
+                    _RESTING.pop(url, None)
+                    await _map_note(url, errors)
                     return task.result()
-                log.warning("nearby police: %s gave no answer: %s", url, task.exception())
+                errors[url] = task.exception()
+                _RESTING[url] = time.monotonic() + OVERPASS_REST_S
+                log.warning("nearby places: %s gave no answer: %r", url, task.exception())
+        await _map_note(None, errors)
         return None
     finally:
         for task in running:
@@ -681,49 +726,72 @@ def _police_for(stations: list, lat: float, lng: float, radius: int) -> list:
     return out[:POLICE_SHOW]
 
 
-async def _police_kept(lat: float, lng: float, radius: int, reach: float, fresh: bool, kept: str = "police_cache") -> Optional[dict]:
-    """The kept answer whose place is nearest to this one, within `reach` degrees.
-    fresh=True: only answers new enough to trust, and made for at least this radius."""
-    find = {"lat": {"$gte": lat - reach, "$lte": lat + reach}, "lng": {"$gte": lng - reach, "$lte": lng + reach}}
-    if fresh:
-        find["radius"] = {"$gte": radius}
+def _near(lat: float, lng: float, reach: float) -> dict:
+    return {"lat": {"$gte": lat - reach, "$lte": lat + reach}, "lng": {"$gte": lng - reach, "$lte": lng + reach}}
+
+
+async def _police_kept(lat: float, lng: float, radius: int, kept: str = "police_cache") -> Optional[dict]:
+    """A kept answer that is new enough and whose circle holds this person's whole circle."""
     best = None
-    for row in await db[kept].find(find, {"_id": 0}).to_list(200):
-        if fresh:
-            at = _aware(row.get("checked_at"))
-            if not at or at < now_utc() - (POLICE_FRESH if row.get("stations") else POLICE_FRESH_EMPTY):
-                continue
-        elif not row.get("stations"):
+    # looked at without their lists first: a list can hold hundreds of places
+    for row in await db[kept].find({"v": 2, **_near(lat, lng, PLACE_REACH_DEG)}, {"_id": 0, "stations": 0}).to_list(300):
+        at = _aware(row.get("checked_at"))
+        if not at or at < now_utc() - (POLICE_FRESH if row.get("count") else POLICE_FRESH_EMPTY):
             continue
-        d = _haversine_km(lat, lng, row["lat"], row["lng"])
-        if best is None or d < best[0]:
-            best = (d, row)
-    return best[1] if best else None
+        away_m = _haversine_km(lat, lng, row["lat"], row["lng"]) * 1000
+        if away_m + radius > int(row.get("radius") or 0) + PLACE_SLACK_M:
+            continue
+        if best is None or at > best[0]:
+            best = (at, row["key"])
+    return await db[kept].find_one({"key": best[1]}, {"_id": 0}) if best else None
+
+
+async def _police_old(lat: float, lng: float, radius: int, kept: str = "police_cache") -> list:
+    """Places from the nearest older answers, however old, for when no server answers."""
+    rows = await db[kept].find(_near(lat, lng, POLICE_STALE_DEG), {"_id": 0, "stations": 0}).to_list(300)
+    rows.sort(key=lambda r: _haversine_km(lat, lng, r["lat"], r["lng"]))
+    for row in rows[:6]:
+        full = await db[kept].find_one({"key": row["key"]}, {"_id": 0}) or {}
+        found = _police_for(full.get("stations") or [], lat, lng, radius)
+        if found:
+            return found
+    return []
 
 
 async def _nearby(kind: str, lat: float, lng: float, radius: int) -> dict:
     place = PLACES[kind]
     radius = max(1000, min(radius, 25000))
-    kept = await _police_kept(lat, lng, radius, POLICE_NEAR_DEG, fresh=True, kept=place["kept"])
+    kept = await _police_kept(lat, lng, radius, kept=place["kept"])
     if kept is not None:
         found = _police_for(kept.get("stations") or [], lat, lng, radius)
         return {"count": len(found), "stations": found, "cached": True}
-    q = (f"[out:json][timeout:12];"
-         f'nwr["amenity"="{place["amenity"]}"](around:{radius},{lat},{lng});'
+    spot = (round(lat, 3), round(lng, 3))                   # about 100 m: the middle of the kept circle
+    wide = radius + PLACE_MARGIN_M
+    q = (f"[out:json][timeout:9];"
+         f'nwr["amenity"="{place["amenity"]}"](around:{wide},{spot[0]},{spot[1]});'
          f"out center {POLICE_ASK};")
-    elements = await _overpass(q)
+    elements = await _overpass(q, lat, lng)
     if elements is None:
-        old = await _police_kept(lat, lng, radius, POLICE_STALE_DEG, fresh=False, kept=place["kept"])
-        found = _police_for(old["stations"], lat, lng, radius) if old else []
+        found = await _police_old(lat, lng, radius, kept=place["kept"])
         if found:
             return {"count": len(found), "stations": found, "cached": True, "stale": True}
         raise HTTPException(status_code=502, detail=f"Could not fetch nearby {place['what']}. Try again.")
-    stations = _police_from_elements(elements, lat, lng, place["name"])
-    key = f"{round(lat, 3)},{round(lng, 3)},{radius}"
+    stations = _police_from_elements(elements, spot[0], spot[1], place["name"])
+    covers = wide                                           # how far from the spot the kept list is complete
+    if len(elements) >= POLICE_ASK:                         # the server cut its list: only the asked circle is trusted
+        covers = radius
+        log.warning("nearby places: more than %s %s within %s m of %s", POLICE_ASK, place["what"], wide, spot)
+    if len(stations) > POLICE_KEEP:
+        stations = stations[:POLICE_KEEP]
+        covers = min(covers, int(stations[-1]["distance_km"] * 1000))
+    now = now_utc()
+    key = f"{spot[0]},{spot[1]}"
     await db[place["kept"]].update_one({"key": key}, {"$set": {
-        "key": key, "lat": round(lat, 3), "lng": round(lng, 3), "radius": radius,
-        "stations": stations[:POLICE_KEEP], "checked_at": now_utc()}}, upsert=True)
-    found = stations[:POLICE_SHOW]
+        "key": key, "v": 2, "lat": spot[0], "lng": spot[1], "radius": covers, "asked": radius,
+        "count": len(stations), "stations": stations, "checked_at": now}}, upsert=True)
+    # older answers for the same neighbourhood are no longer needed
+    await db[place["kept"]].delete_many({"key": {"$ne": key}, **_near(spot[0], spot[1], 0.03), "checked_at": {"$lt": now - POLICE_FRESH}})
+    found = _police_for(stations, lat, lng, radius)
     return {"count": len(found), "stations": found, "cached": False}
 
 
