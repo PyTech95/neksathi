@@ -73,8 +73,11 @@ export default function AdminIntruder() {
           <div className="nk-cardgrid">
             {data.items.map((ev) => (
               <div key={ev.id} data-testid={`admin-intruder-${ev.id}`} className="glass" style={{ padding: 14, borderRadius: 14 }}>
-                {ev.has_photo ? (
-                  <LazyPhoto url={`/admin/intruder-events/${ev.id}/photo`} alt="Intruder photo" whole testid={`admin-intruder-photo-${ev.id}`} style={{ width: "100%", height: 300, borderRadius: 12 }} />
+                {ev.has_photo || ev.has_photo_back ? (
+                  <div style={{ display: "grid", gridTemplateColumns: ev.has_photo && ev.has_photo_back ? "1fr 1fr" : "1fr", gap: 6 }}>
+                    {ev.has_photo && <div><LazyPhoto url={`/admin/intruder-events/${ev.id}/photo`} alt="Intruder front camera" whole testid={`admin-intruder-photo-${ev.id}`} style={{ width: "100%", height: 300, borderRadius: 12 }} />{ev.has_photo_back && <div className="muted" style={{ fontSize: 11.5, textAlign: "center", marginTop: 3 }}>Front camera</div>}</div>}
+                    {ev.has_photo_back && <div><LazyPhoto url={`/admin/intruder-events/${ev.id}/photo-back`} alt="Intruder back camera" whole testid={`admin-intruder-photo-back-${ev.id}`} style={{ width: "100%", height: 300, borderRadius: 12 }} />{ev.has_photo && <div className="muted" style={{ fontSize: 11.5, textAlign: "center", marginTop: 3 }}>Back camera</div>}</div>}
+                  </div>
                 ) : <div style={{ height: 300, borderRadius: 12, background: "rgba(127,127,127,.12)", display: "grid", placeItems: "center" }} className="muted">No photo</div>}
                 <div style={{ fontWeight: 700, marginTop: 10, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}><ShieldAlert size={15} color="#e92546" /> {ev.attempt_count} attempts · {ev.device_name}{ev.triggered_lock && <span className="pill pill-danger" style={{ padding: "1px 7px" }}><Lock size={11} /> locked</span>}</div>
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Owner: {ev.owner_name || "—"} {ev.owner_phone ? `· ${ev.owner_phone}` : ""}</div>

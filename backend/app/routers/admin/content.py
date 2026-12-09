@@ -18,18 +18,21 @@ async def admin_intruder_events(_: dict = Depends(require_admin), limit: int = 1
     """`photos=0` leaves the pictures out (the page then loads each one when it
     is needed), so a long list opens quickly."""
     items = []
-    proj = {"photo_base64": 0} if not photos else None
+    proj = {"photo_base64": 0, "photo_back_base64": 0} if not photos else None
     total = await db.intruder_events.count_documents({})
-    with_photo = set()
+    with_photo, with_photo_back = set(), set()
     if not photos:
         async for x in db.intruder_events.find({"photo_base64": {"$nin": [None, ""]}}, {"id": 1}).sort("created_at", -1).skip(max(0, skip)).limit(min(limit, 300)):
             with_photo.add(x.get("id"))
+        async for x in db.intruder_events.find({"photo_back_base64": {"$nin": [None, ""]}}, {"id": 1}).sort("created_at", -1).skip(max(0, skip)).limit(min(limit, 300)):
+            with_photo_back.add(x.get("id"))
     async for e in db.intruder_events.find({}, proj).sort("created_at", -1).skip(max(0, skip)).limit(min(limit, 300)):
         e = clean(e)
         owner = await db.users.find_one({"id": e.get("user_id")})
         e["owner_name"] = (owner or {}).get("name")
         e["owner_phone"] = (owner or {}).get("phone")
         e["has_photo"] = bool(e.get("photo_base64")) or e.get("id") in with_photo
+        e["has_photo_back"] = bool(e.get("photo_back_base64")) or e.get("id") in with_photo_back
         e.pop("view_token", None)
         # "Shared on 1 Dec 2026, 6:45 pm to ••••••2500" on the card.
         e["shares_count"] = await db.intruder_shares.count_documents({"event_id": e.get("id")})
@@ -46,6 +49,14 @@ async def admin_intruder_photo(event_id: str, _: dict = Depends(require_admin)):
     if not e or not e.get("photo_base64"):
         raise HTTPException(status_code=404, detail="No photo")
     return {"photo_base64": e["photo_base64"]}
+
+
+@router.get("/admin/intruder-events/{event_id}/photo-back")
+async def admin_intruder_photo_back(event_id: str, _: dict = Depends(require_admin)):
+    e = await db.intruder_events.find_one({"id": event_id}, {"photo_back_base64": 1})
+    if not e or not e.get("photo_back_base64"):
+        raise HTTPException(status_code=404, detail="No back-camera photo")
+    return {"photo_base64": e["photo_back_base64"]}
 
 
 def _vendor_out(v: dict) -> dict:

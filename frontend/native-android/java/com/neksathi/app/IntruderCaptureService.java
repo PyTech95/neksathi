@@ -42,22 +42,28 @@ import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 // Anti-theft capture engine. Started by TheftAdminReceiver after N wrong unlock
-// attempts (or by the "Test capture now" button in the app):
+// attempts, by SimStateReceiver on SIM removal, by the live-trail TheftTrackService
+// every few minutes while a lost phone's siren is sounding, or by the app's
+// "Test capture now" button:
 //   1. becomes a foreground service (Android only lets a foreground service use
 //      the camera while the app is in the background / the phone is locked),
 //   2. grabs the last known location,
-//   3. takes ONE front-camera photo with Camera2 (no preview surface needed),
-//   4. POSTs {photo_base64, attempt_count, latitude, longitude} to
-//      /api/devices/{device_id}/intruder with the JWT the web app saved via
+//   3. takes a FRONT-camera photo, then a BACK-camera photo, with Camera2 (no
+//      preview surface needed) — one capture after the other, since a phone
+//      cannot open both cameras at once,
+//   4. POSTs {photo_base64, photo_back_base64, attempt_count, latitude, longitude}
+//      to /api/devices/{device_id}/intruder with the JWT the web app saved via
 //      NekNativePlugin.setCallAuth (same prefs the native call UI uses),
 //   5. stops itself. The backend then alerts owner + family circle + admin.
 // If the upload fails (no network on a stolen phone), the payload is kept in
 // prefs and re-sent the next time the app runs (flushPending).
+//
+// SOS mode ("sos") is time-critical, so it captures the FRONT camera only.
 public class IntruderCaptureService extends Service {
     private static final String TAG = "NekTheft";
     private static final String CHANNEL_ID = "theft_protection";
     private static final int NOTIF_ID = 42431;
-    private static final long CAMERA_TIMEOUT_MS = 10000;
+    private static final long CAMERA_TIMEOUT_MS = 10000;   // per camera
     // The very first front-camera frames are usually black / badly exposed; keep a
     // frame only after auto-exposure has had BOTH enough time AND enough frames to
     // settle. (Raised from 1800ms — some phones produced an all-black capture.)
@@ -66,6 +72,8 @@ public class IntruderCaptureService extends Service {
 
     private HandlerThread thread;
     private Handler handler;
+
+    // ---- per-camera capture state (reset at the start of each capture stage) ---
     private CameraDevice camera;
     private CameraCaptureSession session;
     private ImageReader reader;
@@ -75,10 +83,15 @@ public class IntruderCaptureService extends Service {
     // fully settles before the hard timeout (or the camera errors mid-stream) we
     // still send this instead of nothing — a slightly dark selfie beats no photo.
     private volatile byte[] lastFrame = null;
-    private final AtomicBoolean done = new AtomicBoolean(false);
+    private AtomicBoolean stageDone = new AtomicBoolean(false);
+    private Runnable stageTimeout;
+
     private int attempt = 1;
     private String mode = "intruder";   // "intruder" (default) or "sos"
     private String sosEventId = null;    // set in "sos" mode
+
+    // Called once per capture stage with the chosen JPEG (or null on failure).
+    private interface Cap { void done(byte[] jpeg); }
 
     public static void start(Context ctx, int attemptCount) {
         Context app = ctx.getApplicationContext();
@@ -94,7 +107,7 @@ public class IntruderCaptureService extends Service {
             final Context c = app;
             final int n = attemptCount;
             new Thread(new Runnable() {
-                @Override public void run() { upload(c, null, n, lastKnownLocation(c)); }
+                @Override public void run() { upload(c, null, null, n, lastKnownLocation(c)); }
             }).start();
         }
     }
@@ -139,21 +152,24 @@ public class IntruderCaptureService extends Service {
         thread.start();
         handler = new Handler(thread.getLooper());
         final Location loc = lastKnownLocation(this);
-        // Hard stop: whatever the camera does, report within CAMERA_TIMEOUT_MS.
-        handler.postDelayed(new Runnable() {
-            @Override public void run() { finish(lastFrame, loc); }  // use whatever we captured
-        }, CAMERA_TIMEOUT_MS);
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "camera permission missing - reporting without photo");
-            finish(null, loc);
+            finishUpload(null, null, loc);
             return START_NOT_STICKY;
         }
-        try {
-            openFrontCamera(loc);
-        } catch (Exception e) {
-            Log.w(TAG, "camera open failed: " + e);
-            finish(null, loc);
-        }
+        // Stage 1: FRONT camera. In SOS mode we stop there (time-critical); for an
+        // intruder / SIM / lost-phone capture we then take the BACK camera too.
+        captureFacing(CameraCharacteristics.LENS_FACING_FRONT, new Cap() {
+            @Override public void done(final byte[] front) {
+                if ("sos".equals(mode) || !hasCamera(CameraCharacteristics.LENS_FACING_BACK)) {
+                    finishUpload(front, null, loc);
+                    return;
+                }
+                captureFacing(CameraCharacteristics.LENS_FACING_BACK, new Cap() {
+                    @Override public void done(byte[] back) { finishUpload(front, back, loc); }
+                });
+            }
+        });
         return START_NOT_STICKY;
     }
 
@@ -194,20 +210,65 @@ public class IntruderCaptureService extends Service {
         }
     }
 
-    // ---- camera ---------------------------------------------------------------
-    private void openFrontCamera(final Location loc) throws Exception {
+    // ---- camera: capture one still from the given facing -----------------------
+    // Guarantees cb.done(...) is called exactly once (bytes may be null on failure).
+    private boolean hasCamera(int facing) {
+        try {
+            CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+            if (cm == null) return false;
+            for (String id : cm.getCameraIdList()) {
+                Integer f = cm.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
+                if (f != null && f == facing) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private void captureFacing(final int facing, final Cap cb) {
+        // reset per-stage state
+        camera = null; session = null; reader = null;
+        framesSeen = 0; lastFrame = null; sessionStart = 0;
+        stageDone = new AtomicBoolean(false);
+        final Cap once = new Cap() {
+            @Override public void done(byte[] jpeg) {
+                if (!stageDone.compareAndSet(false, true)) return;
+                if (stageTimeout != null && handler != null) handler.removeCallbacks(stageTimeout);
+                closeCamera();
+                cb.done(jpeg);
+            }
+        };
+        // Hard stop: whatever the camera does, finish this stage within the timeout.
+        stageTimeout = new Runnable() {
+            @Override public void run() { once.done(lastFrame); }   // use whatever we captured
+        };
+        handler.postDelayed(stageTimeout, CAMERA_TIMEOUT_MS);
+        try {
+            openCameraForFacing(facing, once);
+        } catch (Exception e) {
+            Log.w(TAG, "camera open failed (" + facing + "): " + e);
+            once.done(lastFrame);
+        }
+    }
+
+    private void openCameraForFacing(final int facing, final Cap once) throws Exception {
         final CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
         if (cm == null) throw new IllegalStateException("no camera manager");
-        String front = null, any = null;
-        CameraCharacteristics chosen = null;
+        String match = null, any = null;
+        CameraCharacteristics chosen = null, anyCc = null;
         for (String id : cm.getCameraIdList()) {
             CameraCharacteristics cc = cm.getCameraCharacteristics(id);
-            Integer facing = cc.get(CameraCharacteristics.LENS_FACING);
-            if (any == null) { any = id; chosen = cc; }
-            if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) { front = id; chosen = cc; break; }
+            Integer f = cc.get(CameraCharacteristics.LENS_FACING);
+            if (any == null) { any = id; anyCc = cc; }
+            if (f != null && f == facing) { match = id; chosen = cc; break; }
         }
-        final String camId = front != null ? front : any;
-        if (camId == null || chosen == null) throw new IllegalStateException("no camera");
+        // For the FRONT stage fall back to any camera (one-camera phones); for the
+        // BACK stage only use a real back camera (onStartCommand already checked it
+        // exists), so we never duplicate the front shot as the "back" one.
+        final String camId = match != null ? match
+                : (facing == CameraCharacteristics.LENS_FACING_FRONT ? any : null);
+        if (camId == null) { once.done(null); return; }
+        if (chosen == null) chosen = anyCc;
+        if (chosen == null) { once.done(null); return; }
 
         Size size = pickSize(chosen);
         Integer so = chosen.get(CameraCharacteristics.SENSOR_ORIENTATION);
@@ -224,6 +285,7 @@ public class IntruderCaptureService extends Service {
             }
         } catch (Exception ignored) {}
         final int aeComp = ev;
+        final int thisFacing = facing;
 
         reader = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.JPEG, 2);
         reader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
@@ -239,11 +301,12 @@ public class IntruderCaptureService extends Service {
                     lastFrame = bytes;   // keep newest frame as a guaranteed fallback
                     // Let auto-exposure settle before committing to a frame, so we don't
                     // save an initial black / unexposed one. SOS is time-critical, so it
-                    // settles for less time + fewer frames than the intruder shot.
+                    // settles for less time + fewer frames than the intruder shot. The
+                    // back camera settles like the intruder front shot.
                     long warmMs = "sos".equals(mode) ? 1400L : AE_WARMUP_MS;
                     int minFrames = "sos".equals(mode) ? 3 : MIN_FRAMES;
                     if (System.currentTimeMillis() - sessionStart >= warmMs && framesSeen >= minFrames) {
-                        finish(bytes, loc);
+                        once.done(bytes);
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "image read failed: " + e);
@@ -269,7 +332,8 @@ public class IntruderCaptureService extends Service {
                                 b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO);
                                 // A face right in front of the front camera tends to blow out
                                 // to white; pull exposure down ~1 EV so the intruder is visible.
-                                if (aeComp != 0) b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeComp);
+                                if (aeComp != 0 && thisFacing == CameraCharacteristics.LENS_FACING_FRONT)
+                                    b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeComp);
                                 b.set(CaptureRequest.JPEG_ORIENTATION, orientation);
                                 b.set(CaptureRequest.JPEG_QUALITY, (byte) 85);
                                 sessionStart = System.currentTimeMillis();
@@ -278,22 +342,29 @@ public class IntruderCaptureService extends Service {
                                 s.setRepeatingRequest(b.build(), null, handler);
                             } catch (Exception e) {
                                 Log.w(TAG, "capture request failed: " + e);
-                                finish(lastFrame, loc);
+                                once.done(lastFrame);
                             }
                         }
-                        @Override public void onConfigureFailed(CameraCaptureSession s) { finish(lastFrame, loc); }
+                        @Override public void onConfigureFailed(CameraCaptureSession s) { once.done(lastFrame); }
                     }, handler);
                 } catch (Exception e) {
                     Log.w(TAG, "session failed: " + e);
-                    finish(lastFrame, loc);
+                    once.done(lastFrame);
                 }
             }
-            @Override public void onDisconnected(CameraDevice cam) { finish(lastFrame, loc); }
+            @Override public void onDisconnected(CameraDevice cam) { once.done(lastFrame); }
             @Override public void onError(CameraDevice cam, int error) {
                 Log.w(TAG, "camera error " + error);
-                finish(lastFrame, loc);
+                once.done(lastFrame);
             }
         }, handler);
+    }
+
+    private void closeCamera() {
+        try { if (session != null) session.close(); } catch (Exception ignored) {}
+        try { if (camera != null) camera.close(); } catch (Exception ignored) {}
+        try { if (reader != null) reader.close(); } catch (Exception ignored) {}
+        session = null; camera = null; reader = null;
     }
 
     // Smallest JPEG size with width >= 640 (enough to recognise a face, small
@@ -310,26 +381,28 @@ public class IntruderCaptureService extends Service {
         return best != null ? best : largest;
     }
 
-    // ---- finish: close camera, upload, stop ----------------------------------
-    private void finish(final byte[] jpeg, final Location loc) {
-        if (!done.compareAndSet(false, true)) return;
-        try { if (session != null) session.close(); } catch (Exception ignored) {}
-        try { if (camera != null) camera.close(); } catch (Exception ignored) {}
-        try { if (reader != null) reader.close(); } catch (Exception ignored) {}
+    // ---- finish: upload, stop --------------------------------------------------
+    private final AtomicBoolean finished = new AtomicBoolean(false);
+
+    private void finishUpload(final byte[] frontJpeg, final byte[] backJpeg, final Location loc) {
+        if (!finished.compareAndSet(false, true)) return;
+        closeCamera();
         final Context app = getApplicationContext();
         final int n = attempt;
         final String m = mode;
         final String evId = sosEventId;
         new Thread(new Runnable() {
             @Override public void run() {
-                String photo = jpeg == null ? null : "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP);
+                String front = encode(frontJpeg);
+                String back = encode(backJpeg);
                 if ("sos".equals(m)) {
                     // No photo (camera blocked/timed out) -> nothing to attach; the
                     // SOS alert + location already went out.
-                    Log.i(TAG, "SOS front-camera capture finished, photo=" + (photo != null) + " event=" + evId);
-                    if (photo != null) uploadSos(app, photo, evId);
+                    Log.i(TAG, "SOS front-camera capture finished, photo=" + (front != null) + " event=" + evId);
+                    if (front != null) uploadSos(app, front, evId);
                 } else {
-                    upload(app, photo, n, loc);
+                    Log.i(TAG, "intruder capture finished, front=" + (front != null) + " back=" + (back != null));
+                    upload(app, front, back, n, loc);
                 }
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     @Override public void run() {
@@ -339,6 +412,10 @@ public class IntruderCaptureService extends Service {
                 });
             }
         }).start();
+    }
+
+    private static String encode(byte[] jpeg) {
+        return jpeg == null ? null : "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP);
     }
 
     @Override
@@ -373,7 +450,7 @@ public class IntruderCaptureService extends Service {
 
     // ---- upload ---------------------------------------------------------------
     // Payload for POST /api/devices/{device_id}/intruder (see backend IntruderIn).
-    private static String payloadJson(String photo, int attempt, Location loc) {
+    private static String payloadJson(String photo, String photoBack, int attempt, Location loc) {
         StringBuilder sb = new StringBuilder("{");
         sb.append("\"attempt_count\":").append(Math.max(1, Math.min(50, attempt)));
         if (loc != null) {
@@ -381,17 +458,18 @@ public class IntruderCaptureService extends Service {
             sb.append(",\"longitude\":").append(loc.getLongitude());
         }
         if (photo != null) sb.append(",\"photo_base64\":\"").append(photo).append("\"");
+        if (photoBack != null) sb.append(",\"photo_back_base64\":\"").append(photoBack).append("\"");
         sb.append("}");
         return sb.toString();
     }
 
-    static void upload(Context ctx, String photo, int attempt, Location loc) {
+    static void upload(Context ctx, String photo, String photoBack, int attempt, Location loc) {
         SharedPreferences theft = TheftAdminReceiver.prefs(ctx);
         SharedPreferences auth = ctx.getSharedPreferences(CallApi.PREFS, Context.MODE_PRIVATE);
         String deviceId = theft.getString("device_id", "");
         String api = auth.getString("api", "");
         String token = auth.getString("token", "");
-        String body = payloadJson(photo, attempt, loc);
+        String body = payloadJson(photo, photoBack, attempt, loc);
         if (deviceId.isEmpty() || api.isEmpty() || token.isEmpty()) {
             Log.w(TAG, "not configured (device_id/api/token missing) - keeping capture for later");
             theft.edit().putString("pending", body).apply();

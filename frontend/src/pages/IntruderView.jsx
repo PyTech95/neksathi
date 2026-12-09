@@ -28,8 +28,11 @@ export default function IntruderView() {
             <ShieldAlert size={18} style={{ color: "#ff3b5c" }} /> {data.attempt_count} failed unlock attempt{data.attempt_count === 1 ? "" : "s"}
           </div>
           <p className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>on device <b style={{ color: "var(--text)" }}>{data.device_name}</b>{data.triggered_lock ? " — the phone has been locked." : ""}</p>
-          {data.photo_base64 ? (
-            <img src={data.photo_base64.startsWith("data:") ? data.photo_base64 : `data:image/jpeg;base64,${data.photo_base64}`} alt="intruder" data-testid="intruder-view-photo" style={{ width: "100%", borderRadius: 12, marginTop: 10 }} />
+          {data.photo_base64 || data.photo_back_base64 ? (
+            <div style={{ display: "grid", gridTemplateColumns: data.photo_base64 && data.photo_back_base64 ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
+              {data.photo_base64 && <figure style={{ margin: 0 }}><img src={data.photo_base64.startsWith("data:") ? data.photo_base64 : `data:image/jpeg;base64,${data.photo_base64}`} alt="intruder front camera" data-testid="intruder-view-photo" style={{ width: "100%", borderRadius: 12 }} />{data.photo_back_base64 && <figcaption className="muted" style={{ fontSize: 11.5, textAlign: "center", marginTop: 3 }}>Front camera</figcaption>}</figure>}
+              {data.photo_back_base64 && <figure style={{ margin: 0 }}><img src={data.photo_back_base64.startsWith("data:") ? data.photo_back_base64 : `data:image/jpeg;base64,${data.photo_back_base64}`} alt="intruder back camera" data-testid="intruder-view-photo-back" style={{ width: "100%", borderRadius: 12 }} />{data.photo_base64 && <figcaption className="muted" style={{ fontSize: 11.5, textAlign: "center", marginTop: 3 }}>Back camera</figcaption>}</figure>}
+            </div>
           ) : <p className="muted">No photo was captured.</p>}
           <div style={{ display: "flex", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
             {data.triggered_lock && <span style={{ color: "#ff3b5c", display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700 }}><Lock size={16} /> Device locked</span>}

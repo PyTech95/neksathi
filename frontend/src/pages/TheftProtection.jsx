@@ -161,11 +161,32 @@ function useSiren() {
   return { on, toggle: () => (on ? stop() : start()) };
 }
 
-function PhotoThumb({ eventId, onOpen }) {
+// One intruder photo. `back` fetches the back-camera shot (both cameras are
+// captured). `label` shows a tiny "Front"/"Back" caption when both are present.
+function PhotoThumb({ eventId, back, label, onOpen }) {
   const [src, setSrc] = useState(null);
-  useEffect(() => { let m = true; api.get(`/intruder-events/${eventId}/photo`).then((r) => m && setSrc(r.data.photo_base64)).catch(() => {}); return () => { m = false; }; }, [eventId]);
-  if (!src) return <div style={{ width: 112, height: 112, borderRadius: 12, background: "#0c0c14", display: "grid", placeItems: "center", border: "1px solid var(--panel-brd)", flexShrink: 0 }}><Camera size={22} className="muted" /></div>;
-  return <img src={src} alt="intruder" onClick={() => onOpen(src)} data-testid={`intruder-photo-${eventId}`} style={{ width: 112, height: 112, aspectRatio: "1 / 1", objectFit: "contain", borderRadius: 12, cursor: "zoom-in", background: "#0c0c14", border: "1px solid var(--panel-brd)", flexShrink: 0 }} />;
+  const path = back ? "photo-back" : "photo";
+  useEffect(() => { let m = true; api.get(`/intruder-events/${eventId}/${path}`).then((r) => m && setSrc(r.data.photo_base64)).catch(() => {}); return () => { m = false; }; }, [eventId, path]);
+  const box = { width: 112, height: 112, borderRadius: 12, background: "#0c0c14", border: "1px solid var(--panel-brd)", flexShrink: 0 };
+  const img = src
+    ? <img src={src} alt={`intruder ${back ? "back" : "front"} camera`} onClick={() => onOpen(src)} data-testid={`intruder-photo-${back ? "back-" : ""}${eventId}`} style={{ ...box, aspectRatio: "1 / 1", objectFit: "contain", cursor: "zoom-in" }} />
+    : <div style={{ ...box, display: "grid", placeItems: "center" }}><Camera size={22} className="muted" /></div>;
+  if (!label) return img;
+  return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, flexShrink: 0 }}>{img}<span className="muted" style={{ fontSize: 10.5 }}>{label}</span></div>;
+}
+
+// Front + back thumbnails for an intruder event (one or both may be present).
+function IntruderPhotos({ ev, onOpen }) {
+  const both = ev.has_photo && ev.has_photo_back;
+  if (!ev.has_photo && !ev.has_photo_back) {
+    return <div style={{ width: 112, height: 112, borderRadius: 12, background: "#0c0c14", border: "1px solid var(--panel-brd)", display: "grid", placeItems: "center", flexShrink: 0 }}><Camera size={20} className="muted" /></div>;
+  }
+  return (
+    <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+      {ev.has_photo && <PhotoThumb eventId={ev.id} label={both ? "Front" : null} onOpen={onOpen} />}
+      {ev.has_photo_back && <PhotoThumb eventId={ev.id} back label={both ? "Back" : null} onOpen={onOpen} />}
+    </div>
+  );
 }
 
 export default function TheftProtection() {
@@ -177,7 +198,7 @@ export default function TheftProtection() {
   const [loading, setLoading] = useState(true);
   const [show, setShow] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: "", platform: "android", lock_threshold: 3, guardian_contact_id: "", super_admin_alerts: true });
+  const [form, setForm] = useState({ name: "", platform: "android", lock_threshold: 3, guardian_contact_id: "", super_admin_alerts: true, siren_on_intruder: true });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [lightbox, setLightbox] = useState(null);
@@ -199,8 +220,8 @@ export default function TheftProtection() {
     return r.data;
   };
 
-  const openAdd = () => { setEditing(null); setForm({ name: "", platform: "android", lock_threshold: 3, guardian_contact_id: "", super_admin_alerts: true }); setErr(""); setShow(true); };
-  const openEdit = (d) => { setEditing(d.id); setForm({ name: d.name, platform: d.platform || "android", lock_threshold: d.lock_threshold, guardian_contact_id: d.guardian_contact_id || "", super_admin_alerts: d.super_admin_alerts }); setErr(""); setShow(true); };
+  const openAdd = () => { setEditing(null); setForm({ name: "", platform: "android", lock_threshold: 3, guardian_contact_id: "", super_admin_alerts: true, siren_on_intruder: true }); setErr(""); setShow(true); };
+  const openEdit = (d) => { setEditing(d.id); setForm({ name: d.name, platform: d.platform || "android", lock_threshold: d.lock_threshold, guardian_contact_id: d.guardian_contact_id || "", super_admin_alerts: d.super_admin_alerts, siren_on_intruder: d.siren_on_intruder !== false }); setErr(""); setShow(true); };
   const save = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
     const body = { ...form, guardian_contact_id: form.guardian_contact_id || null };
@@ -288,7 +309,7 @@ export default function TheftProtection() {
         <div style={{ display: "grid", gap: 10 }}>
           {events.map((ev) => (
             <div key={ev.id} data-testid={`intruder-row-${ev.id}`} className="glass" style={{ padding: 14, borderRadius: 12, display: "flex", gap: 14, alignItems: "center" }}>
-              {ev.has_photo ? <PhotoThumb eventId={ev.id} onOpen={setLightbox} /> : <div style={{ width: 112, height: 112, borderRadius: 12, background: "#0c0c14", border: "1px solid var(--panel-brd)", display: "grid", placeItems: "center", flexShrink: 0 }}><Camera size={20} className="muted" /></div>}
+              <IntruderPhotos ev={ev} onOpen={setLightbox} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
                   <AlertTriangle size={15} style={{ color: "#ff3b5c" }} /> {ev.attempt_count} failed attempt{ev.attempt_count === 1 ? "" : "s"} · {ev.device_name}
@@ -351,10 +372,15 @@ export default function TheftProtection() {
                 {contacts.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>)}
               </select>
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", marginBottom: 18 }} onClick={() => setForm({ ...form, super_admin_alerts: !form.super_admin_alerts })} data-testid="device-superadmin-toggle">
+            <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", marginBottom: 12 }} onClick={() => setForm({ ...form, super_admin_alerts: !form.super_admin_alerts })} data-testid="device-superadmin-toggle">
               <span style={{ width: 20, height: 20, borderRadius: 6, border: "1px solid var(--panel-brd)", background: form.super_admin_alerts ? "linear-gradient(100deg,#b3122f,#e92546)" : "transparent", display: "grid", placeItems: "center" }}>{form.super_admin_alerts && <ShieldCheck size={12} color="#fff" />}</span>
               <span style={{ fontSize: 13.5 }}>Also alert the platform super admin</span>
             </label>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", marginBottom: 18 }} onClick={() => setForm({ ...form, siren_on_intruder: !form.siren_on_intruder })} data-testid="device-siren-on-intruder-toggle">
+              <span style={{ width: 20, height: 20, borderRadius: 6, border: "1px solid var(--panel-brd)", background: form.siren_on_intruder ? "linear-gradient(100deg,#b3122f,#e92546)" : "transparent", display: "grid", placeItems: "center", flexShrink: 0, marginTop: 1 }}>{form.siren_on_intruder && <ShieldCheck size={12} color="#fff" />}</span>
+              <span style={{ fontSize: 13.5 }}>Sound the phone's siren on an intruder<br /><span className="muted" style={{ fontSize: 11.5 }}>When the wrong-unlock limit is reached, the phone itself sounds a loud siren (until your family marks it safe) and keeps sending photos + location. Off = silent capture only.</span></span>
+            </label>
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 16, display: "flex", gap: 7, alignItems: "flex-start" }} data-testid="device-both-cameras-note"><Camera size={13} style={{ marginTop: 1, flexShrink: 0 }} /> Every capture takes a photo from both the front and back cameras, with the location.</div>
             <button className="btn btn-primary btn-block" disabled={busy} type="submit" data-testid="device-save-btn">{busy ? <Loader2 className="spin" size={16} /> : (editing ? "Save changes" : "Add device")}</button>
           </form>
         </div>

@@ -12,6 +12,10 @@ class DeviceIn(BaseModel):
     lock_threshold: int = Field(default=3, ge=2, le=5)
     guardian_contact_id: Optional[str] = None
     super_admin_alerts: bool = True
+    # Sound the phone's own siren when the wrong-unlock threshold is reached (so a
+    # thief's phone screams, not only the family's phones). Owner can turn this off
+    # and keep the silent capture. Default on.
+    siren_on_intruder: bool = True
 
 
 class DevicePingIn(BaseModel):
@@ -27,6 +31,7 @@ class DeviceOut(BaseModel):
     lock_threshold: int = 3
     guardian_contact_id: Optional[str] = None
     super_admin_alerts: bool = True
+    siren_on_intruder: bool = True
     locked: bool = False
     siren_active: bool = False
     created_at: datetime
@@ -40,6 +45,10 @@ class DeviceOut(BaseModel):
 
 class IntruderIn(BaseModel):
     photo_base64: Optional[str] = None
+    # Back-camera photo captured right after the front one (anti-theft "both
+    # cameras" capture). Optional and backward compatible: older app builds send
+    # only photo_base64.
+    photo_back_base64: Optional[str] = None
     attempt_count: int = Field(default=1, ge=1, le=50)
     latitude: Optional[float] = None
     longitude: Optional[float] = None
@@ -53,6 +62,7 @@ class IntruderEventOut(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     has_photo: bool = False
+    has_photo_back: bool = False
     view_token: str
     triggered_lock: bool = False
     created_at: datetime

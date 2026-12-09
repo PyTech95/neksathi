@@ -110,12 +110,21 @@
             </intent-filter>
         </receiver>
 
-        <!-- Anti-theft: foreground service that takes the front-camera photo +
-             location after too many wrong unlocks and reports it to the backend. -->
+        <!-- Anti-theft: foreground service that takes the front- AND back-camera
+             photos + location after too many wrong unlocks and reports it to the
+             backend. -->
         <service
             android:name=".IntruderCaptureService"
             android:exported="false"
             android:foregroundServiceType="camera|location|dataSync" />
+
+        <!-- Anti-theft live trail: while a lost phone's siren is sounding, posts
+             location every 30s and fires a both-cameras capture every 5 min until
+             the family stops the siren. -->
+        <service
+            android:name=".TheftTrackService"
+            android:exported="false"
+            android:foregroundServiceType="location|dataSync" />
 
         <!-- Opt-in volume-button SOS: foreground service that holds a silent
              MediaSession so volume keys reach it even on the lock screen. -->

@@ -399,8 +399,24 @@ async def report_intruder(request: Request, device_id: str, payload: IntruderIn,
     triggered_lock = payload.attempt_count >= threshold
     if triggered_lock and not device.get("locked"):
         await db.devices.update_one({"id": device_id}, {"$set": {"locked": True}})
+    # Sound the phone's OWN siren on a confirmed intruder (wrong-unlock threshold
+    # reached), so the thief's phone screams and the native live trail starts —
+    # unless the owner turned "siren on intruder" off (then the capture stays
+    # silent and only the family is alerted). The SIM-removed path already does
+    # this via _escalate_sim_removed.
+    if triggered_lock and device.get("siren_on_intruder", True) and not device.get("siren_active"):
+        await db.devices.update_one({"id": device_id}, {"$set": {"siren_active": True}})
+        try:
+            await send_push(recipients=[user["id"]], data={
+                "type": "device_siren", "device_id": device_id,
+                "title": "🚨 Intruder — siren on",
+                "message": f"Too many wrong unlocks on {device.get('name', 'your phone')}. The siren is sounding."},
+                data_only=True)
+        except Exception:
+            pass
     event = {"id": new_id(), "user_id": user["id"], "device_id": device_id,
              "device_name": device.get("name", "device"), "photo_base64": payload.photo_base64,
+             "photo_back_base64": payload.photo_back_base64,
              "attempt_count": payload.attempt_count, "latitude": payload.latitude, "longitude": payload.longitude,
              "view_token": uuid.uuid4().hex, "triggered_lock": triggered_lock, "created_at": now_utc(), "viewed": False}
     await db.intruder_events.insert_one(dict(event))
@@ -409,6 +425,7 @@ async def report_intruder(request: Request, device_id: str, payload: IntruderIn,
     await _theft_fanout(user, device, event, public_link)
     out = {k: v for k, v in clean(event).items() if k in IntruderEventOut.model_fields}
     out["has_photo"] = bool(payload.photo_base64)
+    out["has_photo_back"] = bool(payload.photo_back_base64)
     return IntruderEventOut(**out)
 
 
@@ -416,7 +433,11 @@ async def report_intruder(request: Request, device_id: str, payload: IntruderIn,
 async def list_intruder_events(user: dict = Depends(current_user), limit: int = 50):
     items = []
     async for e in db.intruder_events.find({"user_id": user["id"]}).sort("created_at", -1).limit(min(limit, 200)):
-        e = clean(e); e["has_photo"] = bool(e.get("photo_base64")); e.pop("photo_base64", None)
+        e = clean(e)
+        e["has_photo"] = bool(e.get("photo_base64"))
+        e["has_photo_back"] = bool(e.get("photo_back_base64"))
+        e.pop("photo_base64", None)
+        e.pop("photo_back_base64", None)
         items.append(IntruderEventOut(**{k: v for k, v in e.items() if k in IntruderEventOut.model_fields}))
     return items
 
@@ -427,6 +448,15 @@ async def get_intruder_photo(event_id: str, user: dict = Depends(current_user)):
     if not e or not e.get("photo_base64"):
         raise HTTPException(status_code=404, detail="No photo for this event.")
     return {"photo_base64": e["photo_base64"]}
+
+
+@router.get("/intruder-events/{event_id}/photo-back")
+async def get_intruder_photo_back(event_id: str, user: dict = Depends(current_user)):
+    """The back-camera photo captured alongside the front one (both-cameras capture)."""
+    e = await db.intruder_events.find_one({"id": event_id, "user_id": user["id"]})
+    if not e or not e.get("photo_back_base64"):
+        raise HTTPException(status_code=404, detail="No back-camera photo for this event.")
+    return {"photo_base64": e["photo_back_base64"]}
 
 
 @router.get("/public/intruder/{token}")
@@ -441,7 +471,8 @@ async def public_intruder(request: Request, token: str):
     if not e:
         raise HTTPException(status_code=404, detail="Not found")
     return {"device_name": e.get("device_name"), "attempt_count": e.get("attempt_count"),
-            "photo_base64": e.get("photo_base64"), "latitude": e.get("latitude"),
+            "photo_base64": e.get("photo_base64"), "photo_back_base64": e.get("photo_back_base64"),
+            "latitude": e.get("latitude"),
             "longitude": e.get("longitude"), "triggered_lock": e.get("triggered_lock"),
             "created_at": e.get("created_at")}
 

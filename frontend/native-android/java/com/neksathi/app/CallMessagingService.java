@@ -75,6 +75,11 @@ public class CallMessagingService extends MessagingService {
     // Safety cap so a siren never runs forever if the "resolved" push is missed
     // (poor network). Normal stop is the sos_cancel push or the app opening.
     private static final long SOS_MAX_MS = 180000;   // 3 minutes
+    // A theft / lost-phone DEVICE siren should ring until the FAMILY stops it (a
+    // device_siren_stop push, "Unlock"/"Mark safe" in the portal, or the on-phone
+    // "Stop siren" action), not auto-stop after 3 minutes like a family SOS. This
+    // long backstop only guards against a missed "stop" push draining the battery.
+    private static final long DEVICE_SIREN_MAX_MS = 30 * 60000;   // 30 minutes
     // True only while an SOS siren is actually ringing — so a stray sos_cancel
     // (or MainActivity.onResume) can never stop an unrelated incoming-call ring.
     private static volatile boolean sosActive = false;
@@ -164,6 +169,9 @@ public class CallMessagingService extends MessagingService {
         sosActive = true;
         deviceSirenActive = true;   // keep ringing even when the app is opened
         SirenPlayer.start(this);   // looping alarm-stream siren + vibration
+        // Live trail while the lost phone screams: location every 30 s + a fresh
+        // both-cameras photo every 5 min, until the siren is stopped.
+        try { TheftTrackService.start(this); } catch (Exception ignored) {}
 
         String title = emptyTo(data.get("title"), "🔊 Nek Sathi siren");
         String msg = emptyTo(data.get("message"), "Theft / SIM alert — tap Stop to silence the siren.");
@@ -198,10 +206,11 @@ public class CallMessagingService extends MessagingService {
         if (nm != null) nm.notify(SOS_NOTIF_ID, b.build());
 
         // Safety cap — stop even if the "stop" push never arrives (poor network).
+        // Longer than a family SOS: a lost-phone siren rings until the family stops it.
         final Context appCtx = getApplicationContext();
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override public void run() { stopSos(appCtx); }
-        }, SOS_MAX_MS);
+        }, DEVICE_SIREN_MAX_MS);
     }
 
     // Stop the SOS siren, clear its notification, and close the SOS screen if it is
@@ -212,6 +221,8 @@ public class CallMessagingService extends MessagingService {
         sosActive = false;
         deviceSirenActive = false;
         SirenPlayer.stop();
+        // Stop the lost-phone live trail (no-op for a family SOS, which never starts it).
+        try { TheftTrackService.stop(ctx); } catch (Exception ignored) {}
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(SOS_NOTIF_ID);
         final SosAlertActivity showing = SosAlertActivity.current;
