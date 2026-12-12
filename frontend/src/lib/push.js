@@ -1,8 +1,24 @@
 import { Capacitor } from "@capacitor/core";
 import api from "@/lib/api";
+import NekNative from "@/lib/neknative";
 
 let started = false;
-let lastToken = "";      // this phone's push token, once Android has given it
+let lastToken = "";      // this phone's FCM token, once the OS has given it
+const platform = (() => { try { return Capacitor.getPlatform(); } catch (_) { return "web"; } })();
+
+// The token our backend can send to is always an FCM token. On Android the
+// @capacitor/push-notifications "registration" event already gives the FCM token.
+// On iOS that event gives the raw APNs token, so we ask the native side for the
+// Firebase-minted FCM token instead (NekNative.getFcmToken, see AppDelegate +
+// NekNativePlugin+Push.swift). Returns "" when push isn't set up (e.g. an iOS
+// build without Firebase yet) so the caller just skips it.
+async function resolveFcmToken(registrationValue) {
+  if (platform === "ios") {
+    try { const r = await NekNative.getFcmToken(); return (r && r.token) || ""; }
+    catch (_) { return ""; }
+  }
+  return registrationValue || "";
+}
 
 // Register this device for FCM push and send the token to our backend, so the
 // server can wake the phone with an "incoming call" notification even when the
@@ -10,15 +26,16 @@ let lastToken = "";      // this phone's push token, once Android has given it
 export async function initPush(userId) {
   if (!userId) return;
   if (!Capacitor.isNativePlatform()) return;
-  // Opt-out: a build without Firebase/FCM config (no google-services.json) would
-  // CRASH on PushNotifications.register(). Set REACT_APP_DISABLE_PUSH=1 in such a
-  // build (e.g. a quick test APK) to skip push entirely. Real builds that ship
-  // google-services.json leave this unset so push works normally.
+  // Opt-out: a build without Firebase/FCM config (no google-services.json on
+  // Android, no GoogleService-Info.plist on iOS) would CRASH on
+  // PushNotifications.register(). Set REACT_APP_DISABLE_PUSH=1 in such a build
+  // (e.g. a quick test APK/IPA) to skip push entirely. Real builds that ship the
+  // Firebase config leave this unset so push works normally.
   if (process.env.REACT_APP_DISABLE_PUSH === "1") return;
   if (started) {
     // Another account signed in on this phone without the app being closed: the
     // phone's token is sent again, so its calls and alerts go to this account.
-    if (lastToken) { try { await api.post("/me/push-token", { token: lastToken, platform: "android" }); } catch (_) { /* tried again at the next start */ } }
+    if (lastToken) { try { await api.post("/me/push-token", { token: lastToken, platform }); } catch (_) { /* tried again at the next start */ } }
     return;
   }
   started = true;
@@ -72,8 +89,10 @@ export async function initPush(userId) {
 
     // Device token → backend (de-duped server-side).
     PushNotifications.addListener("registration", async (token) => {
-      lastToken = token.value || "";
-      try { await api.post("/me/push-token", { token: token.value, platform: "android" }); } catch (_) {}
+      const fcm = await resolveFcmToken(token.value);
+      if (!fcm) return;   // iOS without Firebase yet → nothing to send
+      lastToken = fcm;
+      try { await api.post("/me/push-token", { token: fcm, platform }); } catch (_) {}
     });
     PushNotifications.addListener("registrationError", () => { started = false; });
 
