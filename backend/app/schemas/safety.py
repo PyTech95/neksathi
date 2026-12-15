@@ -44,6 +44,11 @@ class SOSEventOut(BaseModel):
     source: Optional[str] = "app"
     created_at: datetime
     videos: List[dict] = []                 # clips recorded with this SOS: [{id, camera, duration_ms}]
+    # Lifecycle: pending -> help_coming (a family member tapped "I'm coming")
+    # -> safe ("I'm OK"/owner ack) / resolved (help done) / false_alarm.
+    status: str = "pending"
+    responders: List[dict] = []             # family who are on the way: [{name, at}]
+    responder_count: int = 0
 
 
 class LiveShareStartIn(BaseModel):

@@ -1064,3 +1064,14 @@ First phase of the big safety requirement list: **email alongside App and WhatsA
 - Tests: 7 new (`test_email_channel.py`) — defaults, verified-only delivery, opt-out/suspended/unverified skipped, admin-untick skip, no-SMTP skip, unknown-event skip, one-toggle-keeps-others. 440 backend + web build + 303-file scan all pass.
 
 A full status map of the client's requirement list (what's already built vs new) and the phase plan is in the project doc **"Nek Sathi — Safety features roadmap & status"**.
+
+### SOS & crash: "I'm coming", a clear status, and false-alarm (15 Dec)
+Phase 2 of the safety list. An SOS (manual, crash or volume-button) now has a clear lifecycle everyone can see and act on:
+- **"I'm coming":** a family member taps it on the SOS in their alert feed. They're recorded as a responder, the SOS moves to **"Help is on the way"**, and the person in trouble + the rest of the circle are told who is coming — so the family doesn't all rush or duplicate, and the first responder is visible to the others.
+- **Status everywhere:** pending → help_coming → safe / resolved / false_alarm, shown with who is on the way. "I'm safe" (owner) now also sets the status to safe.
+- **False alarm:** the owner can mark their own SOS a false alarm — it silences the family sirens and tells the circle "false alarm, I'm OK" (so an accidental SOS is cleanly closed).
+- **Resolved:** the owner or a responding family member can mark it resolved (help done), which also silences the sirens.
+- API (all auth-guarded): `POST /me/sos-events/{id}/respond` (family "I'm coming"), `/resolve`, `/false-alarm`, and `GET /me/sos-events/{id}/status` (owner or circle reads status + responders). `SOSEventOut` now carries `status`, `responders` and `responder_count`; old events fall back sensibly (acknowledged → safe).
+- UI: a new **SosResponder** control inside each SOS in the alert feed shows the status + who's coming and the right buttons (I'm coming / I'm safe / False alarm / Resolved).
+- Also fixed: the notification-settings save no longer resets other channels when one is toggled (carried over from the email phase).
+- Tests: 11 new (`test_sos_status.py`) — responder, idempotency, owner/outsider guards, ack→safe, false-alarm owner-only, resolve by family, status read + permissions, old-event fallback. 451 backend + 101 web tests + build + scan all pass; the 4 new routes verified live.

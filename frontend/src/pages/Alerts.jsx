@@ -4,6 +4,7 @@ import { Siren, ParkingCircle, Lock, Flame, Truck, Gauge, Video, Bell, MapPin, P
 import IncidentCard from "@/components/IncidentCard";
 import SosPhoto from "@/components/SosPhoto";
 import SosVideos from "@/components/SosVideos";
+import SosResponder from "@/components/SosResponder";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/lib/i18n";
 import { cacheGet, cacheSet } from "@/lib/cache";
@@ -210,6 +211,8 @@ export default function Alerts() {
                               : <span className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}><Camera size={13} /> {t("alerts.noPhoto")}</span>}
                             {/* the clips the phone recorded with this SOS (a detected crash) */}
                             {a.sos_id && <SosVideos sosId={a.sos_id} videos={a.videos} from="family" testPrefix={`feed-sos-${a.id}`} />}
+                            {/* status + "I'm coming" / "I'm safe" / "False alarm" / "Resolved" */}
+                            {a.sos_id && <SosResponder sosId={a.sos_id} />}
                           </div>
                         )}
                       </div>

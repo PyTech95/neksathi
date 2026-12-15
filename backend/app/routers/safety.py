@@ -244,16 +244,127 @@ async def _stop_family_sirens(sender_id: str, sos_id: str):
         log.warning("sos_cancel push failed: %s", _e)
 
 
+# SOS/crash lifecycle: pending -> help_coming -> safe / resolved / false_alarm.
+_SOS_STATUSES = ("pending", "help_coming", "safe", "resolved", "false_alarm")
+
+
+def _sos_status(e: dict) -> str:
+    """The status to show. Falls back for events saved before this field existed."""
+    s = e.get("status")
+    if s in _SOS_STATUSES:
+        return s
+    if e.get("acknowledged"):
+        return "safe"
+    if e.get("responders"):
+        return "help_coming"
+    return "pending"
+
+
+def _responders_out(e: dict) -> list:
+    return [{"name": r.get("name") or "Family", "at": r.get("at")} for r in (e.get("responders") or [])]
+
+
 @router.post("/me/sos-events/{event_id}/ack")
 async def acknowledge_sos(event_id: str, user: dict = Depends(current_user)):
     """Owner marks an SOS as handled ("I'm safe") — cancels auto-escalation and
     silences the siren on the family's phones."""
     r = await db.sos_events.update_one({"id": event_id, "user_id": user["id"]},
-                                       {"$set": {"acknowledged": True, "acknowledged_at": now_utc()}})
+                                       {"$set": {"acknowledged": True, "acknowledged_at": now_utc(), "status": "safe"}})
     if not r.matched_count:
         raise HTTPException(status_code=404, detail="SOS event not found")
     await _stop_family_sirens(user["id"], event_id)
-    return {"acknowledged": True}
+    return {"acknowledged": True, "status": "safe"}
+
+
+@router.post("/me/sos-events/{event_id}/respond")
+async def respond_sos(event_id: str, user: dict = Depends(current_user)):
+    """A FAMILY member taps "I'm coming". Records them as a responder, moves the
+    SOS to "help_coming", and tells the person in trouble and the rest of the
+    circle that someone is on the way (so they don't all rush or duplicate)."""
+    e = await db.sos_events.find_one({"id": event_id})
+    if not e:
+        raise HTTPException(status_code=404, detail="SOS event not found")
+    owner_id = e["user_id"]
+    if owner_id == user["id"]:
+        raise HTTPException(status_code=400, detail="This is your own SOS.")
+    circle = await _family_circle_ids(owner_id)
+    if user["id"] not in circle:
+        raise HTTPException(status_code=403, detail="Only the person's family circle can respond.")
+    already = any(r.get("user_id") == user["id"] for r in (e.get("responders") or []))
+    if not already:
+        entry = {"user_id": user["id"], "name": user.get("name") or "Family", "at": now_utc()}
+        new_status = "help_coming" if _sos_status(e) in ("pending", "help_coming") else _sos_status(e)
+        await db.sos_events.update_one({"id": event_id}, {"$push": {"responders": entry}, "$set": {"status": new_status}})
+        # Tell the person in trouble + the rest of the circle that help is coming.
+        who = user.get("name") or "A family member"
+        others = [uid for uid in circle if uid != user["id"]]
+        try:
+            await send_push(recipients=[owner_id] + others, data={
+                "title": f"🚶 {who} is coming to help", "message": f"{who} responded to the SOS and is on the way.",
+                "type": "sos", "sos_id": event_id, "action_url": "/family"},
+                idempotency_key=f"sosresp-{event_id}-{user['id']}", data_only=False)
+        except Exception as _e:
+            log.warning("sos respond push failed: %s", _e)
+    e = await db.sos_events.find_one({"id": event_id})
+    return {"status": _sos_status(e), "responders": _responders_out(e), "responder_count": len(e.get("responders") or [])}
+
+
+@router.get("/me/sos-events/{event_id}/status")
+async def sos_status(event_id: str, user: dict = Depends(current_user)):
+    """The owner or any family-circle member reads where an SOS stands: its status,
+    who has said they are coming, the location and how it was triggered. Used by the
+    Family screen to show "help is coming" and the "I'm coming" button."""
+    e = await db.sos_events.find_one({"id": event_id}, {"photo_base64": 0})
+    if not e:
+        raise HTTPException(status_code=404, detail="SOS event not found")
+    owner_id = e["user_id"]
+    if owner_id != user["id"] and user["id"] not in await _family_circle_ids(owner_id):
+        raise HTTPException(status_code=403, detail="Not allowed.")
+    owner = await db.users.find_one({"id": owner_id}, {"name": 1})
+    return {
+        "id": e["id"], "status": _sos_status(e), "source": e.get("source"),
+        "sender_name": (owner or {}).get("name") or "A Nek Sathi user",
+        "latitude": e.get("latitude"), "longitude": e.get("longitude"),
+        "created_at": e.get("created_at"),
+        "responders": _responders_out(e), "responder_count": len(e.get("responders") or []),
+        "i_responded": any(r.get("user_id") == user["id"] for r in (e.get("responders") or [])),
+        "is_owner": owner_id == user["id"],
+    }
+
+
+@router.post("/me/sos-events/{event_id}/resolve")
+async def resolve_sos(event_id: str, user: dict = Depends(current_user)):
+    """The owner or a responding family member marks the SOS resolved (help done).
+    Silences the family sirens."""
+    e = await db.sos_events.find_one({"id": event_id})
+    if not e:
+        raise HTTPException(status_code=404, detail="SOS event not found")
+    owner_id = e["user_id"]
+    if owner_id != user["id"] and user["id"] not in await _family_circle_ids(owner_id):
+        raise HTTPException(status_code=403, detail="Only the person or their family circle can resolve this.")
+    await db.sos_events.update_one({"id": event_id}, {"$set": {"status": "resolved", "resolved_at": now_utc(), "acknowledged": True}})
+    await _stop_family_sirens(owner_id, event_id)
+    return {"status": "resolved"}
+
+
+@router.post("/me/sos-events/{event_id}/false-alarm")
+async def false_alarm_sos(event_id: str, user: dict = Depends(current_user)):
+    """The owner marks their own SOS a false alarm (sent by mistake). Silences the
+    sirens and tells the circle it was a false alarm."""
+    r = await db.sos_events.update_one({"id": event_id, "user_id": user["id"]},
+                                       {"$set": {"status": "false_alarm", "acknowledged": True, "resolved_at": now_utc()}})
+    if not r.matched_count:
+        raise HTTPException(status_code=404, detail="SOS event not found")
+    await _stop_family_sirens(user["id"], event_id)
+    try:
+        who = user.get("name") or "The user"
+        await send_push(recipients=await _family_circle_ids(user["id"]), data={
+            "title": f"✅ False alarm — {who} is OK", "message": f"The earlier SOS from {who} was a false alarm.",
+            "type": "sos", "sos_id": event_id, "action_url": "/family"},
+            idempotency_key=f"sosfalse-{event_id}", data_only=False)
+    except Exception as _e:
+        log.warning("sos false-alarm push failed: %s", _e)
+    return {"status": "false_alarm"}
 
 
 @router.get("/me/sos-events", response_model=List[SOSEventOut])
@@ -267,6 +378,9 @@ async def list_sos_events(user: dict = Depends(current_user), limit: int = 30):
     for e in events:
         e["has_photo"] = e["id"] in photos
         e["videos"] = sosmedia.clips_of(e)
+        e["status"] = _sos_status(e)
+        e["responders"] = _responders_out(e)
+        e["responder_count"] = len(e.get("responders") or [])
         items.append(SOSEventOut(**e))
     return items
 
