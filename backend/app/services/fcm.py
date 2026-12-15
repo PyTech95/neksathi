@@ -131,6 +131,8 @@ async def send_push(recipients, data, idempotency_key=None, data_only=False, col
         from app.services import notify_rules
         if not data_only:
             await notify_rules.whatsapp_for_push(recipients, data)
+            # Email copy for events whose "Email" is ticked (to verified emails only).
+            await notify_rules.email_for_push(recipients, data)
         if not await notify_rules.allow_push(data):
             return
     except Exception:

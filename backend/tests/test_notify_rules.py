@@ -87,7 +87,7 @@ def test_ticks_switch_the_app_and_whatsapp_for_one_event(db):
     assert [p[0] for p in db.pushes] == ["A1"]                         # no app message to the customer; the admin still gets one
     assert [w[0] for w in db.was] == ["+919811100001", "+919811100009"]            # WhatsApp to the customer, and now to the admin
     saved = run(db.system_config.find_one({"id": "notify_rules"}))["rules"]
-    assert saved["payment_received"] == {"app": False, "whatsapp": True}
+    assert saved["payment_received"] == {"app": False, "whatsapp": True, "email": True}
     assert _err(lambda: _set(nope={"app": True}))[0] == 422
 
 

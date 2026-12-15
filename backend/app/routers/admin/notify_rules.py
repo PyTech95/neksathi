@@ -25,6 +25,7 @@ _WA_FIELDS = {"msg91_authkey": "MSG91_AUTHKEY", "msg91_whatsapp_number": "MSG91_
 class RuleIn(BaseModel):
     app: Optional[bool] = None
     whatsapp: Optional[bool] = None
+    email: Optional[bool] = None
 
 
 class RulesIn(BaseModel):

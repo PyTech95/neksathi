@@ -1053,3 +1053,14 @@ Tests for these two: 13 new backend tests (`tests/test_home_banners.py`, `tests/
 - **What iOS cannot do** (Apple's rules), and is therefore Android-only: theft protection (wrong-unlock capture, SIM-change, Device Admin), background both-camera capture, the siren-until-family-stops, and the full-screen call overlay. Every one of these is already guarded in the JS, so on iPhone they simply stay off — nothing crashes.
 - Secrets stay out: `GoogleService-Info.plist` and the generated `ios/` + `android/` projects are now git-ignored.
 - Verified here: web build compiles, 303-file undefined-name scan clean, app-lock tests pass. **The Swift/Xcode code was not compiled here** (no Mac) — the first Xcode build on the Mac is the real check, as with the Android native work.
+
+### Email notifications: a third channel for every alert (15 Dec)
+First phase of the big safety requirement list: **email alongside App and WhatsApp**, so SOS, crash, theft, overspeed, payments, plan/paper reminders and more can also arrive by email.
+- Reuses the existing SMTP service (`email.py`) and the existing email-**verification** flow. An email is sent **only** to a recipient whose email is verified and who keeps email on in their Settings — never to an unverified address.
+- Admin → **Notification settings** now has an **Email** column next to App and WhatsApp; the admin ticks email per event (`nr-email-<key>`). Sensible defaults on: payments, plan/paper reminders, welcome, SOS, QR scan alerts, theft, overspeed, enquiries; off for high-frequency internal/dealer pings.
+- Wired once, centrally: every push that goes through `send_push` now also sends its email copy (via `notify_rules.email_for_push`) when the event's Email is ticked — so it covers all current and future events without touching each screen.
+- Skipped cleanly when no SMTP is configured (nothing breaks on a server without mail set up).
+- Fixed a latent bug in the notification-settings save: toggling one channel no longer resets the others to their defaults (per-field merge).
+- Tests: 7 new (`test_email_channel.py`) — defaults, verified-only delivery, opt-out/suspended/unverified skipped, admin-untick skip, no-SMTP skip, unknown-event skip, one-toggle-keeps-others. 440 backend + web build + 303-file scan all pass.
+
+A full status map of the client's requirement list (what's already built vs new) and the phase plan is in the project doc **"Nek Sathi — Safety features roadmap & status"**.

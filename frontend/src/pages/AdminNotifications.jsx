@@ -3,7 +3,7 @@
 // works at once. On the same page: the WhatsApp gateway (MSG91) the messages go
 // through, a test message, and the last WhatsApp messages sent.
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, MessageCircle, Smartphone, Save, Loader2, CheckCircle2, AlertTriangle, Send, Lock, History } from "lucide-react";
+import { BellRing, MessageCircle, Smartphone, Mail, Save, Loader2, CheckCircle2, AlertTriangle, Send, Lock, History } from "lucide-react";
 import api from "@/lib/api";
 
 const errText = (e, fallback) => { const d = e?.response?.data?.detail; return typeof d === "string" ? d : fallback; };
@@ -32,7 +32,7 @@ export default function AdminNotifications() {
     try {
       const r = (await api.put("/admin/notify-rules", { rules: { [item.key]: { [field]: next } } })).data;
       setData((d) => ({ ...d, groups: r.groups, updated_at: r.updated_at, updated_by: r.updated_by }));
-      setNote({ ok: true, text: `Saved. "${item.name}": ${field === "app" ? "app notification" : "WhatsApp"} is ${next ? "on" : "off"}.` });
+      setNote({ ok: true, text: `Saved. "${item.name}": ${{ app: "app notification", whatsapp: "WhatsApp", email: "email" }[field] || field} is ${next ? "on" : "off"}.` });
     } catch (e) {
       setData((d) => ({ ...d, groups: d.groups.map((g) => ({ ...g, items: g.items.map((i) => (i.key === item.key ? { ...i, [field]: !next } : i)) })) }));
       setNote({ ok: false, text: errText(e, "Could not save. Please try again.") });
@@ -65,7 +65,7 @@ export default function AdminNotifications() {
     <div className="page" data-testid="admin-notifications-page">
       <div className="container-nk">
         <h1 style={{ fontSize: 32, marginBottom: 4 }}><BellRing size={26} style={{ verticalAlign: "-4px" }} /> Notification <span className="neon">settings</span></h1>
-        <p className="muted" style={{ marginBottom: 18 }}>Every message Nek Sathi sends is in this list{count ? ` (${count} kinds)` : ""}. Tick where each one goes: the app, WhatsApp, or both. A tick works at once.</p>
+        <p className="muted" style={{ marginBottom: 18 }}>Every message Nek Sathi sends is in this list{count ? ` (${count} kinds)` : ""}. Tick where each one goes: the app, WhatsApp or email. A tick works at once. Email reaches only users who have a verified email and keep email on in their Settings.</p>
 
         {note && <div className="nk-banner" style={{ marginBottom: 14, borderColor: note.ok ? "rgba(16,185,129,.5)" : "rgba(255,59,92,.5)" }} role="status" data-testid="nr-note">{note.ok ? <CheckCircle2 size={18} color="#10b981" /> : <AlertTriangle size={18} color="#ff3b5c" />}<span>{note.text}</span></div>}
         {!data && !note && <div className="spinner" />}
@@ -97,10 +97,11 @@ export default function AdminNotifications() {
             {data.groups.map((grp) => (
               <div key={grp.title} className="glass card-pad" style={{ padding: 20, marginBottom: 18 }} data-testid={`nr-group-${grp.title}`}>
                 <h2 style={{ fontSize: 19, marginBottom: 4 }}>{grp.title}</h2>
-                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 64px 84px", gap: "0 8px", alignItems: "center" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 48px 76px 56px", gap: "0 6px", alignItems: "center" }}>
                   <span />
                   <span className="muted" style={{ fontSize: 12, fontWeight: 700, textAlign: "center" }}><Smartphone size={13} style={{ verticalAlign: "-2px" }} /> App</span>
                   <span className="muted" style={{ fontSize: 12, fontWeight: 700, textAlign: "center" }}><MessageCircle size={13} style={{ verticalAlign: "-2px" }} /> WhatsApp</span>
+                  <span className="muted" style={{ fontSize: 12, fontWeight: 700, textAlign: "center" }}><Mail size={13} style={{ verticalAlign: "-2px" }} /> Email</span>
                   {grp.items.map((it) => (
                     <div key={it.key} style={{ display: "contents" }} data-testid={`nr-row-${it.key}`}>
                       <div style={{ padding: "11px 0", borderTop: "1px solid var(--panel-brd)", minWidth: 0 }}>
@@ -116,6 +117,9 @@ export default function AdminNotifications() {
                         {it.whatsapp_possible
                           ? <input type="checkbox" style={box} checked={!!it.whatsapp} disabled={busy === `whatsapp-${it.key}`} onChange={() => tick(it, "whatsapp")} aria-label={`${it.name}: WhatsApp`} data-testid={`nr-wa-${it.key}`} />
                           : <span className="muted" title="There is no WhatsApp message for this one">—</span>}
+                      </div>
+                      <div style={{ padding: "11px 0", borderTop: "1px solid var(--panel-brd)", textAlign: "center", alignSelf: "stretch", display: "grid", placeItems: "center" }}>
+                        <input type="checkbox" style={box} checked={!!it.email} disabled={busy === `email-${it.key}`} onChange={() => tick(it, "email")} aria-label={`${it.name}: email`} data-testid={`nr-email-${it.key}`} />
                       </div>
                     </div>
                   ))}

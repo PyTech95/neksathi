@@ -22,6 +22,8 @@ are sent with `emit()`.
 """
 from __future__ import annotations
 
+import html
+import os
 import time
 from typing import Iterable, Optional
 
@@ -120,6 +122,23 @@ BY_KEY = {e["key"]: e for e in CATALOG}
 _BY_TYPE = {t: e for e in CATALOG for t in e.get("types", [])}
 _BY_KIND = {k: e for e in CATALOG for k in e.get("kinds", [])}
 
+# Email is a third channel, alongside App and WhatsApp. Unlike WhatsApp it can
+# carry ANY event (every recipient may have an email), so it needs no per-event
+# "possible" flag — only a default tick. Email suits events a person wants a
+# written record of; high-frequency internal / dealer pings default off. The
+# admin can tick any event's Email on or off under Notification settings, and a
+# message is emailed only to recipients whose email is VERIFIED and who have not
+# turned email off in their own Settings.
+_EMAIL_DEFAULT = {
+    "payment_received": True, "plan_active": True, "plan_reminder": True,
+    "paper_reminder": True, "order_updates": True, "welcome": True,
+    "admin_leads": True, "sos": True, "scan_alerts": True, "theft": True, "speed": True,
+}
+
+
+def _email_default(key: str) -> bool:
+    return _EMAIL_DEFAULT.get(key, False)
+
 _cache = {"at": 0.0, "rules": None}
 _TTL = 20.0        # seconds a read of the admin's ticks is kept
 
@@ -142,7 +161,8 @@ async def rules() -> dict:
     for e in CATALOG:
         s = saved.get(e["key"]) or {}
         out[e["key"]] = {"app": True if e.get("locked") else bool(s.get("app", e["app"])),
-                         "whatsapp": bool(s.get("whatsapp", e["whatsapp"])) if e.get("wa") else False}
+                         "whatsapp": bool(s.get("whatsapp", e["whatsapp"])) if e.get("wa") else False,
+                         "email": bool(s.get("email", _email_default(e["key"])))}
     _cache["rules"], _cache["at"] = out, time.monotonic()
     return out
 
@@ -196,6 +216,73 @@ async def whatsapp_for_push(recipients: Iterable[str], data: dict) -> int:
         except Exception:
             pass
     return sent
+
+
+async def allow_email(data: Optional[dict]) -> bool:
+    """True only when the admin ticked "Email" for the event this push belongs to."""
+    e = event_of_push(data)
+    return False if e is None else (await rules())[e["key"]]["email"]
+
+
+def _abs_url(path: str) -> str:
+    base = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
+    if not path:
+        return base or ""
+    if path.startswith("http"):
+        return path
+    return (base + path) if base else ""
+
+
+def _email_html(title: str, message: str, url: str = "") -> str:
+    link = _abs_url(url)
+    safe_title = html.escape(title or "Nek Sathi")
+    safe_msg = html.escape(message or "")
+    btn = (f'<a href="{html.escape(link)}" style="display:inline-block;margin-top:18px;padding:11px 22px;'
+           f'background:#e92546;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Open Nek Sathi</a>'
+           ) if link else ""
+    return (f'<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;padding:24px;color:#1a1a2e">'
+            f'<div style="font-weight:800;font-size:18px;color:#e92546">Nek Sathi</div>'
+            f'<h2 style="font-size:20px;margin:16px 0 8px">{safe_title}</h2>'
+            f'<p style="font-size:15px;line-height:1.5;color:#333;white-space:pre-line">{safe_msg}</p>'
+            f'{btn}'
+            f'<hr style="border:none;border-top:1px solid #eee;margin:24px 0 12px">'
+            f'<p style="font-size:12px;color:#999">You receive this because email alerts are on for your Nek Sathi '
+            f'account. You can turn them off in the app under Settings.</p></div>')
+
+
+async def email_for_push(recipients: Iterable[str], data: dict) -> int:
+    """The email copy of a push, for events whose Email is ticked. Sent only to
+    recipients whose email is VERIFIED and who have not switched email off in
+    their Settings. Skipped entirely when no SMTP is configured. Returns how many
+    emails were handed to the mailer. Never raises."""
+    try:
+        e = event_of_push(data)
+        if e is None or not (await rules())[e["key"]]["email"]:
+            return 0
+        from app.services.email import email_configured, send_email
+        if not email_configured():
+            return 0
+        title = str(data.get("title") or "Nek Sathi").strip()
+        message = str(data.get("message") or "").strip()
+        url = str(data.get("action_url") or "").strip()
+        body = _email_html(title, message, url)
+        sent = 0
+        for uid in recipients or []:
+            try:
+                u = await db.users.find_one({"id": uid}, {"email": 1, "email_verified": 1, "notify_prefs": 1, "suspended": 1})
+                if not u or u.get("suspended"):
+                    continue
+                if not u.get("email") or not u.get("email_verified"):
+                    continue
+                if (u.get("notify_prefs") or {}).get("email") is False:
+                    continue
+                await send_email(u["email"], title or "Nek Sathi", body)
+                sent += 1
+            except Exception:
+                pass
+        return sent
+    except Exception:
+        return 0
 
 
 async def emit(key: str, recipients: Iterable[str], title: str, message: str, url: str = "/dashboard",
@@ -336,22 +423,30 @@ async def admin_view() -> dict:
     for e in CATALOG:
         groups.setdefault(e["group"], []).append({
             "key": e["key"], "name": e["name"], "about": e["about"], "to": e["to"],
-            "app": r[e["key"]]["app"], "whatsapp": r[e["key"]]["whatsapp"],
-            "locked": bool(e.get("locked")), "whatsapp_possible": bool(e.get("wa"))})
+            "app": r[e["key"]]["app"], "whatsapp": r[e["key"]]["whatsapp"], "email": r[e["key"]]["email"],
+            "locked": bool(e.get("locked")), "whatsapp_possible": bool(e.get("wa")), "email_possible": True})
     doc = await db.system_config.find_one({"id": "notify_rules"}) or {}
     return {"groups": [{"title": g, "items": items} for g, items in groups.items()],
             "whatsapp_live": comms.whatsapp_live(), "updated_at": doc.get("updated_at"), "updated_by": doc.get("updated_by_name")}
 
 
 async def save(new: dict, admin: dict) -> dict:
+    # Read current ticks first and merge per field: the page saves one toggle at a
+    # time (e.g. {"email": true}), so a field the admin did NOT send must keep its
+    # saved value, not fall back to the default (which would silently reset the
+    # other channels).
+    cur = (await db.system_config.find_one({"id": "notify_rules"}) or {}).get("rules") or {}
     clean = {}
     for key, v in (new or {}).items():
         e = BY_KEY.get(key)
         if not e or not isinstance(v, dict):
             continue
-        clean[key] = {"app": True if e.get("locked") else bool(v.get("app", e["app"])),
-                      "whatsapp": bool(v.get("whatsapp", e["whatsapp"])) if e.get("wa") else False}
-    cur = (await db.system_config.find_one({"id": "notify_rules"}) or {}).get("rules") or {}
+        prev = cur.get(key) or {}
+        clean[key] = {
+            "app": True if e.get("locked") else bool(v.get("app", prev.get("app", e["app"]))),
+            "whatsapp": (bool(v.get("whatsapp", prev.get("whatsapp", e["whatsapp"]))) if e.get("wa") else False),
+            "email": bool(v.get("email", prev.get("email", _email_default(key)))),
+        }
     await db.system_config.update_one({"id": "notify_rules"}, {"$set": {
         "id": "notify_rules", "rules": {**cur, **clean}, "updated_at": now_utc(),
         "updated_by": admin.get("id"), "updated_by_name": admin.get("name")}}, upsert=True)
