@@ -173,8 +173,20 @@ async def on_startup():
         await db.alerts.create_index([("type", 1), ("created_at", -1)])
         await db.incidents.create_index("resolved")
         await db.intruder_events.create_index([("created_at", -1)])
+        await db.intruder_events.create_index([("user_id", 1), ("created_at", -1)])
         await db.notifications.create_index([("status", 1), ("created_at", -1)])
         await db.webrtc_calls.create_index([("status", 1), ("created_at", -1)])
+        # Family hot path. These collections were UNINDEXED and full-scanned on
+        # every Family page load — and _my_family() runs family_members.find_one(
+        # {user_id}) on all 7 of the page's endpoint calls — so the page got slow
+        # (10–20 s) as the data grew. Also used by the SOS/theft fan-out and every
+        # location ping, so these help far beyond the Family screen.
+        await db.family_members.create_index("family_id")
+        await db.family_members.create_index("user_id")
+        await db.user_locations.create_index("user_id")
+        await db.check_ins.create_index([("member_user_id", 1), ("created_at", -1)])
+        await db.check_ins.create_index([("guardian_id", 1), ("created_at", -1)])
+        await db.geofence_events.create_index([("user_id", 1), ("created_at", -1)])
     except Exception:
         pass
     await db.invites.create_index("token", unique=True)
