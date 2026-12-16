@@ -545,8 +545,15 @@ export default function Family() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%, 230px),1fr))", gap: 12 }} data-testid="family-intruder-list">
               {intruders.map((ev) => (
                 <div key={ev.id} data-testid={`family-intruder-${ev.id}`} className="glass" style={{ padding: 12, borderRadius: 14 }}>
-                  {ev.photo_base64 ? (
-                    <img src={ev.photo_base64.startsWith("data:") ? ev.photo_base64 : `data:image/jpeg;base64,${ev.photo_base64}`} alt="intruder" data-testid={`family-intruder-photo-${ev.id}`} onClick={() => setPhotoBox(ev.photo_base64.startsWith("data:") ? ev.photo_base64 : `data:image/jpeg;base64,${ev.photo_base64}`)} style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "contain", borderRadius: 12, cursor: "zoom-in", background: "#0c0c14", border: "1px solid var(--panel-brd)" }} />
+                  {ev.photo_base64 || ev.photo_back_base64 ? (
+                    <div style={{ display: "grid", gridTemplateColumns: ev.photo_base64 && ev.photo_back_base64 ? "1fr 1fr" : "1fr", gap: 6 }}>
+                      {[["photo_base64", "Front"], ["photo_back_base64", "Back"]].map(([k, label]) => ev[k] ? (
+                        <figure key={k} style={{ margin: 0 }}>
+                          <img src={ev[k].startsWith("data:") ? ev[k] : `data:image/jpeg;base64,${ev[k]}`} alt={`intruder ${label.toLowerCase()} camera`} data-testid={`family-intruder-photo-${label === "Back" ? "back-" : ""}${ev.id}`} onClick={() => setPhotoBox(ev[k].startsWith("data:") ? ev[k] : `data:image/jpeg;base64,${ev[k]}`)} style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "contain", borderRadius: 12, cursor: "zoom-in", background: "#0c0c14", border: "1px solid var(--panel-brd)" }} />
+                          {ev.photo_base64 && ev.photo_back_base64 && <figcaption className="muted" style={{ fontSize: 10.5, textAlign: "center", marginTop: 2 }}>{label}</figcaption>}
+                        </figure>
+                      ) : null)}
+                    </div>
                   ) : <div style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 12, background: "#0c0c14", border: "1px solid var(--panel-brd)", display: "grid", placeItems: "center", gap: 6 }} className="muted"><Camera size={22} /><span style={{ fontSize: 12 }}>{t("fam.noPhoto")}</span></div>}
                   <div style={{ fontWeight: 700, marginTop: 10, fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}><ShieldAlert size={14} style={{ color: "#ff3b5c" }} /> {t("fam.attempts", { n: ev.attempt_count })} {ev.triggered_lock && <Lock size={12} style={{ color: "#ff3b5c" }} />}</div>
                   <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}><Smartphone size={12} style={{ verticalAlign: "-2px" }} /> {ev.owner_name}{ev.is_me ? ` ${t("fam.you")}` : ""} · {ev.device_name}</div>

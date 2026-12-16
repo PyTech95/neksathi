@@ -123,6 +123,8 @@ async def family_intruder_alerts(user: dict = Depends(current_user), limit: int 
             "triggered_lock": bool(e.get("triggered_lock")),
             "photo_base64": e.get("photo_base64"),
             "has_photo": bool(e.get("photo_base64")),
+            "photo_back_base64": e.get("photo_back_base64"),
+            "has_photo_back": bool(e.get("photo_back_base64")),
             "latitude": e.get("latitude"), "longitude": e.get("longitude"),
             "created_at": _aware(e.get("created_at")),
         })
