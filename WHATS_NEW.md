@@ -1075,3 +1075,9 @@ Phase 2 of the safety list. An SOS (manual, crash or volume-button) now has a cl
 - UI: a new **SosResponder** control inside each SOS in the alert feed shows the status + who's coming and the right buttons (I'm coming / I'm safe / False alarm / Resolved).
 - Also fixed: the notification-settings save no longer resets other channels when one is toggled (carried over from the email phase).
 - Tests: 11 new (`test_sos_status.py`) — responder, idempotency, owner/outsider guards, ack→safe, false-alarm owner-only, resolve by family, status read + permissions, old-event fallback. 451 backend + 101 web tests + build + scan all pass; the 4 new routes verified live.
+
+### Intruder/SOS photos: no more black frames, and a photo even on a locked SOS (16 Dec)
+Native camera improvements (needs a new app build to take effect):
+- **"Retake if black":** the capture now measures each frame's brightness, keeps the brightest, and keeps trying for a non-black frame (a longer window for the BACK camera, which is the one that came out black) before sending — so an unexposed/black frame is replaced by the best one the camera managed. (It cannot brighten a lens that is physically against a dark surface — e.g. a phone lying on its back — but it fixes the "shot taken the instant the camera opened" black frames.)
+- **SOS photo on a locked screen:** a volume-button SOS used to skip the photo when the phone was locked ("Photo not available"). It now attempts the capture the same way the theft capture does — which works on a locked screen once "Display over other apps" is granted — so a quick SOS also gets the front photo.
+- Applies to the front + back intruder capture and the SOS selfie.

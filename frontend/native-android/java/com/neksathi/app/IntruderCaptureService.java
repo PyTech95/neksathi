@@ -1,7 +1,6 @@
 package com.neksathi.app;
 
 import android.Manifest;
-import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -11,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -69,6 +70,12 @@ public class IntruderCaptureService extends Service {
     // settle. (Raised from 1800ms — some phones produced an all-black capture.)
     private static final long AE_WARMUP_MS = 2600;
     private static final int MIN_FRAMES = 5;
+    // A frame whose average brightness (0..255) is below this is treated as "black"
+    // (lens against a dark surface, or exposure not settled). We keep trying for a
+    // brighter frame and, failing that, send the brightest one we got — never a
+    // pure-black frame when a usable one was available. The BACK camera gets a
+    // longer settle + retry window, because it is the one that comes out black.
+    private static final int MIN_LUMA = 30;
 
     private HandlerThread thread;
     private Handler handler;
@@ -79,6 +86,11 @@ public class IntruderCaptureService extends Service {
     private ImageReader reader;
     private long sessionStart;
     private int framesSeen = 0;
+    // The brightest frame seen this stage (and its brightness), so a dark/black
+    // capture is replaced by the best frame the camera managed, not the first one.
+    private volatile byte[] bestFrame = null;
+    private volatile int bestLuma = -1;
+    private int stageFacing = CameraCharacteristics.LENS_FACING_FRONT;
     // The newest decoded frame, kept as a guaranteed fallback: if AE warm-up never
     // fully settles before the hard timeout (or the camera errors mid-stream) we
     // still send this instead of nothing — a slightly dark selfie beats no photo.
@@ -119,16 +131,11 @@ public class IntruderCaptureService extends Service {
     public static void startForSos(Context ctx, String sosEventId) {
         if (sosEventId == null || sosEventId.isEmpty()) return;
         Context app = ctx.getApplicationContext();
-        // Auto front photo only when the phone is UNLOCKED. On a locked screen
-        // Android blocks silent background camera use anyway, so we skip the photo
-        // rather than fail — the SOS alert + location already went out on their own.
-        try {
-            KeyguardManager km = (KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null && km.isKeyguardLocked()) {
-                Log.i(TAG, "SOS: phone locked — skipping front photo (SOS already sent)");
-                return;
-            }
-        } catch (Exception ignored) {}
+        // Try the front photo even on a locked screen — the same foreground-service
+        // camera start that the theft capture uses works there when "Display over
+        // other apps" is granted, which is exactly when a quick SOS fires. If the
+        // start is refused (permission off), the catch below just skips the photo;
+        // the SOS alert + location already went out on their own.
         Intent i = new Intent(app, IntruderCaptureService.class);
         i.putExtra("mode", "sos");
         i.putExtra("sos_event_id", sosEventId);
@@ -228,6 +235,7 @@ public class IntruderCaptureService extends Service {
         // reset per-stage state
         camera = null; session = null; reader = null;
         framesSeen = 0; lastFrame = null; sessionStart = 0;
+        bestFrame = null; bestLuma = -1; stageFacing = facing;
         stageDone = new AtomicBoolean(false);
         final Cap once = new Cap() {
             @Override public void done(byte[] jpeg) {
@@ -239,7 +247,7 @@ public class IntruderCaptureService extends Service {
         };
         // Hard stop: whatever the camera does, finish this stage within the timeout.
         stageTimeout = new Runnable() {
-            @Override public void run() { once.done(lastFrame); }   // use whatever we captured
+            @Override public void run() { once.done(bestFrame != null ? bestFrame : lastFrame); }   // best we captured
         };
         handler.postDelayed(stageTimeout, CAMERA_TIMEOUT_MS);
         try {
@@ -299,14 +307,24 @@ public class IntruderCaptureService extends Service {
                     byte[] bytes = new byte[buf.remaining()];
                     buf.get(bytes);
                     lastFrame = bytes;   // keep newest frame as a guaranteed fallback
+                    int luma = brightness(bytes);
+                    if (luma > bestLuma) { bestLuma = luma; bestFrame = bytes; }   // keep the brightest
                     // Let auto-exposure settle before committing to a frame, so we don't
                     // save an initial black / unexposed one. SOS is time-critical, so it
                     // settles for less time + fewer frames than the intruder shot. The
-                    // back camera settles like the intruder front shot.
-                    long warmMs = "sos".equals(mode) ? 1400L : AE_WARMUP_MS;
-                    int minFrames = "sos".equals(mode) ? 3 : MIN_FRAMES;
-                    if (System.currentTimeMillis() - sessionStart >= warmMs && framesSeen >= minFrames) {
-                        once.done(bytes);
+                    // BACK camera gets a longer settle + a longer window to find a
+                    // non-black frame, because it is the one that tends to come out dark.
+                    boolean back = stageFacing == CameraCharacteristics.LENS_FACING_BACK;
+                    boolean sos = "sos".equals(mode);
+                    long warmMs = sos ? 1400L : (back ? 3200L : AE_WARMUP_MS);
+                    int minFrames = sos ? 3 : (back ? 7 : MIN_FRAMES);
+                    long maxMs = sos ? 2500L : (back ? 6500L : 4500L);   // keep trying for a bright frame up to here
+                    long elapsed = System.currentTimeMillis() - sessionStart;
+                    boolean warmed = elapsed >= warmMs && framesSeen >= minFrames;
+                    // Accept once warmed up AND the best frame is bright enough; else keep
+                    // going until maxMs, then send the brightest frame we managed (not black).
+                    if (warmed && (bestLuma >= MIN_LUMA || elapsed >= maxMs)) {
+                        once.done(bestFrame != null ? bestFrame : bytes);
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "image read failed: " + e);
@@ -365,6 +383,34 @@ public class IntruderCaptureService extends Service {
         try { if (camera != null) camera.close(); } catch (Exception ignored) {}
         try { if (reader != null) reader.close(); } catch (Exception ignored) {}
         session = null; camera = null; reader = null;
+    }
+
+    // Average brightness (0..255) of a JPEG, from a heavily down-sampled decode so
+    // it is cheap to run on every frame. Used to reject black / unexposed frames.
+    private static int brightness(byte[] jpeg) {
+        if (jpeg == null || jpeg.length == 0) return 0;
+        Bitmap bm = null;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = 16;   // e.g. a 1280px shot decodes to ~80px
+            bm = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
+            if (bm == null) return 0;
+            int w = bm.getWidth(), h = bm.getHeight();
+            long sum = 0; int n = 0;
+            for (int y = 0; y < h; y += 2) {
+                for (int x = 0; x < w; x += 2) {
+                    int p = bm.getPixel(x, y);
+                    int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+                    sum += (r * 299 + g * 587 + b * 114) / 1000;   // luma
+                    n++;
+                }
+            }
+            return n > 0 ? (int) (sum / n) : 0;
+        } catch (Throwable e) {
+            return 0;
+        } finally {
+            if (bm != null) try { bm.recycle(); } catch (Exception ignored) {}
+        }
     }
 
     // Smallest JPEG size with width >= 640 (enough to recognise a face, small
