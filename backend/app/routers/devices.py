@@ -189,10 +189,14 @@ async def _theft_fanout(user: dict, device: dict, event: dict, public_link: str)
         except Exception:
             pass
     try:
-        if _prefs(user).get("push"):
-            await send_push(recipients=[user["id"]], data={
-                "title": "🚨 Intruder detected", "message": f"{lead_s} on {device.get('name','your device')}.",
-                "action_url": "/theft-protection"}, idempotency_key=event["id"])
+        # Always alert the owner on their own phone — an intruder is safety-critical,
+        # so it is not gated on the "push" preference (type "theft" is a locked event,
+        # so it is always delivered). The owner sees it even if the capture siren is
+        # the only other thing happening on the locked phone.
+        await send_push(recipients=[user["id"]], data={
+            "type": "theft", "title": "🚨 Intruder detected",
+            "message": f"{lead_s} on {device.get('name','your device')}.",
+            "action_url": "/theft-protection"}, idempotency_key=event["id"])
     except Exception:
         pass
     # Fan out to the owner's family circle too — a stolen/locked phone is exactly
@@ -235,6 +239,18 @@ async def _theft_fanout(user: dict, device: dict, event: dict, public_link: str)
                         "message": f"{lead_s} on {who}'s phone. Tap to see the photo & location.",
                         "sender_name": who, "location": loc_str,
                         "action_url": "/family"}, idempotency_key="fam-" + event["id"], data_only=True)
+                except Exception:
+                    pass
+                try:
+                    # ALSO a visible notification, so the family actually SEE the alert
+                    # even when the silent siren data-push isn't rendered (app killed,
+                    # battery saver, or a phone that drops data-only messages). Type
+                    # "theft" is a locked event, so it is always delivered.
+                    await send_push(recipients=fam_user_ids, data={
+                        "type": "theft",
+                        "title": "🚨 Family alert — intruder detected",
+                        "message": f"{lead_s} on {who}'s phone. Open Nek Sathi → Family for the photo & location.",
+                        "action_url": "/family"}, idempotency_key="famn-" + event["id"])
                 except Exception:
                     pass
     except Exception:
