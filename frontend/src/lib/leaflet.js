@@ -11,6 +11,19 @@ const SOURCES = [
 ];
 let promise;
 
+// The base map tiles — defined in ONE place so the provider / look can be
+// changed everywhere at once. CARTO "Voyager": a clean, modern, free basemap
+// (OpenStreetMap data with CARTO styling). It is visually distinct from the raw
+// OpenStreetMap tiles and far more reliable for in-app use than OSM's own tile
+// server, which rate-limits / blocks app traffic (that was the "map not working"
+// problem). Call baseTiles(L).addTo(map) wherever a map is created.
+export function baseTiles(L) {
+  return L.tileLayer(
+    "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    { subdomains: "abcd", maxZoom: 20, attribution: "© OpenStreetMap, © CARTO" }
+  );
+}
+
 export function loadLeaflet() {
   if (typeof window !== "undefined" && window.L) return Promise.resolve(window.L);
   if (promise) return promise;

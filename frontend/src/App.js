@@ -1,5 +1,5 @@
 import "@/App.css";
-import { useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getThemePref, resolveTheme, applyTheme } from "@/lib/theme";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -23,23 +23,23 @@ import Documents from "@/pages/Documents";
 import HelpCenter from "@/pages/HelpCenter";
 import VehicleDetail from "@/pages/VehicleDetail";
 import Alerts from "@/pages/Alerts";
-import Admin from "@/pages/Admin";
+const Admin = lazy(() => import("@/pages/Admin"));
 import AdminLayout from "@/components/AdminLayout";
-import AdminTeam from "@/pages/AdminTeam";
-import AdminWallets from "@/pages/AdminWallets";
-import AdminWalletDealer from "@/pages/AdminWalletDealer";
-import AdminWithdrawals from "@/pages/AdminWithdrawals";
-import AdminMoneySettings from "@/pages/AdminMoneySettings";
-import AdminReferrals from "@/pages/AdminReferrals";
+const AdminTeam = lazy(() => import("@/pages/AdminTeam"));
+const AdminWallets = lazy(() => import("@/pages/AdminWallets"));
+const AdminWalletDealer = lazy(() => import("@/pages/AdminWalletDealer"));
+const AdminWithdrawals = lazy(() => import("@/pages/AdminWithdrawals"));
+const AdminMoneySettings = lazy(() => import("@/pages/AdminMoneySettings"));
+const AdminReferrals = lazy(() => import("@/pages/AdminReferrals"));
 import PayReturn from "@/pages/PayReturn";
 import PayStart, { PayBackToApp, cameFromApp } from "@/pages/PayStart";
-import AdminContent from "@/pages/AdminContent";
-import AdminSecurity from "@/pages/AdminSecurity";
+const AdminContent = lazy(() => import("@/pages/AdminContent"));
+const AdminSecurity = lazy(() => import("@/pages/AdminSecurity"));
 import { BlogList, BlogPost } from "@/pages/Blog";
 import DealerLayout from "@/components/DealerLayout";
-import DealerWallet from "@/pages/DealerWallet";
-import DealerSubs from "@/pages/DealerSubs";
-import AdminUsers from "@/pages/AdminUsers";
+const DealerWallet = lazy(() => import("@/pages/DealerWallet"));
+const DealerSubs = lazy(() => import("@/pages/DealerSubs"));
+const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
 import PublicScan from "@/pages/PublicScan";
 import Tags from "@/pages/Tags";
 import TagDetail from "@/pages/TagDetail";
@@ -48,49 +48,49 @@ import Cards from "@/pages/Cards";
 import CardDetail from "@/pages/CardDetail";
 import PublicCard from "@/pages/PublicCard";
 import Subscription from "@/pages/Subscription";
-import Track from "@/pages/Track";
+const Track = lazy(() => import("@/pages/Track"));
 import Invite from "@/pages/Invite";
 import Claim from "@/pages/Claim";
 import Incidents from "@/pages/Incidents";
-import AdminQR from "@/pages/AdminQR";
-import AdminDealers from "@/pages/AdminDealers";
-import AdminIncidents from "@/pages/AdminIncidents";
-import AdminAlerts from "@/pages/AdminAlerts";
+const AdminQR = lazy(() => import("@/pages/AdminQR"));
+const AdminDealers = lazy(() => import("@/pages/AdminDealers"));
+const AdminIncidents = lazy(() => import("@/pages/AdminIncidents"));
+const AdminAlerts = lazy(() => import("@/pages/AdminAlerts"));
 import OtpLogin from "@/pages/OtpLogin";
 import ForgotPassword from "@/pages/ForgotPassword";
-import AdminOtpSettings from "@/pages/AdminOtpSettings";
-import AdminNotifications from "@/pages/AdminNotifications";
-import AdminHomePage from "@/pages/AdminHomePage";
-import DealerDashboard from "@/pages/DealerDashboard";
-import DealerCustomers from "@/pages/DealerCustomers";
-import DealerProfile from "@/pages/DealerProfile";
+const AdminOtpSettings = lazy(() => import("@/pages/AdminOtpSettings"));
+const AdminNotifications = lazy(() => import("@/pages/AdminNotifications"));
+const AdminHomePage = lazy(() => import("@/pages/AdminHomePage"));
+const DealerDashboard = lazy(() => import("@/pages/DealerDashboard"));
+const DealerCustomers = lazy(() => import("@/pages/DealerCustomers"));
+const DealerProfile = lazy(() => import("@/pages/DealerProfile"));
 import Support from "@/pages/Support";
-import AdminPlans from "@/pages/AdminPlans";
-import AdminSupport from "@/pages/AdminSupport";
+const AdminPlans = lazy(() => import("@/pages/AdminPlans"));
+const AdminSupport = lazy(() => import("@/pages/AdminSupport"));
 import Contact from "@/pages/Contact";
-import AdminContacts from "@/pages/AdminContacts";
-import AdminFeedback from "@/pages/AdminFeedback";
-import AdminCalls from "@/pages/AdminCalls";
+const AdminContacts = lazy(() => import("@/pages/AdminContacts"));
+const AdminFeedback = lazy(() => import("@/pages/AdminFeedback"));
+const AdminCalls = lazy(() => import("@/pages/AdminCalls"));
 import Settings from "@/pages/Settings";
-import Safety from "@/pages/Safety";
+const Safety = lazy(() => import("@/pages/Safety"));
 import Helplines from "@/pages/Helplines";
 import BlockedNumbers from "@/pages/BlockedNumbers";
 import Scanner from "@/pages/Scanner";
-import LiveView from "@/pages/LiveView";
+const LiveView = lazy(() => import("@/pages/LiveView"));
 import Community from "@/pages/Community";
 import StolenPhone from "@/pages/StolenPhone";
-import SafeZones from "@/pages/SafeZones";
+const SafeZones = lazy(() => import("@/pages/SafeZones"));
 import TheftProtection from "@/pages/TheftProtection";
 import IntruderView from "@/pages/IntruderView";
-import Family from "@/pages/Family";
-import TemporaryCircles from "@/pages/TemporaryCircles";
-import AdminComms from "@/pages/AdminComms";
-import AdminIntegrations from "@/pages/AdminIntegrations";
-import AdminIntruder from "@/pages/AdminIntruder";
+const Family = lazy(() => import("@/pages/Family"));
+const TemporaryCircles = lazy(() => import("@/pages/TemporaryCircles"));
+const AdminComms = lazy(() => import("@/pages/AdminComms"));
+const AdminIntegrations = lazy(() => import("@/pages/AdminIntegrations"));
+const AdminIntruder = lazy(() => import("@/pages/AdminIntruder"));
 import PersonaLanding from "@/pages/PersonaLanding";
 import OrgDashboard from "@/pages/OrgDashboard";
 import OrgProfile from "@/pages/OrgProfile";
-import AdminOrgs from "@/pages/AdminOrgs";
+const AdminOrgs = lazy(() => import("@/pages/AdminOrgs"));
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import DeleteAccount from "./pages/DeleteAccount";
 import { TermsPage, RefundPolicy, ShippingPolicy } from "./pages/Policies";
@@ -106,17 +106,17 @@ import AppLock from "@/components/AppLock";
 import More from "@/pages/More";
 import Orders from "@/pages/Orders";
 import OrderDetail from "@/pages/OrderDetail";
-import AdminOrders from "@/pages/AdminOrders";
-import AdminUserDetail from "@/pages/AdminUserDetail";
-import AdminPartners from "@/pages/AdminPartners";
-import AdminSystem from "@/pages/AdminSystem";
+const AdminOrders = lazy(() => import("@/pages/AdminOrders"));
+const AdminUserDetail = lazy(() => import("@/pages/AdminUserDetail"));
+const AdminPartners = lazy(() => import("@/pages/AdminPartners"));
+const AdminSystem = lazy(() => import("@/pages/AdminSystem"));
 import AppNotice from "@/components/AppNotice";
-import AdminSafetySetup from "@/pages/AdminSafetySetup";
-import AdminTagPlans from "@/pages/AdminTagPlans";
-import AdminServicePlans from "@/pages/AdminServicePlans";
-import AdminPacks from "@/pages/AdminPacks";
-import DealerAssign from "@/pages/DealerAssign";
-import AdminVendorView from "@/pages/AdminVendorView";
+const AdminSafetySetup = lazy(() => import("@/pages/AdminSafetySetup"));
+const AdminTagPlans = lazy(() => import("@/pages/AdminTagPlans"));
+const AdminServicePlans = lazy(() => import("@/pages/AdminServicePlans"));
+const AdminPacks = lazy(() => import("@/pages/AdminPacks"));
+const DealerAssign = lazy(() => import("@/pages/DealerAssign"));
+const AdminVendorView = lazy(() => import("@/pages/AdminVendorView"));
 import Transactions from "@/pages/Transactions";
 import Wallet from "@/pages/Wallet";
 import MyStory from "@/pages/MyStory";
@@ -256,6 +256,7 @@ function Shell() {
         <DeepLinks />
         <Navigation />
         <AppNotice />
+        <Suspense fallback={<div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted, #888)" }}>Loading…</div>}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/solutions" element={<WebOnly><SolutionsPage /></WebOnly>} />
@@ -383,6 +384,7 @@ function Shell() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
         <AppChrome />
         <Onboarding />
         <CrashDetector />

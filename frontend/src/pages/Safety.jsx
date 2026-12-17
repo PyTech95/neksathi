@@ -5,7 +5,7 @@ import SafeTimerCard from "@/components/SafeTimerCard";
 import FakeCallCard from "@/components/FakeCallCard";
 import DrivingWeekCard from "@/components/DrivingWeekCard";
 import { ShieldAlert, Plus, Trash2, Pencil, X, Phone, Siren, Volume2, VolumeX, Users, MapPin, Star, Loader2, CheckCircle2, Ambulance, Flame, Shield, Baby, VenetianMask, Landmark, Train, ShieldQuestion, RadioTower, Copy, Share2, Square, Building2, Navigation, Smartphone, ChevronRight, Camera, Mic, Play, Radar, Flashlight, Hospital, Timer, PhoneIncoming } from "lucide-react";
-import { loadLeaflet } from "@/lib/leaflet";
+import { loadLeaflet, baseTiles } from "@/lib/leaflet";
 import { getPosition, captureFrontPhoto, captureSosPhoto, startSosTracking, stopSosTracking } from "@/lib/native";
 import { Link } from "react-router-dom";
 import SosActions from "@/components/SosActions";
@@ -431,7 +431,7 @@ function NearbyPlaces({ kind = "police" }) {
     loadLeaflet().then((L) => {
       if (gone || !mapEl.current) return;
       const map = L.map(mapEl.current, { zoomControl: true }).setView([here.lat, here.lng], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+      baseTiles(L).addTo(map);
       L.circleMarker([here.lat, here.lng], { radius: 8, color: "#e92546", fillColor: "#b3122f", fillOpacity: 1, weight: 3 }).addTo(map).bindPopup(t("sf.np.youHere"));
       stations.forEach((s) => {
         // names come from the public map data: shown as plain text, never as HTML

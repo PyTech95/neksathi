@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { API } from "@/lib/api";
-import { loadLeaflet } from "@/lib/leaflet";
+import { loadLeaflet, baseTiles } from "@/lib/leaflet";
 import { MapPin, Loader2, ShieldAlert, RadioTower } from "lucide-react";
 
 export default function LiveView() {
@@ -35,7 +35,7 @@ export default function LiveView() {
       const { latitude, longitude } = data.last;
       if (!mapObj.current) {
         const map = L.map(mapEl.current, { zoomControl: true }).setView([latitude, longitude], 15);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+        baseTiles(L).addTo(map);
         marker.current = L.circleMarker([latitude, longitude], { radius: 10, color: "#e92546", fillColor: "#b3122f", fillOpacity: 0.9, weight: 3 }).addTo(map);
         mapObj.current = map;
       } else {

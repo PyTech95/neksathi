@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ServiceOffer } from "@/components/ServiceGate";
 import api from "@/lib/api";
 import { cacheGet, cacheSet } from "@/lib/cache";
-import { loadLeaflet } from "@/lib/leaflet";
+import { loadLeaflet, baseTiles } from "@/lib/leaflet";
 import { getPosition, locationHint, openLocationSettings } from "@/lib/native";
 import SosActions from "@/components/SosActions";
 import SosPhoto from "@/components/SosPhoto";
@@ -94,7 +94,7 @@ function MemberTimeline({ memberId, name, onClose }) {
     loadLeaflet().then((L) => {
       if (!mapObj.current) {
         mapObj.current = L.map(mapEl.current, { zoomControl: true }).setView(pts[0] ? [pts[0].lat, pts[0].lng] : [20.59, 78.96], pts[0] ? 13 : 4);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(mapObj.current);
+        baseTiles(L).addTo(mapObj.current);
         layer.current = L.layerGroup().addTo(mapObj.current);
       }
       layer.current.clearLayers();
@@ -273,7 +273,7 @@ export default function Family() {
       if (!mapEl.current) return;
       if (!mapObj.current) {
         mapObj.current = L.map(mapEl.current, { zoomControl: true }).setView([center.latitude, center.longitude], 12);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(mapObj.current);
+        baseTiles(L).addTo(mapObj.current);
         // The map often mounts before its container has a measured size, which
         // leaves it grey/black until a resize. Recompute size on the next frames.
         setTimeout(() => { try { mapObj.current && mapObj.current.invalidateSize(); } catch (_) {} }, 100);

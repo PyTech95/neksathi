@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { loadLeaflet } from "@/lib/leaflet";
+import { loadLeaflet, baseTiles } from "@/lib/leaflet";
 import { Radar, ArrowLeft, Plus, Trash2, MapPin, Loader2, LocateFixed, LogIn, LogOut, X,
   Home, Building2, Users, Clock, Copy, Check, KeyRound, Shield, DoorOpen, Pencil } from "lucide-react";
 import { useT } from "@/lib/i18n";
@@ -57,7 +57,7 @@ export default function SafeZones() {
       if (!mapObj.current) {
         const center = zones[0] ? [zones[0].latitude, zones[0].longitude] : [20.5937, 78.9629];
         const map = L.map(mapEl.current, { zoomControl: true }).setView(center, zones[0] ? 14 : 5);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+        baseTiles(L).addTo(map);
         mapObj.current = { L, map };
       }
       draw();
@@ -92,7 +92,7 @@ export default function SafeZones() {
       const start = (form.latitude != null) ? [form.latitude, form.longitude]
         : zones[0] ? [zones[0].latitude, zones[0].longitude] : [20.5937, 78.9629];
       const map = L.map(pickEl.current, { zoomControl: true }).setView(start, form.latitude != null ? 15 : (zones[0] ? 14 : 5));
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+      baseTiles(L).addTo(map);
       map.on("click", (e) => setForm((f) => ({ ...f, latitude: e.latlng.lat, longitude: e.latlng.lng })));
       pickObj.current = { L, map, dot: null, ring: null };
       setTimeout(() => { try { map.invalidateSize(); } catch { /* noop */ } }, 120);

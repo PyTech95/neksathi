@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
-import { loadLeaflet } from "@/lib/leaflet";
+import { loadLeaflet, baseTiles } from "@/lib/leaflet";
 import { Clock, Plus, Users, Copy, CheckCircle2, LogOut, LocateFixed, MapPin, Loader2, Timer, ArrowLeft, X } from "lucide-react";
 
 function timeLeft(iso) {
@@ -74,7 +74,7 @@ export default function TemporaryCircles() {
       if (!mapEl.current) return;
       if (!mapObj.current) {
         mapObj.current = L.map(mapEl.current, { zoomControl: true }).setView([pts[0].latitude, pts[0].longitude], 13);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(mapObj.current);
+        baseTiles(L).addTo(mapObj.current);
       }
       if (layer.current) layer.current.remove();
       layer.current = L.layerGroup().addTo(mapObj.current);

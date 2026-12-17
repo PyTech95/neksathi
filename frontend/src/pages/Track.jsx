@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "@/lib/api";
-import { loadLeaflet } from "@/lib/leaflet";
+import { loadLeaflet, baseTiles } from "@/lib/leaflet";
 import { ensureLocationAllowed, startDriveWatch, openLocationSettings, isNative } from "@/lib/native";
 import { gpsWait } from "@/lib/driveWatch";
 import { setDriveVehicle, backgroundLocationStatus } from "@/lib/bglocation";
@@ -69,7 +69,7 @@ export default function Track() {
     loadLeaflet().then((L) => {
       if (disposed || !mapEl.current || mapObj.current) return;
       const map = L.map(mapEl.current, { zoomControl: true }).setView([BASE.lat, BASE.lng], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+      baseTiles(L).addTo(map);
       mapObj.current = { L, map };
       draw();
     });
