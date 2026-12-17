@@ -24,6 +24,10 @@ import java.util.Map;
 public class CallMessagingService extends MessagingService {
     public static final String CHANNEL_ID = "incoming_calls";
     public static final int CALL_NOTIF_ID = 42424;
+    // High-importance channel for visible safety alerts (intruder / theft / family).
+    // Matches the channel the backend targets for non-call pushes (nek_alerts_v2).
+    public static final String ALERT_CHANNEL_ID = "nek_alerts_v2";
+    public static final int THEFT_NOTIF_ID_BASE = 42600;
 
     @Override
     public void onMessageReceived(RemoteMessage remoteMessage) {
@@ -65,6 +69,16 @@ public class CallMessagingService extends MessagingService {
             // Remote "Lock" — actually lock the screen via device admin (was only
             // a DB flag before, so the phone never physically locked).
             TheftAdminReceiver.lockNow(this);
+        } else if ("theft".equals(type) || "intruder".equals(type)) {
+            // A VISIBLE heads-up alert for an intruder / theft event — on the owner's
+            // own phone AND on every family phone. The companion "theft_siren" data
+            // push raises the full-screen siren screen (app foreground), and FCM does
+            // NOT auto-display a notification-block message while the app is in the
+            // foreground — it routes it here instead. There was no case for "theft"
+            // before, so it fell through to super and nothing was shown: the user saw
+            // "only the siren, no notification". Build the alert ourselves so it shows
+            // in every state (foreground, background, killed).
+            showTheftAlert(data);
         } else {
             super.onMessageReceived(remoteMessage);
         }
@@ -255,6 +269,57 @@ public class CallMessagingService extends MessagingService {
                 ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 ch.setSound(null, null);   // the siren is the looping RingPlayer
                 ch.setBypassDnd(true);
+                nm.createNotificationChannel(ch);
+            }
+        }
+    }
+
+    // Build and post a visible heads-up notification for a theft / intruder alert.
+    // Used so the alert shows even when the app is in the foreground (siren screen),
+    // where FCM would otherwise swallow the notification-block copy.
+    private void showTheftAlert(Map<String, String> data) {
+        createAlertChannel();
+        String title = emptyTo(data.get("title"), "🚨 Nek Sathi alert");
+        String msg = emptyTo(data.get("message"),
+                "Open Nek Sathi \u2192 Family to see the intruder photo & location.");
+
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        String url = data.get("action_url");
+        if (url != null && !url.isEmpty()) open.putExtra("action_url", url);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        // Unique request code + notification id so the siren notification and repeated
+        // alerts never overwrite each other.
+        int uid = (int) (System.currentTimeMillis() % 100000);
+        PendingIntent pi = PendingIntent.getActivity(this, 300 + (uid % 50), open, piFlags);
+
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(msg)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(msg))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setAutoCancel(true)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(pi);
+
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(THEFT_NOTIF_ID_BASE + (uid % 20), b.build());
+    }
+
+    private void createAlertChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (nm.getNotificationChannel(ALERT_CHANNEL_ID) == null) {
+                NotificationChannel ch = new NotificationChannel(
+                        ALERT_CHANNEL_ID, "Safety alerts", NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("Intruder, theft and family safety alerts");
+                ch.enableVibration(true);
+                ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 nm.createNotificationChannel(ch);
             }
         }

@@ -1,3 +1,15 @@
+# December 2026: the intruder/theft alert now SHOWS on family phones, not only the siren
+
+**Where:** Theft protection. Android app (needs a new build).
+
+**The problem:** On a wrong-unlock (theft) event, family phones rang the siren but no visible notification appeared — so the family could not tap through to the intruder photo and location. Cause: the siren push opens the full-screen siren screen (app comes to the foreground), and Android/FCM does not auto-display a notification-block message while the app is in the foreground. There was no code to build that notification itself, so it was swallowed. The same hid the alert on the owner's own phone.
+
+**The fix:** The app now builds the theft/intruder alert notification itself (a high-importance "Safety alerts" heads-up on the `nek_alerts_v2` channel), so it shows in every state — foreground (siren up), background, or app killed — on the owner's phone and on every family phone. Tapping it opens Nek Sathi; the intruder photo (front + back) and location are on the Family page.
+
+**Needs a new app build** (versionCode bumps automatically). The backend part was already deployed.
+
+---
+
 # December 2026: a detected crash records a short video and sends it to the family and the Super Admin
 
 **Where:** Safety → Crash detection (part of Road safety). App and website.
