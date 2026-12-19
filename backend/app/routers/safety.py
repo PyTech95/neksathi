@@ -401,6 +401,29 @@ async def false_alarm_sos(event_id: str, user: dict = Depends(current_user)):
     return {"status": "false_alarm"}
 
 
+@router.get("/me/timeline")
+async def family_timeline(user: dict = Depends(current_user), limit: int = 60):
+    """One combined safety timeline for the whole family circle (P6) — every
+    member's events (theft / SIM / power-off / offline / SOS / crash / overspeed)
+    newest first, from the unified alert_events, with who it was about + status."""
+    ids = [user["id"]] + await _family_circle_ids(user["id"])
+    names = {}
+    async for u in db.users.find({"id": {"$in": ids}}, {"name": 1, "id": 1}):
+        names[u.get("id")] = u.get("name")
+    out = []
+    async for e in db.alert_events.find({"user_id": {"$in": ids}}).sort("created_at", -1).limit(min(limit, 150)):
+        out.append({
+            "id": e.get("id"), "kind": e.get("kind"), "status": e.get("status") or "pending",
+            "user_id": e.get("user_id"),
+            "owner_name": "You" if e.get("user_id") == user["id"] else (names.get(e.get("user_id")) or "Family"),
+            "is_me": e.get("user_id") == user["id"],
+            "latitude": e.get("latitude"), "longitude": e.get("longitude"),
+            "created_at": e.get("created_at"),
+            "telemetry": e.get("telemetry") or None,
+        })
+    return out
+
+
 def _crash_row(e: dict, owner_name: str = "") -> dict:
     """Shape a crash sos_event for the crash list (status + telemetry + who)."""
     return {

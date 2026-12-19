@@ -74,6 +74,8 @@ const AdminCalls = lazy(() => import("@/pages/AdminCalls"));
 import Settings from "@/pages/Settings";
 const Safety = lazy(() => import("@/pages/Safety"));
 const LiveTrack = lazy(() => import("@/pages/LiveTrack"));
+const FamilyTimeline = lazy(() => import("@/pages/FamilyTimeline"));
+const AdminCrashes = lazy(() => import("@/pages/AdminCrashes"));
 import Helplines from "@/pages/Helplines";
 import BlockedNumbers from "@/pages/BlockedNumbers";
 import Scanner from "@/pages/Scanner";
@@ -342,6 +344,7 @@ function Shell() {
           <Route path="/safe-zones" element={<Protected><SafeZones /></Protected>} />
           <Route path="/theft-protection" element={<Protected><TheftProtection /></Protected>} />
           <Route path="/family" element={<Protected><Family /></Protected>} />
+          <Route path="/timeline" element={<Protected><FamilyTimeline /></Protected>} />
           <Route path="/circles" element={<Protected><TemporaryCircles /></Protected>} />
           <Route path="/intruder/:token" element={<IntruderView />} />
           {/* Every /admin page renders inside the admin shell: menu on the left,
@@ -366,6 +369,7 @@ function Shell() {
             <Route path="/admin/dealers/:id" element={<AdminVendorView />} />
             <Route path="/admin/orders" element={<AdminOrders />} />
             <Route path="/admin/incidents" element={<AdminIncidents />} />
+            <Route path="/admin/crashes" element={<AdminCrashes />} />
             <Route path="/admin/alerts" element={<AdminAlerts />} />
             <Route path="/admin/plans" element={<AdminPlans />} />
             <Route path="/admin/tag-plans" element={<AdminTagPlans />} />

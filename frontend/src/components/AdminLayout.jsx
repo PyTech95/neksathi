@@ -41,6 +41,7 @@ const GROUPS = [
     { to: "/admin/alerts", label: "Alerts", icon: Bell, perm: ["dashboard", "safety"] },
     { to: "/admin/incidents", label: "Incidents", icon: BellRing, perm: "safety" },
     { to: "/admin/intruder", label: "Intruder captures", icon: ShieldAlert, perm: "safety" },
+    { to: "/admin/crashes", label: "Crash reports", icon: Siren, perm: "safety" },
     { to: "/admin/calls", label: "Call logs", icon: Phone, perm: "safety" },
     { to: "/admin/comms", label: "Delivery reports", icon: MessageSquare, perm: ["safety", "support"] },
     { to: "/admin/safety-setup", label: "Helplines and blackspots", icon: Siren, perm: "safety" },

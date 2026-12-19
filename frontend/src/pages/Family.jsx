@@ -351,6 +351,10 @@ export default function Family() {
         <Users size={26} className="neon" /><h1 style={{ margin: 0, fontSize: 28, fontWeight: 800 }}>{t("fam.title")}</h1>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>{t("fam.sub")}</p>
+      <a href="/timeline" data-testid="family-timeline-link" className="btn btn-ghost btn-sm"
+         style={{ display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 10, textDecoration: "none" }}>
+        🕑 Safety timeline
+      </a>
 
       {!data.in_family ? (
         <div style={{ display: "grid", gridTemplateColumns: data.can_create ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: 16 }} className="family-start">
