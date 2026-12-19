@@ -1,17 +1,23 @@
 package com.neksathi.app;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
 
+import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import java.io.OutputStream;
@@ -27,10 +33,87 @@ class SosHelper {
     private static final String TAG = "NekVolSos";
     private static volatile long lastSent = 0;
 
-    static void fire(final Context ctx) {
+    // 5-second CANCEL window before a volume-button SOS actually sends, so an
+    // accidental pocket triple-press doesn't fire a false alarm (D1).
+    static final long ARM_MS = 5000;
+    static final int CD_NOTIF = 42555;
+    static final String CD_CHANNEL = "nek_sos_countdown";
+    static final String ACTION_CANCEL = "com.neksathi.app.SOS_CANCEL";
+    private static final Handler H = new Handler(Looper.getMainLooper());
+    private static Runnable pendingSend;
+
+    // Entry from the volume-button watcher: arm the 5s countdown (not an instant send).
+    static synchronized void fire(final Context ctx) {
         long now = System.currentTimeMillis();
         if (now - lastSent < 15000) return;   // one SOS per 15s
         lastSent = now;
+        if (pendingSend != null) { H.removeCallbacks(pendingSend); pendingSend = null; }
+        // Confirmation buzz so the user knows presses registered.
+        try {
+            Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    v.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE));
+                else v.vibrate(250);
+            }
+        } catch (Exception ignored) {}
+        showCountdownNotification(ctx);
+        pendingSend = new Runnable() {
+            @Override public void run() {
+                clearCountdownNotification(ctx);
+                pendingSend = null;
+                fireNow(ctx);
+            }
+        };
+        H.postDelayed(pendingSend, ARM_MS);
+    }
+
+    // Tapped CANCEL within the window (from SosCancelReceiver): abort the send.
+    static synchronized void cancelPending(final Context ctx) {
+        if (pendingSend != null) { H.removeCallbacks(pendingSend); pendingSend = null; }
+        clearCountdownNotification(ctx);
+        lastSent = 0;   // let a real SOS go immediately afterwards
+        try {
+            Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) v.vibrate(80);
+        } catch (Exception ignored) {}
+        Log.i(TAG, "SOS cancelled within the 5s window");
+    }
+
+    private static void showCountdownNotification(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CD_CHANNEL) == null) {
+                NotificationChannel ch = new NotificationChannel(CD_CHANNEL, "SOS countdown", NotificationManager.IMPORTANCE_HIGH);
+                ch.enableVibration(false);
+                nm.createNotificationChannel(ch);
+            }
+            Intent ci = new Intent(ctx, SosCancelReceiver.class).setAction(ACTION_CANCEL);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent cancelPi = PendingIntent.getBroadcast(ctx, 0, ci, flags);
+            NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CD_CHANNEL)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("🆘 Sending SOS in 5 seconds…")
+                    .setContentText("Tap CANCEL if this was a mistake.")
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setOngoing(true)
+                    .setTimeoutAfter(ARM_MS + 500)
+                    .addAction(0, "CANCEL", cancelPi);
+            nm.notify(CD_NOTIF, b.build());
+        } catch (Exception e) { Log.w(TAG, "countdown notif failed: " + e); }
+    }
+
+    private static void clearCountdownNotification(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(CD_NOTIF);
+        } catch (Exception ignored) {}
+    }
+
+    private static void fireNow(final Context ctx) {
 
         // Short "something happened" vibration — the only feedback on the
         // sender's own phone (no sound, no popup).

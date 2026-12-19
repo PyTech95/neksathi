@@ -160,6 +160,15 @@
         <!-- Anti-theft: SIM-removal + power-off detection (pt 4). These are
              protected system broadcasts; on shutdown we post synchronously, with
              BootReceiver's boot report as the reliable backstop. -->
+        <!-- CANCEL action on the 5-second SOS countdown notification. -->
+        <receiver
+            android:name=".SosCancelReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.neksathi.app.SOS_CANCEL" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".SimStateReceiver"
             android:exported="true">
