@@ -73,6 +73,7 @@ const AdminFeedback = lazy(() => import("@/pages/AdminFeedback"));
 const AdminCalls = lazy(() => import("@/pages/AdminCalls"));
 import Settings from "@/pages/Settings";
 const Safety = lazy(() => import("@/pages/Safety"));
+const LiveTrack = lazy(() => import("@/pages/LiveTrack"));
 import Helplines from "@/pages/Helplines";
 import BlockedNumbers from "@/pages/BlockedNumbers";
 import Scanner from "@/pages/Scanner";
@@ -259,6 +260,7 @@ function Shell() {
         <Suspense fallback={<div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted, #888)" }}>Loading…</div>}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/live/:token" element={<LiveTrack />} />
           <Route path="/solutions" element={<WebOnly><SolutionsPage /></WebOnly>} />
           <Route path="/solutions/:slug" element={<WebOnly><SolutionPage /></WebOnly>} />
           <Route path="/about" element={<WebOnly><AboutPage /></WebOnly>} />

@@ -17,9 +17,38 @@ from app.services.first_scan import FirstScanIn, first_scan_answer, first_scan_o
 from app.services.fcm import send_push
 from app.services.calls import _incident_recipients, family_circle_ids
 from app.services.notify import notify_whatsapp, send_sms
-from app.utils import new_id, now_utc
+from app.utils import _aware, new_id, now_utc
 
 router = APIRouter()
+
+
+@router.get("/live/{token}")
+async def public_live_track(token: str):
+    """Public live-location for a share link (no login). The family opens
+    /live/<token> and the page polls this every few seconds to follow the person
+    in real time. Returns 404 if unknown/ended, 410 if the share has expired."""
+    s = await db.live_shares.find_one({"token": token})
+    if not s or not s.get("active"):
+        raise HTTPException(status_code=404, detail="Live link not found or stopped")
+    exp = s.get("expires_at")
+    try:
+        if exp and _aware(exp) < _aware(now_utc()):
+            raise HTTPException(status_code=410, detail="Live link expired")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+    owner = await db.users.find_one({"id": s["user_id"]}, {"name": 1})
+    loc = await db.user_locations.find_one({"user_id": s["user_id"]})
+    return {
+        "name": (owner or {}).get("name") or "Nek Sathi user",
+        "label": s.get("label"), "active": True,
+        "latitude": (loc or {}).get("latitude"),
+        "longitude": (loc or {}).get("longitude"),
+        "speed_kmh": (loc or {}).get("speed_kmh"),
+        "recorded_at": (loc or {}).get("recorded_at"),
+        "expires_at": exp,
+    }
 
 
 @router.get("/public/qr/{qr_id}", response_model=PublicVehicleOut)

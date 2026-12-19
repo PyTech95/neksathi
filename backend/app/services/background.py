@@ -86,8 +86,11 @@ async def _sos_escalation_scanner():
         try:
             now = now_utc()
             floor = now - timedelta(minutes=60)
+            # Don't escalate to an outside contact once a family member has
+            # responded ("help_coming") or the SOS is resolved/safe/false-alarm.
             async for sos in db.sos_events.find({"acknowledged": {"$ne": True}, "escalated": {"$ne": True},
-                                                 "created_at": {"$gt": floor}}):
+                                                 "created_at": {"$gt": floor},
+                                                 "status": {"$nin": ["help_coming", "safe", "resolved", "false_alarm"]}}):
                 fam = await _family_of(sos["user_id"])
                 mins = int((fam or {}).get("sos_escalation_min", SOS_ESCALATION_MIN))
                 created = sos["created_at"]

@@ -135,7 +135,10 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
         loc_link = f" Location: https://maps.google.com/?q={payload.latitude},{payload.longitude}"
     who = user.get("name") or "A Nek Sathi user"
     extra = f" Message: {payload.message}" if payload.message else ""
-    body = f"🆘 SOS! {who} needs urgent help.{loc_link}{extra} — sent via Nek Sathi."
+    # A live-tracking link that keeps updating (D3) — family can follow in real time.
+    live_url = await _ensure_live_share_link(user["id"], "SOS")
+    live_txt = f" Live tracking: {live_url}" if live_url else ""
+    body = f"🆘 SOS! {who} needs urgent help.{loc_link}{live_txt}{extra} — sent via Nek Sathi."
     # Every chosen member gets the app alert (lock-screen push + alert feed), so
     # that is the count the sender sees; WhatsApp / SMS are shown only when they
     # really went out (not when the provider is not set up).
@@ -209,6 +212,7 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
             "type": "sos", "sos_id": doc["id"], "action_url": "/family",
             "sender_name": who, "location": loc_q, "source": source,
             "has_photo": "1" if payload.photo_base64 else "",
+            "live_url": live_url or "",
         }, idempotency_key="sos-" + doc["id"], data_only=True)
     except Exception as _e:
         log.warning("sos family push failed: %s", _e)
@@ -488,6 +492,42 @@ async def _attach_sos_photo(user_id: str, event_id: str, photo_base64: str) -> b
         # arrived): mark them too, or the feed keeps saying "Photo not available".
         await db.alerts.update_many({"sos_id": event_id}, {"$set": {"has_photo": True}})
     return bool(r.matched_count)
+
+
+def _web_base() -> str:
+    """Public website origin for building share links (falls back across envs)."""
+    return (os.environ.get("FRONTEND_URL") or os.environ.get("PUBLIC_WEB_URL")
+            or os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
+
+
+async def _ensure_live_share_link(user_id: str, label: str = "Live", minutes: int = 120) -> str:
+    """Return a public live-tracking URL for this user, reusing an active,
+    non-expired share or creating one. Empty string if no public base is set."""
+    base = _web_base()
+    if not base:
+        return ""
+    now = now_utc()
+    token = None
+    try:
+        s = await db.live_shares.find_one({"user_id": user_id, "active": True})
+        if s and s.get("token"):
+            exp = s.get("expires_at")
+            if not exp or _aware(exp) > _aware(now):
+                token = s["token"]
+                # keep it alive at least `minutes` more so the link doesn't die mid-SOS
+                await db.live_shares.update_one(
+                    {"id": s["id"]}, {"$set": {"expires_at": now + timedelta(minutes=minutes)}})
+    except Exception:
+        token = None
+    if not token:
+        token = uuid.uuid4().hex
+        try:
+            await db.live_shares.insert_one({
+                "id": new_id(), "user_id": user_id, "token": token, "label": label,
+                "active": True, "expires_at": now + timedelta(minutes=minutes), "created_at": now})
+        except Exception:
+            return ""
+    return f"{base}/live/{token}"
 
 
 @router.post("/me/live-share", response_model=LiveShareOut)
