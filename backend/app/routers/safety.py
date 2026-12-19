@@ -244,7 +244,13 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
             await db.alerts.insert_many(feed)
     except Exception as _e:
         log.warning("sos feed insert failed: %s", _e)
-    return SOSEventOut(**{k: v for k, v in clean(doc).items() if k != "photo_base64"})
+    out = {k: v for k, v in clean(doc).items() if k != "photo_base64"}
+    # Hand the app the chosen numbers + text so it can also send a device-SMS from
+    # the user's own SIM (instant, from their number). Server already did push +
+    # gateway + email, so this is an extra channel, not the only one.
+    out["sms_targets"] = contacts
+    out["sms_text"] = body
+    return SOSEventOut(**out)
 
 
 async def _family_circle_ids(member_id: str) -> list[str]:

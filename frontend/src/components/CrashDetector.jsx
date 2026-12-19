@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ShieldCheck, Siren, Loader2, CheckCircle2, Video } from "lucide-react";
 import api from "@/lib/api";
+import { sendSos } from "@/lib/sos";
 import { getPosition, captureSosPhoto, recordSosVideo } from "@/lib/native";
 import { startCrashWatch, ensureMotionPermission } from "@/lib/crash";
 import { startCrashRecording, uploadClip, recordingLine } from "@/lib/crashVideo";
@@ -88,7 +89,7 @@ export default function CrashDetector() {
       if (found) coords = found;
     } catch (_) {}
     try {
-      const r = await api.post("/me/sos", { ...coords, source: "crash" });
+      const r = await sendSos({ ...coords, source: "crash" });
       const ev = r.data;
       // Sent without a place (GPS was still searching): add it to this SOS as soon as it is found.
       if (ev?.id && coords.latitude == null && looking) looking.then((p) => { if (p) api.post(`/me/sos-events/${ev.id}/location`, p).catch(() => {}); }).catch(() => {});

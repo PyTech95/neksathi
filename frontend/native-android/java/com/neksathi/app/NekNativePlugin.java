@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.telephony.SmsManager;
 
 import androidx.activity.result.ActivityResult;
 import androidx.biometric.BiometricManager;
@@ -25,6 +26,7 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -182,6 +184,75 @@ public class NekNativePlugin extends Plugin {
             }
         } catch (Exception e) { /* ignore */ }
         call.resolve();
+    }
+
+    // Send an SOS SMS straight from THIS phone's SIM, so the family see it from
+    // the user's own number (no gateway, no DLT template). Needs the SEND_SMS
+    // runtime permission + SIM balance + signal. Returns {permission, sent, failed}
+    // so the web layer can fall back to the server/gateway path when it can't send.
+    @PluginMethod
+    public void sendSms(PluginCall call) {
+        JSObject res = new JSObject();
+        int sent = 0, failed = 0;
+        try {
+            String text = call.getString("text", "");
+            JSArray arr = call.getArray("numbers");
+            java.util.List<String> numbers = new java.util.ArrayList<>();
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    String n = arr.optString(i, "");
+                    if (n != null && !n.trim().isEmpty()) numbers.add(n.trim());
+                }
+            }
+            if (text == null || text.isEmpty() || numbers.isEmpty()) {
+                res.put("permission", true); res.put("sent", 0); res.put("failed", 0);
+                call.resolve(res);
+                return;
+            }
+            // Must have SEND_SMS. If not granted, ask for it and tell the caller we
+            // couldn't send this time (it will use the server/gateway fallback).
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.SEND_SMS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                Activity a = getActivity();
+                if (a != null) {
+                    ActivityCompat.requestPermissions(a, new String[]{Manifest.permission.SEND_SMS}, 7742);
+                }
+                res.put("permission", false); res.put("sent", 0); res.put("failed", numbers.size());
+                call.resolve(res);
+                return;
+            }
+            SmsManager sms;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                sms = getContext().getSystemService(SmsManager.class);
+            } else {
+                sms = SmsManager.getDefault();
+            }
+            for (String n : numbers) {
+                try {
+                    java.util.ArrayList<String> parts = sms.divideMessage(text);
+                    sms.sendMultipartTextMessage(n, null, parts, null, null);
+                    sent++;
+                } catch (Exception e) {
+                    failed++;
+                }
+            }
+            res.put("permission", true); res.put("sent", sent); res.put("failed", failed);
+            call.resolve(res);
+        } catch (Exception e) {
+            res.put("error", String.valueOf(e.getMessage()));
+            res.put("sent", sent); res.put("failed", failed);
+            call.resolve(res);
+        }
+    }
+
+    // Does this phone already have the SEND_SMS permission?
+    @PluginMethod
+    public void hasSmsPermission(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean ok = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.SEND_SMS)
+                == PackageManager.PERMISSION_GRANTED;
+        r.put("granted", ok);
+        call.resolve(r);
     }
 
     // Opens Android's "Activate device admin" screen for Nek Sathi.

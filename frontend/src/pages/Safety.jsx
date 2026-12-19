@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api, { PUBLIC_WEB } from "@/lib/api";
+import { sendSos } from "@/lib/sos";
 import { torch, flashWithSos, setFlashWithSos } from "@/lib/torch";
 import SafeTimerCard from "@/components/SafeTimerCard";
 import FakeCallCard from "@/components/FakeCallCard";
@@ -165,7 +166,7 @@ function Sos({ recipientCount, inFamily, onSent }) {
     try {
       const body = { ...coordsRef.current };
       if (photo) body.photo_base64 = photo;
-      const r = await api.post("/me/sos", body);
+      const r = await sendSos(body);
       const ev = r.data;
       if (flashWithSos()) torch("sos");          // people nearby can see where help is needed
       setResult({ ...ev, _photo: photo || null }); onSent && onSent();

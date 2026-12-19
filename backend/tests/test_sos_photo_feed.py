@@ -12,6 +12,7 @@ from app import utils as U
 from app.ratelimit import limiter
 from app.routers import alerts as AL
 from app.routers import safety as saf
+from app.services import alert_engine as ae
 from app.security import current_user
 
 PHOTO = "data:image/jpeg;base64," + "A" * 400
@@ -80,6 +81,18 @@ def test_sos_sent_with_photo_shows_it_to_the_family_at_once(monkeypatch):
     who["user"] = MOM
     rows = _feed(client)
     assert len(rows) == 1 and rows[0]["has_photo"] is True and rows[0]["sos_id"] == ev["id"]
+
+
+def test_sos_response_carries_device_sms_targets_and_text(monkeypatch):
+    # The app uses these to send a device-SMS from the user's own SIM.
+    db, sent, client, who = _env(monkeypatch)
+    monkeypatch.setattr(ae, "db", db)   # record_event path
+    r = client.post("/api/me/sos", json={"latitude": 28.4, "longitude": 77.0})
+    assert r.status_code == 200, r.text
+    ev = r.json()
+    nums = sorted(t["phone"] for t in ev["sms_targets"])
+    assert nums == ["+919822222222", "+919833333333"]   # the chosen family numbers
+    assert ev["sms_text"] and "SOS" in ev["sms_text"]
 
 
 def test_photo_attached_after_the_sos_updates_the_feed(monkeypatch):

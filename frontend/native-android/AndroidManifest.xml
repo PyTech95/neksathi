@@ -211,6 +211,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Anti-theft: read SIM presence to detect removal (pt 4). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Send the SOS SMS straight from the user's own SIM (device-to-device, no
+         gateway/DLT). Needs a Play SEND_SMS Permissions Declaration to publish. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 

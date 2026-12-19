@@ -54,6 +54,10 @@ class SOSEventOut(BaseModel):
     responders: List[dict] = []             # family who are on the way: [{name, at}]
     responder_count: int = 0
     telemetry: Optional[dict] = None        # crash context: speed, impact, battery, network, vehicle, medical
+    # For the app to send a device-SMS from the user's own SIM (no gateway/DLT):
+    # the chosen recipients' numbers + the ready-made message text.
+    sms_targets: List[dict] = []            # [{name, phone}]
+    sms_text: Optional[str] = None
 
 
 class LiveShareStartIn(BaseModel):
