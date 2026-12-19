@@ -76,6 +76,8 @@ const Safety = lazy(() => import("@/pages/Safety"));
 const LiveTrack = lazy(() => import("@/pages/LiveTrack"));
 const FamilyTimeline = lazy(() => import("@/pages/FamilyTimeline"));
 const AdminCrashes = lazy(() => import("@/pages/AdminCrashes"));
+const SpeedMeter = lazy(() => import("@/pages/SpeedMeter"));
+const ProtectionSetup = lazy(() => import("@/pages/ProtectionSetup"));
 import Helplines from "@/pages/Helplines";
 import BlockedNumbers from "@/pages/BlockedNumbers";
 import Scanner from "@/pages/Scanner";
@@ -345,6 +347,8 @@ function Shell() {
           <Route path="/theft-protection" element={<Protected><TheftProtection /></Protected>} />
           <Route path="/family" element={<Protected><Family /></Protected>} />
           <Route path="/timeline" element={<Protected><FamilyTimeline /></Protected>} />
+          <Route path="/speed" element={<Protected><SpeedMeter /></Protected>} />
+          <Route path="/protection-setup" element={<Protected><ProtectionSetup /></Protected>} />
           <Route path="/circles" element={<Protected><TemporaryCircles /></Protected>} />
           <Route path="/intruder/:token" element={<IntruderView />} />
           {/* Every /admin page renders inside the admin shell: menu on the left,

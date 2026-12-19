@@ -339,14 +339,31 @@ async def report_theft_event(request: Request, device_id: str, payload: TheftEve
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
     etype = payload.type if payload.type in _THEFT_EVENT_LABELS else "sim_removed"
+    lat, lng = payload.latitude, payload.longitude
+    # The native shutdown receiver can't always grab a fix in the moment before the
+    # OS kills the app, so fall back to the last location we have (A5: "last
+    # location before power-off"). Family then still gets a map link.
+    if lat is None:
+        last = await db.user_locations.find_one({"user_id": user["id"]})
+        if last and last.get("latitude") is not None:
+            lat, lng = last.get("latitude"), last.get("longitude")
     event = {"id": new_id(), "user_id": user["id"], "device_id": device_id,
              "device_name": device.get("name", "device"), "type": etype,
-             "latitude": payload.latitude, "longitude": payload.longitude,
+             "latitude": lat, "longitude": lng,
              "note": payload.note, "created_at": now_utc()}
     await db.theft_events.insert_one(dict(event))
     if etype == "sim_removed":
-        await _escalate_sim_removed(user, device, device_id, payload.latitude, payload.longitude)
+        await _escalate_sim_removed(user, device, device_id, lat, lng)
     await _theft_event_fanout(user, device, event)
+    # Unified timeline record (power_off / sim_removed / device_booted).
+    try:
+        from app.services.alert_engine import record_event
+        _kind = {"power_off": "power_off", "sim_removed": "sim"}.get(etype, etype)
+        await record_event(event["id"], user["id"], _kind,
+                           {"latitude": lat, "longitude": lng, "device": device.get("name"),
+                            "status": "info"})
+    except Exception:
+        pass
     return {"ok": True, "id": event["id"], "type": etype}
 
 
