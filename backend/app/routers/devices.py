@@ -13,6 +13,7 @@ from app.schemas import DeviceIn, DeviceOut, DevicePingIn, IntruderEventOut, Int
 from app.security import _prefs, current_user, is_placeholder_email
 from app.services.fcm import send_push
 from app.services.notify import notify_whatsapp, send_sms
+from app.services.alert_engine import dispatch_alert
 from app.utils import clean, new_id, now_utc
 
 router = APIRouter()
@@ -188,71 +189,35 @@ async def _theft_fanout(user: dict, device: dict, event: dict, public_link: str)
             await send_sms(p, body, meta={"kind": "theft", "user_id": user["id"]})
         except Exception:
             pass
+    # Owner + family fan-out through the Common Alert Engine (one place for every
+    # safety event): owner push (not gated on prefs — theft is locked), family
+    # siren + visible push, family phone WhatsApp/SMS, and the unified
+    # alert_events / alert_deliveries records.
+    loc_str = f"{event['latitude']},{event['longitude']}" if event.get("latitude") is not None else ""
+    fam_body = (f"🚨 Nek Sathi FAMILY ALERT: {lead} on "
+                f"{who}'s phone '{device.get('name','device')}'."
+                f"{' The phone is now LOCKED.' if event.get('triggered_lock') else ''}"
+                f"{loc} Open Nek Sathi → Family to see the intruder photo & location.")
     try:
-        # Always alert the owner on their own phone — an intruder is safety-critical,
-        # so it is not gated on the "push" preference (type "theft" is a locked event,
-        # so it is always delivered). The owner sees it even if the capture siren is
-        # the only other thing happening on the locked phone.
-        await send_push(recipients=[user["id"]], data={
-            "type": "theft", "title": "🚨 Intruder detected",
-            "message": f"{lead_s} on {device.get('name','your device')}.",
-            "action_url": "/theft-protection"}, idempotency_key=event["id"])
-    except Exception:
-        pass
-    # Fan out to the owner's family circle too — a stolen/locked phone is exactly
-    # when family should get the alert and be able to see the intruder photo +
-    # location (in their own Nek Sathi app and on the Family web page).
-    try:
-        fm = await db.family_members.find_one({"user_id": user["id"]})
-        if fm:
-            fam_user_ids, fam_phones = [], []
-            async for m in db.family_members.find({"family_id": fm["family_id"]}):
-                if m.get("user_id") and m["user_id"] != user["id"]:
-                    fam_user_ids.append(m["user_id"])
-                if m.get("phone"):
-                    fam_phones.append(m["phone"])
-            if fam_user_ids:
-                async for mu in db.users.find({"id": {"$in": fam_user_ids}}):
-                    if mu.get("phone"):
-                        fam_phones.append(mu["phone"])
-            fam_body = (f"🚨 Nek Sathi FAMILY ALERT: {lead} on "
-                        f"{who}'s phone '{device.get('name','device')}'."
-                        f"{' The phone is now LOCKED.' if event.get('triggered_lock') else ''}"
-                        f"{loc} Open Nek Sathi → Family to see the intruder photo & location.")
-            for p in set(fam_phones):
-                try:
-                    await notify_whatsapp(p, fam_body, meta={"kind": "theft_family", "user_id": user["id"]})
-                except Exception:
-                    pass
-                try:
-                    await send_sms(p, fam_body, meta={"kind": "theft_family", "user_id": user["id"]})
-                except Exception:
-                    pass
-            if fam_user_ids:
-                loc_str = f"{event['latitude']},{event['longitude']}" if event.get("latitude") is not None else ""
-                try:
-                    # Loud siren on family phones — repeated failed unlocks mean the
-                    # phone is likely stolen, exactly when family should be alerted.
-                    await send_push(recipients=fam_user_ids, data={
-                        "type": "theft_siren",
-                        "title": "🚨 Family alert — intruder detected",
-                        "message": f"{lead_s} on {who}'s phone. Tap to see the photo & location.",
-                        "sender_name": who, "location": loc_str,
-                        "action_url": "/family"}, idempotency_key="fam-" + event["id"], data_only=True)
-                except Exception:
-                    pass
-                try:
-                    # ALSO a visible notification, so the family actually SEE the alert
-                    # even when the silent siren data-push isn't rendered (app killed,
-                    # battery saver, or a phone that drops data-only messages). Type
-                    # "theft" is a locked event, so it is always delivered.
-                    await send_push(recipients=fam_user_ids, data={
-                        "type": "theft",
-                        "title": "🚨 Family alert — intruder detected",
-                        "message": f"{lead_s} on {who}'s phone. Open Nek Sathi → Family for the photo & location.",
-                        "action_url": "/family"}, idempotency_key="famn-" + event["id"])
-                except Exception:
-                    pass
+        await dispatch_alert(
+            user_id=user["id"], kind="theft", event_id=event["id"],
+            owner_push={
+                "type": "theft", "title": "🚨 Intruder detected",
+                "message": f"{lead_s} on {device.get('name','your device')}.",
+                "action_url": "/theft-protection"},
+            family_push={
+                "type": "theft_siren", "title": "🚨 Family alert — intruder detected",
+                "message": f"{lead_s} on {who}'s phone. Tap to see the photo & location.",
+                "sender_name": who, "location": loc_str, "action_url": "/family"},
+            data_only_family=True,
+            family_visible_push={
+                "type": "theft", "title": "🚨 Family alert — intruder detected",
+                "message": f"{lead_s} on {who}'s phone. Open Nek Sathi → Family for the photo & location.",
+                "action_url": "/family"},
+            sms_text=fam_body,
+            record_extra={"latitude": event.get("latitude"), "longitude": event.get("longitude"),
+                          "device": device.get("name"), "triggered_lock": bool(event.get("triggered_lock"))},
+        )
     except Exception:
         pass
     # Email the photo inline to the owner + super admins.

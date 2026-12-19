@@ -187,6 +187,15 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
         "acknowledged": False, "escalated": False, "source": source,
     }
     await db.sos_events.insert_one(dict(doc))
+    # Unified record in the Common Alert Engine timeline (the SOS push itself is
+    # fully migrated to the engine in P3, when the 5-sec cancel + escalation land).
+    try:
+        from app.services.alert_engine import record_event
+        await record_event(doc["id"], user["id"], "sos",
+                           {"latitude": payload.latitude, "longitude": payload.longitude,
+                            "source": source, "has_photo": bool(payload.photo_base64)})
+    except Exception:
+        pass
     # Wake the family circle on their LOCK SCREEN (high-priority push) — they
     # must learn about an SOS even when their app is closed. Tapping opens the
     # Family page with the member's live location and Navigate.

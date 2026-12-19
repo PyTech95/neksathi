@@ -17,6 +17,7 @@ from app.schemas import ActivityIn, AlertRulesIn, CheckInIn, CheckInRespondIn, F
 from app.security import current_user, canon_phone
 from app.services.background import _build_family_digest, _digest_text, _send_family_digest
 from app.services.fcm import send_push
+from app.services.alert_engine import dispatch_alert
 from app.services.geo import _evaluate_geofences, _ist_now, _haversine_km
 from app.services.notify import notify_whatsapp
 from app.utils import _aware, clean, new_id, now_utc
@@ -350,36 +351,35 @@ async def _maybe_overspeed_family_alert(user: dict, speed_kmh: Optional[float]):
     # Arm the throttle first so concurrent pings can't double-fire.
     await db.user_locations.update_one({"user_id": user["id"]}, {"$set": {"overspeed_notified": True}})
     plate = veh.get("number_plate") or "your vehicle"
+    spid = new_id()
     try:      # for the weekly driving report
-        await db.speed_events.insert_one({"id": new_id(), "user_id": user["id"], "vehicle_id": veh.get("id"),
+        await db.speed_events.insert_one({"id": spid, "user_id": user["id"], "vehicle_id": veh.get("id"),
                                           "number_plate": veh.get("number_plate"), "speed_kmh": float(speed_kmh),
                                           "limit_kmh": limit, "created_at": now_utc()})
     except Exception:
         pass
 
-    # (pt 13) Signal the driver/owner on their OWN phone — even if not in a family.
-    try:
-        await send_push(recipients=[user["id"]], data={
-            "type": "overspeed_self", "title": "⚡ Slow down",
-            "message": f"You're driving {plate} at {speed_kmh:.0f} km/h — over your {limit} km/h limit.",
-            "action_url": "/family"}, idempotency_key=f"ovrself-{user['id']}-{int(speed_kmh)}")
-    except Exception:
-        pass
-
-    # (pt 13) Notify the rest of the family circle (driver excluded).
-    fm = await db.family_members.find_one({"user_id": user["id"]})
-    if not fm:
-        return
-    fam_ids = [m["user_id"] async for m in db.family_members.find({"family_id": fm["family_id"]})
-               if m.get("user_id") and m["user_id"] != user["id"]]
-    if not fam_ids:
-        return
+    # (pt 13) Over-speed alert through the Common Alert Engine: the driver/owner on
+    # their own phone (even with no family) + the rest of the circle (driver
+    # excluded). Keeps the per-stretch idempotency keys so the throttle holds.
     who = user.get("name") or "A family member"
     try:
-        await send_push(recipients=fam_ids, data={
-            "type": "overspeed", "title": "⚡ Over the speed limit",
-            "message": f"{who} is driving {plate} at {speed_kmh:.0f} km/h (limit {limit}).",
-            "action_url": "/family"}, idempotency_key=f"ovr-{user['id']}-{int(speed_kmh)}")
+        await dispatch_alert(
+            user_id=user["id"], kind="overspeed", event_id=spid,
+            owner_push={
+                "type": "overspeed_self", "title": "⚡ Slow down",
+                "message": f"You're driving {plate} at {speed_kmh:.0f} km/h — over your {limit} km/h limit.",
+                "action_url": "/family"},
+            owner_idem=f"ovrself-{user['id']}-{int(speed_kmh)}",
+            family_push={
+                "type": "overspeed", "title": "⚡ Over the speed limit",
+                "message": f"{who} is driving {plate} at {speed_kmh:.0f} km/h (limit {limit}).",
+                "action_url": "/family"},
+            family_idem=f"ovr-{user['id']}-{int(speed_kmh)}",
+            data_only_family=False,
+            record_extra={"status": "info", "number_plate": veh.get("number_plate"),
+                          "speed_kmh": float(speed_kmh), "limit_kmh": limit},
+        )
     except Exception:
         pass
 

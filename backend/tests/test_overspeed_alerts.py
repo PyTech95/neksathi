@@ -16,17 +16,22 @@ import asyncio
 from mongomock_motor import AsyncMongoMockClient
 
 import app.routers.family as fam
+from app.services import alert_engine as ae
 
 
 def _fresh(monkeypatch):
     db = AsyncMongoMockClient()["test"]
     monkeypatch.setattr(fam, "db", db)
+    # Over-speed now fans out through the Common Alert Engine, so patch the
+    # engine's push + db (the engine resolves the family circle itself).
+    monkeypatch.setattr(ae, "db", db)
     calls = []
 
     async def fake_push(recipients, data, idempotency_key=None, **kw):
         calls.append({"recipients": list(recipients), "data": data, "key": idempotency_key})
 
     monkeypatch.setattr(fam, "send_push", fake_push)
+    monkeypatch.setattr(ae, "send_push", fake_push)
     return db, calls
 
 

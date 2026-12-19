@@ -187,6 +187,11 @@ async def on_startup():
         await db.check_ins.create_index([("member_user_id", 1), ("created_at", -1)])
         await db.check_ins.create_index([("guardian_id", 1), ("created_at", -1)])
         await db.geofence_events.create_index([("user_id", 1), ("created_at", -1)])
+        # Common Alert Engine (P1): unified event + per-channel delivery records.
+        await db.alert_events.create_index([("user_id", 1), ("created_at", -1)])
+        await db.alert_events.create_index([("kind", 1), ("created_at", -1)])
+        await db.alert_events.create_index("status")
+        await db.alert_deliveries.create_index([("event_id", 1)])
     except Exception:
         pass
     await db.invites.create_index("token", unique=True)
