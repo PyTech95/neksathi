@@ -138,7 +138,19 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
     # A live-tracking link that keeps updating (D3) — family can follow in real time.
     live_url = await _ensure_live_share_link(user["id"], "SOS")
     live_txt = f" Live tracking: {live_url}" if live_url else ""
-    body = f"🆘 SOS! {who} needs urgent help.{loc_link}{live_txt}{extra} — sent via Nek Sathi."
+    # Crash telemetry summary for the alert text (speed / impact / vehicle / battery).
+    _tele = payload.telemetry or {}
+    _tbits = []
+    if _tele.get("speed_kmh") is not None:
+        _tbits.append(f"{round(_tele['speed_kmh'])} km/h")
+    if _tele.get("impact_g") is not None:
+        _tbits.append(f"impact {_tele['impact_g']}g")
+    if _tele.get("vehicle_no"):
+        _tbits.append(f"vehicle {_tele['vehicle_no']}")
+    if _tele.get("battery") is not None:
+        _tbits.append(f"battery {_tele['battery']}%")
+    tele_txt = (" [" + ", ".join(_tbits) + "]") if _tbits else ""
+    body = f"🆘 SOS! {who} needs urgent help.{loc_link}{live_txt}{tele_txt}{extra} — sent via Nek Sathi."
     # Every chosen member gets the app alert (lock-screen push + alert feed), so
     # that is the count the sender sees; WhatsApp / SMS are shown only when they
     # really went out (not when the provider is not set up).
@@ -189,15 +201,17 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
         "channels": sorted(channels), "created_at": now_utc(),
         "photo_base64": payload.photo_base64, "has_photo": bool(payload.photo_base64),
         "acknowledged": False, "escalated": False, "source": source,
+        "telemetry": payload.telemetry or None,
     }
     await db.sos_events.insert_one(dict(doc))
     # Unified record in the Common Alert Engine timeline (the SOS push itself is
     # fully migrated to the engine in P3, when the 5-sec cancel + escalation land).
     try:
         from app.services.alert_engine import record_event
-        await record_event(doc["id"], user["id"], "sos",
+        await record_event(doc["id"], user["id"], "crash" if source == "crash" else "sos",
                            {"latitude": payload.latitude, "longitude": payload.longitude,
-                            "source": source, "has_photo": bool(payload.photo_base64)})
+                            "source": source, "has_photo": bool(payload.photo_base64),
+                            "telemetry": payload.telemetry or None})
     except Exception:
         pass
     # Wake the family circle on their LOCK SCREEN (high-priority push) — they
@@ -379,6 +393,59 @@ async def false_alarm_sos(event_id: str, user: dict = Depends(current_user)):
     except Exception as _e:
         log.warning("sos false-alarm push failed: %s", _e)
     return {"status": "false_alarm"}
+
+
+def _crash_row(e: dict, owner_name: str = "") -> dict:
+    """Shape a crash sos_event for the crash list (status + telemetry + who)."""
+    return {
+        "id": e["id"], "user_id": e.get("user_id"), "owner_name": owner_name,
+        "latitude": e.get("latitude"), "longitude": e.get("longitude"),
+        "message": e.get("message"), "created_at": e.get("created_at"),
+        "status": _sos_status(e), "telemetry": e.get("telemetry") or {},
+        "responders": _responders_out(e), "responder_count": len(e.get("responders") or []),
+        "has_photo": bool(e.get("has_photo")), "source": e.get("source"),
+    }
+
+
+@router.get("/me/crash-events")
+async def list_crash_events(user: dict = Depends(current_user), limit: int = 40):
+    """Crash list for the user AND their family circle (P4) — so family can see a
+    member's crash with status (pending / help coming / safe / resolved / false
+    alarm), the map location and the crash telemetry."""
+    ids = [user["id"]] + await _family_circle_ids(user["id"])
+    names = {}
+    async for u in db.users.find({"id": {"$in": ids}}, {"name": 1, "id": 1}):
+        names[u.get("id")] = u.get("name")
+    rows = []
+    async for e in db.sos_events.find(
+            {"user_id": {"$in": ids}, "source": "crash"}, {"photo_base64": 0}
+    ).sort("created_at", -1).limit(min(limit, 100)):
+        rows.append(_crash_row(e, names.get(e.get("user_id")) or "Family"))
+    return rows
+
+
+@router.get("/admin/crash-events")
+async def admin_crash_events(user: dict = Depends(require_admin), limit: int = 100,
+                             status: Optional[str] = None):
+    """All crashes for the Super Admin, newest first, optionally filtered by status."""
+    q = {"source": "crash"}
+    rows = []
+    owner_ids = set()
+    async for e in db.sos_events.find(q, {"photo_base64": 0}).sort("created_at", -1).limit(min(limit, 300)):
+        if status and _sos_status(e) != status:
+            continue
+        rows.append(e)
+        owner_ids.add(e.get("user_id"))
+    names = {}
+    async for u in db.users.find({"id": {"$in": list(owner_ids)}}, {"name": 1, "id": 1, "phone": 1}):
+        names[u.get("id")] = u
+    out = []
+    for e in rows:
+        u = names.get(e.get("user_id")) or {}
+        row = _crash_row(e, u.get("name") or "User")
+        row["owner_phone"] = u.get("phone")
+        out.append(row)
+    return out
 
 
 @router.get("/me/sos-events", response_model=List[SOSEventOut])

@@ -29,6 +29,10 @@ class SOSTriggerIn(BaseModel):
     # "app" = SOS button in the app (may carry a photo); "volume_button" = the
     # native volume-up x3 trigger from the lock screen (location only).
     source: Optional[str] = Field(default="app", max_length=20)
+    # Rich crash/telemetry context the native detector attaches (P4): speed_kmh,
+    # impact_g, battery, network, wifi, vehicle_no, medical. Free-form so the app
+    # can add fields without a backend change.
+    telemetry: Optional[dict] = None
 
 
 class SOSEventOut(BaseModel):
@@ -49,6 +53,7 @@ class SOSEventOut(BaseModel):
     status: str = "pending"
     responders: List[dict] = []             # family who are on the way: [{name, at}]
     responder_count: int = 0
+    telemetry: Optional[dict] = None        # crash context: speed, impact, battery, network, vehicle, medical
 
 
 class LiveShareStartIn(BaseModel):
