@@ -14,7 +14,7 @@ from app.security import canon_phone, hash_password
 from app.utils import new_id, now_utc
 from app.services.background import (
     _digest_scheduler, _sos_escalation_scanner, _checkin_nudge_scanner, _safe_timer_scanner,
-    _subscription_reminder_scanner,
+    _subscription_reminder_scanner, _offline_watch_scanner,
 )
 
 
@@ -473,6 +473,7 @@ async def on_startup():
     asyncio.create_task(_safe_timer_scanner())
     asyncio.create_task(_subscription_reminder_scanner())
     asyncio.create_task(_shipment_sync_scanner())
+    asyncio.create_task(_offline_watch_scanner())
     log.info("Nek Sathi indexes ensured")
 
 

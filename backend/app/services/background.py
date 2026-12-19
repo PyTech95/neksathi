@@ -336,3 +336,68 @@ async def _checkin_nudge_scanner():
         except Exception as e:
             log.warning("checkin nudge scanner: %s", e)
         await asyncio.sleep(30)
+
+
+OFFLINE_WATCH_MIN = 7  # no heartbeat for this long = phone offline
+
+
+async def offline_watch_scan():
+    """One pass of the A6 offline watch (see _offline_watch_scanner). Separated out
+    so it can be unit-tested without the infinite loop."""
+    from app.services.alert_engine import dispatch_alert
+    now = now_utc()
+    cutoff = _aware(now) - timedelta(minutes=OFFLINE_WATCH_MIN)
+    floor = _aware(now) - timedelta(hours=6)
+    active = set()
+    async for ev in db.alert_events.find(
+            {"status": {"$in": ["pending", "help_coming"]}, "created_at": {"$gt": floor}},
+            {"user_id": 1}):
+        if ev.get("user_id"):
+            active.add(ev["user_id"])
+    fired = 0
+    for uid in active:
+        u = await db.users.find_one({"id": uid},
+                                    {"last_seen_at": 1, "offline_alerted": 1, "name": 1})
+        ls = (u or {}).get("last_seen_at")
+        if not u or not ls or u.get("offline_alerted"):
+            continue
+        if _aware(ls) >= cutoff:
+            continue  # still beating
+        loc = await db.user_locations.find_one({"user_id": uid})
+        locq = (f"{loc['latitude']},{loc['longitude']}"
+                if loc and loc.get("latitude") is not None else "")
+        who = u.get("name") or "A family member"
+        eid = new_id()
+        try:
+            await dispatch_alert(
+                user_id=uid, kind="offline", event_id=eid,
+                family_push={
+                    "type": "theft", "title": f"📴 {who}'s phone is offline",
+                    "message": f"{who}'s phone went offline during an alert. Tap for the last location.",
+                    "location": locq, "action_url": "/family"},
+                data_only_family=False,
+                sms_text=(f"📴 Nek Sathi: {who}'s phone went offline during an alert."
+                          + (f" Last location: https://maps.google.com/?q={locq}" if locq else "")),
+                record_extra={"status": "info",
+                              "latitude": (loc or {}).get("latitude"),
+                              "longitude": (loc or {}).get("longitude")},
+            )
+            await db.users.update_one({"id": uid}, {"$set": {"offline_alerted": True}})
+            fired += 1
+        except Exception as _e:
+            log.warning("offline alert for %s: %s", uid, _e)
+    return fired
+
+
+async def _offline_watch_scanner():
+    """A6 — when a user who has an ACTIVE safety event (a pending/help_coming SOS,
+    crash or theft) stops sending heartbeats, their phone has likely gone offline
+    (switched off, dead battery, no signal). Alert the family once with the last
+    known location. Gated on an active event so a normal app-close never fires it;
+    re-armed when the phone comes back (touch_presence clears offline_alerted)."""
+    while True:
+        try:
+            await offline_watch_scan()
+        except Exception as e:
+            log.warning("offline watch scanner: %s", e)
+        await asyncio.sleep(60)

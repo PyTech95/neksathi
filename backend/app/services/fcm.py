@@ -176,4 +176,9 @@ async def register_fcm_token(payload: PushTokenIn, user: dict = Depends(current_
         await db.users.update_one({"id": user["id"]}, {"$set": {"fcm_tokens": [tok]}})
     else:
         await db.users.update_one({"id": user["id"]}, {"$addToSet": {"fcm_tokens": tok}})
+    try:  # registering a token means the phone is alive now (presence)
+        from app.services.alert_engine import touch_presence
+        await touch_presence(user["id"], "push_token")
+    except Exception:
+        pass
     return {"status": "ok"}

@@ -19,6 +19,7 @@ from app.security import _prefs, current_user, require_admin
 from app.services.fcm import send_push
 from app.services.geo import _evaluate_geofences, _haversine_km
 from app.services.notify import notify_whatsapp, send_sms
+from app.services.alert_engine import touch_presence, drain_offline, dispatch_alert
 from app.services import sosmedia
 from app.utils import _aware, clean, new_id, now_utc
 
@@ -517,8 +518,61 @@ async def stop_live_share(share_id: str, user: dict = Depends(current_user)):
     return {"stopped": True}
 
 
+class PowerOffIn(BaseModel):
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    battery: Optional[int] = None
+    reason: Optional[str] = None  # "shutdown" | "airplane" | "low_battery"
+
+
+@router.post("/me/heartbeat")
+async def heartbeat(user: dict = Depends(current_user)):
+    """The app pings this every 1–2 min while alive. It (a) marks the phone online
+    for presence (so the engine knows who needs the SMS fallback) and (b) drains
+    any alerts that were queued while this phone was offline, so the app can show
+    them even if the push was dropped."""
+    await touch_presence(user["id"], "heartbeat")
+    queued = await drain_offline(user["id"])
+    return {"ok": True, "queued": queued, "count": len(queued)}
+
+
+@router.post("/me/power-off")
+async def power_off_alert(payload: PowerOffIn, user: dict = Depends(current_user)):
+    """Native sends this the moment the phone is shutting down / airplane mode /
+    battery about to die (A5). Fire a family alert with the last known location
+    BEFORE the OS kills the app. Best-effort — some phones don't give us time."""
+    reason = (payload.reason or "shutdown").lower()
+    who = user.get("name") or "A family member"
+    label = {"airplane": "turned on airplane mode", "low_battery": "is about to run out of battery"}.get(
+        reason, "phone is being switched off")
+    loc = ""
+    loc_q = ""
+    if payload.latitude is not None and payload.longitude is not None:
+        loc = f" Last location: https://maps.google.com/?q={payload.latitude},{payload.longitude}"
+        loc_q = f"{payload.latitude},{payload.longitude}"
+    eid = new_id()
+    batt = f" Battery {payload.battery}%." if payload.battery is not None else ""
+    try:
+        await dispatch_alert(
+            user_id=user["id"], kind="power_off", event_id=eid,
+            family_push={
+                "type": "theft", "title": f"⚠️ {who}'s {label}",
+                "message": f"{who}'s {label}.{batt} Tap to see the last location.",
+                "location": loc_q, "action_url": "/family"},
+            data_only_family=False,
+            sms_text=f"⚠️ Nek Sathi: {who}'s {label}.{batt}{loc} — sent via Nek Sathi.",
+            record_extra={"reason": reason, "battery": payload.battery,
+                          "latitude": payload.latitude, "longitude": payload.longitude,
+                          "status": "info"},
+        )
+    except Exception as _e:
+        log.warning("power-off alert failed: %s", _e)
+    return {"ok": True, "event_id": eid}
+
+
 @router.post("/me/location")
 async def push_user_location(payload: UserLocationIn, user: dict = Depends(current_user)):
+    await touch_presence(user["id"], "location")
     await db.user_locations.update_one(
         {"user_id": user["id"]},
         {"$set": {"user_id": user["id"], "latitude": payload.latitude, "longitude": payload.longitude,
