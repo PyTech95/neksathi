@@ -66,6 +66,9 @@ class IntruderEventOut(BaseModel):
     view_token: str
     triggered_lock: bool = False
     created_at: datetime
+    # For the app to send a device-SMS from the owner's own SIM (no gateway/DLT).
+    sms_targets: List[dict] = []
+    sms_text: Optional[str] = None
 
 
 class SimSwapIn(BaseModel):

@@ -58,6 +58,25 @@ def test_owner_and_family_get_visible_theft_push(monkeypatch):
     assert any("FAM" in r and typ == "theft_siren" and d_only for r, typ, d_only in pushes)
 
 
+def test_theft_fanout_returns_device_sms_targets(monkeypatch):
+    # So the owner's phone can device-SMS the family from the owner's own number.
+    db, pushes = _setup(monkeypatch)
+
+    async def run():
+        await db.users.insert_many([{"id": "OWN", "name": "Ravi"}, {"id": "FAM", "name": "Sita", "phone": "+9199111"}])
+        await db.family_members.insert_many([
+            {"id": "m1", "user_id": "OWN", "family_id": "F1"},
+            {"id": "m2", "user_id": "FAM", "family_id": "F1", "phone": "+9199111"}])
+        user = {"id": "OWN", "name": "Ravi"}
+        device = {"id": "D1", "name": "Ravi phone", "super_admin_alerts": False}
+        event = {"id": "E5", "attempt_count": 3, "triggered_lock": True, "latitude": 28.6, "longitude": 77.2}
+        return await dv._theft_fanout(user, device, event, "https://x/intruder/t")
+
+    res = asyncio.run(run())
+    assert res and [t["phone"] for t in res["sms_targets"]] == ["+9199111"]
+    assert res["sms_text"] and "FAMILY ALERT" in res["sms_text"]
+
+
 def test_theft_records_unified_alert_event(monkeypatch):
     db, pushes = _setup(monkeypatch)
 

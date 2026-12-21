@@ -237,6 +237,18 @@ async def _theft_fanout(user: dict, device: dict, event: dict, public_link: str)
             except Exception:
                 pass
 
+    # Hand the family numbers + the ready text back, so the owner's phone can ALSO
+    # send the alert as a device-SMS from the owner's own number (works without the
+    # gateway/DLT, like SOS). Best-effort; empty if the user has no family.
+    try:
+        from app.services import alert_engine as _ae
+        _contacts = await _ae.family_contacts(user["id"])
+        return {"sms_targets": [{"name": c.get("name"), "phone": c.get("phone")}
+                                for c in _contacts if c.get("phone")],
+                "sms_text": fam_body}
+    except Exception:
+        return {"sms_targets": [], "sms_text": fam_body}
+
 
 # --------------------------------------------------------- SIM-removed / power-off theft events (pt 4)
 from pydantic import BaseModel as _BaseModel, Field as _Field
@@ -420,10 +432,13 @@ async def report_intruder(request: Request, device_id: str, payload: IntruderIn,
     await db.intruder_events.insert_one(dict(event))
     front = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
     public_link = f"{front}/intruder/{event['view_token']}"
-    await _theft_fanout(user, device, event, public_link)
+    fan = await _theft_fanout(user, device, event, public_link)
     out = {k: v for k, v in clean(event).items() if k in IntruderEventOut.model_fields}
     out["has_photo"] = bool(payload.photo_base64)
     out["has_photo_back"] = bool(payload.photo_back_base64)
+    # For the phone to also send a device-SMS from the owner's own number.
+    out["sms_targets"] = (fan or {}).get("sms_targets", [])
+    out["sms_text"] = (fan or {}).get("sms_text")
     return IntruderEventOut(**out)
 
 

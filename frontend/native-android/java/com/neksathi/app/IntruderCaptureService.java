@@ -521,10 +521,14 @@ public class IntruderCaptureService extends Service {
             theft.edit().putString("pending", body).apply();
             return;
         }
-        if (!post(api + "/devices/" + deviceId + "/intruder", token, body)) {
+        String resp = post(api + "/devices/" + deviceId + "/intruder", token, body);
+        if (resp == null) {
             theft.edit().putString("pending", body).apply();
         } else {
             theft.edit().remove("pending").putLong("last_report", System.currentTimeMillis()).apply();
+            // Also device-SMS the family from the owner's own SIM (no gateway/DLT),
+            // just like SOS. Best-effort; needs SEND_SMS + balance + signal.
+            SmsSend.fromResponse(ctx, resp);
         }
     }
 
@@ -554,14 +558,16 @@ public class IntruderCaptureService extends Service {
                 String api = auth.getString("api", "");
                 String token = auth.getString("token", "");
                 if (deviceId.isEmpty() || api.isEmpty() || token.isEmpty()) return;
-                if (post(api + "/devices/" + deviceId + "/intruder", token, body)) {
+                if (post(api + "/devices/" + deviceId + "/intruder", token, body) != null) {
                     theft.edit().remove("pending").putLong("last_report", System.currentTimeMillis()).apply();
                 }
             }
         }).start();
     }
 
-    private static boolean post(String url, String token, String json) {
+    // Returns the response body on success (2xx), else null. The body carries
+    // sms_targets + sms_text so the caller can device-SMS the family.
+    private static String post(String url, String token, String json) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
@@ -577,12 +583,27 @@ public class IntruderCaptureService extends Service {
             os.close();
             int code = c.getResponseCode();
             Log.i(TAG, "intruder report -> HTTP " + code);
-            return code >= 200 && code < 300;
+            if (code < 200 || code >= 300) return null;
+            return readBody(c);
         } catch (Exception e) {
             Log.w(TAG, "intruder report failed: " + e);
-            return false;
+            return null;
         } finally {
             if (c != null) try { c.disconnect(); } catch (Exception ignored) {}
+        }
+    }
+
+    private static String readBody(HttpURLConnection c) {
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
         }
     }
 }

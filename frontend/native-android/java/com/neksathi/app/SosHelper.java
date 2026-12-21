@@ -139,7 +139,7 @@ class SosHelper {
                             // Device-SMS straight from THIS phone's SIM (family see it
                             // from the user's own number). Best-effort; the server already
                             // sent push/email, so a missing SMS permission loses nothing.
-                            trySendDeviceSms(ctx, body);
+                            SmsSend.fromResponse(ctx, body);
                             // SOS + location are out. Now capture the sender's front-camera
                             // photo and attach it to THIS event (best-effort — the SOS is
                             // never held up or lost for the camera).
@@ -286,41 +286,6 @@ class SosHelper {
             is.close();
             return bo.toString("UTF-8");
         } catch (Exception e) { return ""; }
-    }
-
-    // Send the SOS SMS from this phone's own SIM to the numbers the server chose
-    // (sms_targets) with the ready text (sms_text). Needs SEND_SMS + balance +
-    // signal; silently skips otherwise (the server path already notified them).
-    private static void trySendDeviceSms(Context ctx, String json) {
-        if (json == null) return;
-        try {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.SEND_SMS)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                Log.w(TAG, "no SEND_SMS permission - skipping device SMS");
-                return;
-            }
-            org.json.JSONObject o = new org.json.JSONObject(json);
-            String text = o.optString("sms_text", "");
-            org.json.JSONArray arr = o.optJSONArray("sms_targets");
-            if (text.isEmpty() || arr == null || arr.length() == 0) return;
-            android.telephony.SmsManager sms;
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
-                sms = ctx.getSystemService(android.telephony.SmsManager.class);
-            else sms = android.telephony.SmsManager.getDefault();
-            java.util.HashSet<String> done = new java.util.HashSet<>();
-            for (int i = 0; i < arr.length(); i++) {
-                org.json.JSONObject t = arr.optJSONObject(i);
-                String phone = t == null ? null : t.optString("phone", "");
-                if (phone == null || phone.trim().isEmpty() || !done.add(phone.trim())) continue;
-                try {
-                    java.util.ArrayList<String> parts = sms.divideMessage(text);
-                    sms.sendMultipartTextMessage(phone.trim(), null, parts, null, null);
-                } catch (Exception e) { Log.w(TAG, "device SMS to " + phone + " failed: " + e); }
-            }
-            Log.i(TAG, "device SMS sent to " + done.size() + " contact(s)");
-        } catch (Exception e) {
-            Log.w(TAG, "device SMS parse/send failed: " + e);
-        }
     }
 
     // Pull the SOS event "id" out of the JSON response without a JSON library.
