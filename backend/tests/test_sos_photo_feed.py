@@ -95,6 +95,22 @@ def test_sos_response_carries_device_sms_targets_and_text(monkeypatch):
     assert ev["sms_text"] and "SOS" in ev["sms_text"]
 
 
+def test_crash_fills_vehicle_number_from_user_vehicle(monkeypatch):
+    # Crash alert must show the गाड़ी number even if the app didn't send it.
+    db, sent, client, who = _env(monkeypatch)
+    monkeypatch.setattr(ae, "db", db)
+
+    async def seed():
+        await db.vehicles.insert_one({"id": "v1", "owner_id": "U1",
+                                      "number_plate": "HR16AA0569", "speed_limit_kmh": 60})
+    asyncio.run(seed())
+    r = client.post("/api/me/sos", json={"latitude": 28.4, "longitude": 77.0, "source": "crash"})
+    assert r.status_code == 200, r.text
+    tele = r.json().get("telemetry") or {}
+    assert tele.get("vehicle_no") == "HR16AA0569"
+    assert tele.get("limit_kmh") == 60
+
+
 def test_photo_attached_after_the_sos_updates_the_feed(monkeypatch):
     db, sent, client, who = _env(monkeypatch)
     ev = client.post("/api/me/sos", json={"source": "volume_button"}).json()

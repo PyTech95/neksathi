@@ -78,6 +78,7 @@ const FamilyTimeline = lazy(() => import("@/pages/FamilyTimeline"));
 const AdminCrashes = lazy(() => import("@/pages/AdminCrashes"));
 const SpeedMeter = lazy(() => import("@/pages/SpeedMeter"));
 const ProtectionSetup = lazy(() => import("@/pages/ProtectionSetup"));
+const LiveTrip = lazy(() => import("@/pages/LiveTrip"));
 import Helplines from "@/pages/Helplines";
 import BlockedNumbers from "@/pages/BlockedNumbers";
 import Scanner from "@/pages/Scanner";
@@ -348,6 +349,7 @@ function Shell() {
           <Route path="/family" element={<Protected><Family /></Protected>} />
           <Route path="/timeline" element={<Protected><FamilyTimeline /></Protected>} />
           <Route path="/speed" element={<Protected><SpeedMeter /></Protected>} />
+          <Route path="/trip/:memberId" element={<Protected><LiveTrip /></Protected>} />
           <Route path="/protection-setup" element={<Protected><ProtectionSetup /></Protected>} />
           <Route path="/circles" element={<Protected><TemporaryCircles /></Protected>} />
           <Route path="/intruder/:token" element={<IntruderView />} />

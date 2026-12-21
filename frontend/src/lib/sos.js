@@ -38,6 +38,28 @@ export async function sendDeviceSms(data) {
   }
 }
 
+// Collect crash/trip telemetry from the device for the alert (speed from the GPS
+// fix, battery %, network type). Vehicle number is filled by the server from the
+// user's vehicle. Pure enough to unit-test; every lookup is guarded.
+export async function gatherTelemetry(coords) {
+  const t = {};
+  try {
+    const mps = coords && coords.speed;
+    if (mps != null && mps >= 0) t.speed_kmh = Math.round(mps * 3.6);
+  } catch (_) {}
+  try {
+    if (typeof navigator !== "undefined" && navigator.getBattery) {
+      const b = await navigator.getBattery();
+      if (b && b.level != null) t.battery = Math.round(b.level * 100);
+    }
+  } catch (_) {}
+  try {
+    const c = typeof navigator !== "undefined" && navigator.connection;
+    if (c && c.effectiveType) t.network = c.effectiveType;
+  } catch (_) {}
+  return t;
+}
+
 // Send an SOS. Returns the axios response (so callers keep the SOS event data).
 // The device SMS is fired after the server call and never blocks/breaks the SOS.
 export async function sendSos(body) {

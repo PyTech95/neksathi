@@ -532,6 +532,7 @@ export default function Family() {
                   {/* Show Timeline for anyone who shares location (or me) — not only
                       when a current location exists — so a member who simply hasn't
                       pinged yet still has the button; the panel then explains if empty. */}
+                  {(m.is_me || m.share_location !== false) && <a className="btn btn-ghost btn-sm" href={`/trip/${m.member_id}`} data-testid={`member-trip-${m.member_id}`} style={{ textDecoration: "none" }}>⚡ Live trip</a>}
                   {(m.is_me || m.share_location !== false) && <button className="btn btn-ghost btn-sm" onClick={() => setTimeline({ id: m.member_id, name: m.name || t("fam.member") })} data-testid={`member-timeline-btn-${m.member_id}`}><Clock size={14} /> {t("fam.timeline")}</button>}
                   {data.is_guardian && m.role !== "guardian" && <button className="btn btn-ghost btn-sm" onClick={() => removeMember(m.member_id)} data-testid={`member-remove-${m.member_id}`}><UserMinus size={14} /> {t("fam.remove")}</button>}
                 </div>

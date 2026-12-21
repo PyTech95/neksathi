@@ -138,6 +138,18 @@ async def trigger_sos(request: Request, payload: SOSTriggerIn, user: dict = Depe
     # A live-tracking link that keeps updating (D3) — family can follow in real time.
     live_url = await _ensure_live_share_link(user["id"], "SOS")
     live_txt = f" Live tracking: {live_url}" if live_url else ""
+    # For a crash, fill the vehicle number + limit from the user's vehicle if the
+    # app didn't send it, so the crash alert actually shows the गाड़ी number.
+    if (payload.source or "").lower().strip() == "crash":
+        _t = dict(payload.telemetry or {})
+        if not _t.get("vehicle_no"):
+            veh = await db.vehicles.find_one({"owner_id": user["id"]}, sort=[("created_at", -1)])
+            if veh:
+                if veh.get("number_plate"):
+                    _t["vehicle_no"] = veh["number_plate"]
+                if veh.get("speed_limit_kmh") is not None:
+                    _t["limit_kmh"] = veh["speed_limit_kmh"]
+        payload.telemetry = _t
     # Crash telemetry summary for the alert text (speed / impact / vehicle / battery).
     _tele = payload.telemetry or {}
     _tbits = []
