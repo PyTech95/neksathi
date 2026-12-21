@@ -59,7 +59,7 @@ export default function PublicTag() {
 
   useEffect(() => {
     api.get(`/public/tag/${qrId}`).then((r) => setTag(r.data)).catch(() => setNotFound(true)).finally(() => setLoading(false));
-    if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => setCoords({ lat: p.coords.latitude, lng: p.coords.longitude }), () => {}, { timeout: 6000 });
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => setCoords({ lat: p.coords.latitude, lng: p.coords.longitude }), () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
   }, [qrId]);
 
   const send = async (type) => {
